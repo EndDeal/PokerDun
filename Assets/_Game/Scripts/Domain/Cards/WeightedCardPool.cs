@@ -5,7 +5,7 @@ namespace PokerDungeon.Domain.Cards
 {
     public sealed class WeightedCardPool
     {
-        private readonly (CardData Card, int UpperBound)[] _entries;
+        private readonly (CardData Card, int Weight, int UpperBound)[] _entries;
 
         public WeightedCardPool(CardCatalog catalog, IReadOnlyList<CardPoolEntry> entries)
         {
@@ -24,7 +24,7 @@ namespace PokerDungeon.Domain.Cards
                 throw new ArgumentException("A weighted card pool cannot be empty.", nameof(entries));
             }
 
-            _entries = new (CardData Card, int UpperBound)[entries.Count];
+            _entries = new (CardData Card, int Weight, int UpperBound)[entries.Count];
             var cardIds = new HashSet<string>(StringComparer.Ordinal);
             var totalWeight = 0;
             for (var index = 0; index < entries.Count; index++)
@@ -42,7 +42,7 @@ namespace PokerDungeon.Domain.Cards
                 }
 
                 totalWeight += entry.Weight;
-                _entries[index] = (card, totalWeight);
+                _entries[index] = (card, entry.Weight, totalWeight);
             }
 
             if (totalWeight == 0)
@@ -54,6 +54,55 @@ namespace PokerDungeon.Domain.Cards
         }
 
         public int TotalWeight { get; }
+
+        public IEnumerable<CardPoolEntry> GetEntries()
+        {
+            foreach (var entry in _entries)
+            {
+                yield return new CardPoolEntry(entry.Card.CardId, entry.Weight);
+            }
+        }
+
+        public IEnumerable<CardData> GetPositiveCandidates()
+        {
+            foreach (var entry in _entries)
+            {
+                if (entry.Weight > 0)
+                {
+                    yield return entry.Card;
+                }
+            }
+        }
+
+        internal int GetAvailableWeight(ISet<string> excludedCardIds)
+        {
+            var total = 0;
+            foreach (var entry in _entries)
+            {
+                if (!excludedCardIds.Contains(entry.Card.CardId))
+                {
+                    total += entry.Weight;
+                }
+            }
+            return total;
+        }
+
+        internal CardData SelectAvailable(int roll, ISet<string> excludedCardIds)
+        {
+            foreach (var entry in _entries)
+            {
+                if (excludedCardIds.Contains(entry.Card.CardId))
+                {
+                    continue;
+                }
+                if (roll < entry.Weight)
+                {
+                    return entry.Card;
+                }
+                roll -= entry.Weight;
+            }
+            throw new ArgumentOutOfRangeException(nameof(roll), "The roll is outside the available card pool.");
+        }
 
         internal CardData Select(int roll)
         {

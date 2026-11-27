@@ -3,6 +3,7 @@
     "rootNamespace": "PokerDungeon.Tests.EditMode",
     "references": [
         "PokerDungeon.Domain",
+        "PokerDungeon.Application",
         "PokerDungeon.Infrastructure",
         "UnityEngine.UI"
     ],

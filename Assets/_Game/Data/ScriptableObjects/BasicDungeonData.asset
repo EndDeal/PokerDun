@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1cee6338461546079a09ddf3ddb6f751, type: 3}
+  m_Name: BasicDungeonData
+  m_EditorClassIdentifier: PokerDungeon.Infrastructure::PokerDungeon.Infrastructure.Data.BasicDungeonDataAsset
+  _pokerData: {fileID: 11400000, guid: 42b7f6767cfd4f044a1621fcda4c3d15, type: 2}
+  _rooms:
+  - Id: entrance
+    BaseAttack: 10
+    Rarity: 0
+    FixedCardId: AS
+    PoolId: 
+  - Id: first-draw
+    BaseAttack: 10
+    Rarity: 0
+    FixedCardId: 
+    PoolId: basic-dungeon
+  - Id: middle
+    BaseAttack: 10
+    Rarity: 0
+    FixedCardId: 2H
+    PoolId: 
+  - Id: second-draw
+    BaseAttack: 10
+    Rarity: 0
+    FixedCardId: 
+    PoolId: basic-dungeon
+  - Id: exit
+    BaseAttack: 10
+    Rarity: 0
+    FixedCardId: KD
+    PoolId: 
+  _heroHealth: 90
+  _heroCount: 3
+  _spawnInterval: 2
+  _coreHealth: 40
+  _coreDamage: 20
+  _baseGold: 10
+  _spadeBonus: 0.1
+  _diamondBonus: 0.2
+  _heartWeakness: 0.05
+  _cloverChanceBasisPoints: 500
+  _seed: 42
+  _rarities:
+  - AttackMultiplier: 1
+    PromotionPrice: 10
+    ShopWeight: 65
+  - AttackMultiplier: 1.25
+    PromotionPrice: 20
+    ShopWeight: 22
+  - AttackMultiplier: 1.6
+    PromotionPrice: 36
+    ShopWeight: 9
+  - AttackMultiplier: 2.1
+    PromotionPrice: 60
+    ShopWeight: 3
+  - AttackMultiplier: 2.8
+    PromotionPrice: 100
+    ShopWeight: 1
+  - AttackMultiplier: 3.7
+    PromotionPrice: 0
+    ShopWeight: 1
+  _shopRooms:
+  - Name: 가시의 방
+    BaseAttack: 10
+    BasePrice: 12
+    PoolId: ''
+  - Name: 강철 가시의 방
+    BaseAttack: 14
+    BasePrice: 17
+    PoolId: ''
+  - Name: 가시의 방
+    BaseAttack: 12
+    BasePrice: 15
+    PoolId: basic-dungeon
+  _shopSlots: 3
+  _shopRefreshPrice: 6
+  _shopRarityPrice: 5
+  _reforgeBasePrice: 6
+  _reforgePriceStep: 4
+  _handBasePrice: 10
+  _handPriceStep: 8
+  _handUpgradeBonus: 0.2
+  _startingGold: 0

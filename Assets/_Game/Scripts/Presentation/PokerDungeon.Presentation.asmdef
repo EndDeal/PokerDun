@@ -1,0 +1,12 @@
+{
+    "name": "PokerDungeon.Presentation",
+    "rootNamespace": "PokerDungeon.Presentation",
+    "references": [
+        "PokerDungeon.Domain",
+        "PokerDungeon.Application",
+        "PokerDungeon.Infrastructure",
+        "UnityEngine.UI",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro"
+    ]
+}

@@ -1,0 +1,6 @@
+{
+    "name": "PokerDungeon.Application",
+    "rootNamespace": "PokerDungeon.Application",
+    "references": ["PokerDungeon.Domain"],
+    "noEngineReferences": true
+}

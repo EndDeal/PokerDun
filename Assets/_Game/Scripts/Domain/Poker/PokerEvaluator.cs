@@ -34,7 +34,7 @@ namespace PokerDungeon.Domain.Poker
 
                 if (!faces.Add((card.Rank, card.Suit)))
                 {
-                    // Phase 1 validates standard hands before the dungeon's duplicate policy is decided.
+                    // A standard hand must contain five distinct card faces.
                     throw new ArgumentException($"The hand contains duplicate rank and suit at card '{card.CardId}'.", nameof(cards));
                 }
 

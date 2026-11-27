@@ -17,6 +17,7 @@ namespace PokerDungeon.Domain.Cards
             }
 
             var faces = new HashSet<(CardRank Rank, CardSuit Suit)>();
+            var ordered = new List<CardData>(StandardCardCount);
             foreach (var card in cards)
             {
                 if (card.CardId == null)
@@ -33,15 +34,18 @@ namespace PokerDungeon.Domain.Cards
                 {
                     throw new ArgumentException($"Duplicate rank and suit on card '{card.CardId}'.", nameof(cards));
                 }
+                ordered.Add(card);
             }
 
             if (_cards.Count != StandardCardCount)
             {
                 throw new ArgumentException($"The card catalog must contain {StandardCardCount} distinct cards.", nameof(cards));
             }
+            Cards = ordered.AsReadOnly();
         }
 
         public int Count => _cards.Count;
+        public IReadOnlyList<CardData> Cards { get; }
 
         public CardData GetCard(string cardId)
         {

@@ -169,7 +169,19 @@ MonoBehaviour:
   - CardId: KC
     Rank: 13
     Suit: 3
-  _cardPools: []
+  _cardPools:
+  - PoolId: basic-dungeon
+    Entries:
+    - CardId: AS
+      Weight: 10
+    - CardId: 3D
+      Weight: 45
+    - CardId: 5C
+      Weight: 30
+    - CardId: 9H
+      Weight: 20
+    - CardId: JD
+      Weight: 5
   _handMultipliers:
   - Hand: 0
     BaseMultiplier: 1

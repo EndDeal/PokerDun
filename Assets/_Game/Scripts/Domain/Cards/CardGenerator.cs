@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PokerDungeon.Domain.Cards
 {
@@ -26,6 +27,34 @@ namespace PokerDungeon.Domain.Cards
             }
 
             return pool.Select(_random.NextInt(pool.TotalWeight));
+        }
+
+        public bool TryGenerateWeighted(WeightedCardPool pool, ISet<string> excludedCardIds, out CardData card)
+        {
+            if (pool == null)
+            {
+                throw new ArgumentNullException(nameof(pool));
+            }
+            if (excludedCardIds == null)
+            {
+                throw new ArgumentNullException(nameof(excludedCardIds));
+            }
+
+            var totalWeight = pool.GetAvailableWeight(excludedCardIds);
+            card = default;
+            if (totalWeight == 0)
+            {
+                return false;
+            }
+
+            var roll = _random.NextInt(totalWeight);
+            if (roll < 0 || roll >= totalWeight)
+            {
+                throw new ArgumentOutOfRangeException(nameof(roll), roll, "The roll is outside the available card pool.");
+            }
+
+            card = pool.SelectAvailable(roll, excludedCardIds);
+            return true;
         }
     }
 }

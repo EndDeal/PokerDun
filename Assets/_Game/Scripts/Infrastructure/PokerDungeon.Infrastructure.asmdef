@@ -2,6 +2,7 @@
     "name": "PokerDungeon.Infrastructure",
     "rootNamespace": "PokerDungeon.Infrastructure",
     "references": [
-        "PokerDungeon.Domain"
+        "PokerDungeon.Domain",
+        "PokerDungeon.Application"
     ]
 }

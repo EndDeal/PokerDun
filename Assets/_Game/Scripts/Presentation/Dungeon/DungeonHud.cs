@@ -1,6 +1,7 @@
 using PokerDungeon.Application.Combat;
 using PokerDungeon.Domain.Cards;
 using PokerDungeon.Domain.Poker;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -22,48 +23,71 @@ namespace PokerDungeon.Presentation.Dungeon
         private static readonly Color Paper = new Color32(224, 231, 218, 255);
 
         private readonly RectTransform _board;
+        private readonly GameObject _background;
+        private readonly DungeonArt _art;
         private readonly TMP_FontAsset _font;
         private readonly TMP_Text[] _cards;
         private readonly Image[] _roomFrames;
         private readonly TMP_Text _core;
         private readonly TMP_Text _gold;
+        private readonly TMP_Text _round;
         private readonly TMP_Text _hero;
         private readonly TMP_Text _status;
         private readonly TMP_Text _roomResult;
         private readonly TMP_Text _zoneResult;
         private readonly TMP_Text _suitSummary;
         private readonly Image _coreHealth;
-        private readonly int _roomCount;
+        private readonly IReadOnlyList<int> _roomSlots;
+        private readonly float _roomSpacing;
 
-        public DungeonHud(RectTransform canvas, TMP_FontAsset font, int roomCount)
+        public DungeonHud(RectTransform canvas, TMP_FontAsset font, DungeonDefinition definition, DungeonArt art)
         {
             _font = font;
-            _roomCount = roomCount;
-            _cards = new TMP_Text[roomCount];
-            _roomFrames = new Image[roomCount];
+            _art = art;
+            _roomSlots = definition.RoomSlots;
+            _roomSpacing = definition.SlotCount <= 5 ? RoomSpacing : 1150f / definition.SlotCount;
+            _cards = new TMP_Text[definition.SlotCount];
+            _roomFrames = new Image[definition.SlotCount];
 
             var background = Block(canvas, "Background", 0, 0, 0, 0, new Color32(13, 24, 25, 255));
             background.rectTransform.anchorMin = Vector2.zero;
             background.rectTransform.anchorMax = Vector2.one;
+            background.rectTransform.SetAsFirstSibling();
+            _background = background.gameObject;
             _board = Rect(background.rectTransform, "Dungeon HUD", 0, 0, 1640, 860);
 
             var title = Label(_board, "PokerDungeon", -430, 367, 740, 76, 64, Ink, TextAlignmentOptions.MidlineLeft);
             title.fontStyle = FontStyles.Bold;
             _gold = Label(_board, "골드 0", 630, 368, 320, 54, 33, Gold, TextAlignmentOptions.MidlineRight);
+            _round = Label(_board, "", -545, 281, 510, 45, 26, Muted, TextAlignmentOptions.MidlineLeft);
 
             Block(_board, "Corridor", 0, -128, 1490, 4, Line);
             Label(_board, "입구", EntryX, -200, 110, 42, 24, Muted);
-            for (var i = 0; i < roomCount; i++)
+            var occupied = new HashSet<int>(_roomSlots);
+            var effects = new Dictionary<int, PokerDungeon.Domain.Combat.RoomEffectKind>();
+            for (var i = 0; i < definition.Rooms.Count; i++)
+                effects.Add(_roomSlots[i], definition.Rooms[i].Effect.Kind);
+            var width = Mathf.Min(190, _roomSpacing - 8);
+            for (var i = 0; i < definition.SlotCount; i++)
             {
-                var room = GetPosition(i);
-                _roomFrames[i] = Block(_board, $"Room {i + 1}", room, 70, 190, 228, Line);
-                var body = Block(_roomFrames[i].rectTransform, "Room panel", 0, 0, 186, 224, Panel);
-                Label(body.rectTransform, $"방 {i + 1}", 0, 78, 160, 48, 24, Muted);
-                _cards[i] = Label(body.rectTransform, "·", 0, -18, 138, 120, 54, Muted);
+                var x = FirstRoomX + i * _roomSpacing;
+                _roomFrames[i] = Block(_board, $"Room {i + 1}", x, 70, width, 228, Line);
+                var body = Block(_roomFrames[i].rectTransform, "Room panel", 0, 0, width - 4, 224, Panel);
+                Label(body.rectTransform, $"방 {i + 1}", 0, 78, width, 48, Mathf.Min(24, width / 3), Muted);
+                _cards[i] = Label(body.rectTransform, "·", 0, -42, width, 102, Mathf.Min(54, width / 2.7f), Muted);
+                if (effects.TryGetValue(i, out var effect))
+                    Icon(body.rectTransform, "Room artwork", art.Room(effect), 0, 26, Mathf.Min(44, width * 0.6f));
+                if (!occupied.Contains(i)) Label(body.rectTransform, "빈 슬롯", 0, -78, width, 40, Mathf.Min(20, width / 4), Muted);
+                if (definition.SlotCount > 5 && i % DungeonDefinition.CompleteZoneSize == 0)
+                {
+                    Label(_board, $"구역 {i / DungeonDefinition.CompleteZoneSize + 1}", x, 212,
+                        Mathf.Max(width, 100), 34, 22, Muted);
+                }
             }
 
             Block(_board, "Core panel", CoreX, 70, 185, 228, Panel);
             Label(_board, "던전 코어", CoreX, 129, 180, 40, 24, Muted);
+            Icon(_board, "Core artwork", art.Core, CoreX, 162, 28);
             _core = Label(_board, "", CoreX, 69, 180, 50, 34, Ink);
             var healthTrack = Block(_board, "Core health track", CoreX, 19, 134, 8, Line);
             _coreHealth = Block(healthTrack.rectTransform, "Core health", 0, 0, 0, 8, Gold);
@@ -85,7 +109,13 @@ namespace PokerDungeon.Presentation.Dungeon
             {
                 return EntryX;
             }
-            return roomIndex >= _roomCount ? CoreX : FirstRoomX + roomIndex * RoomSpacing;
+            return roomIndex >= _roomSlots.Count ? CoreX : FirstRoomX + _roomSlots[roomIndex] * _roomSpacing;
+        }
+
+        public void Destroy()
+        {
+            _background.SetActive(false);
+            Object.Destroy(_background);
         }
 
         public static float GetHeroLane(int id) => -116 - (id - 1) % 3 * 23;
@@ -93,21 +123,32 @@ namespace PokerDungeon.Presentation.Dungeon
         public RectTransform AddHero(int id)
         {
             var token = Block(_board, $"Hero {id}", EntryX, GetHeroLane(id), 48, 36, Gold);
-            Label(token.rectTransform, id.ToString(), 0, 0, 44, 34, 24, new Color32(32, 33, 24, 255));
+            Icon(token.rectTransform, "Hero artwork", _art.Hero, -9, 0, 27);
+            Label(token.rectTransform, id.ToString(), 13, 0, 22, 34, 18, new Color32(32, 33, 24, 255));
             return token.rectTransform;
         }
 
-        public void Show(DungeonCombat combat, DungeonDefinition definition, HeroEncounter focused, long bankedGold, int maxCoreHealth)
+        private static void Icon(RectTransform parent, string name, Sprite sprite, float x, float y, float size)
         {
-            _core.text = $"{combat.CoreHealth} / {maxCoreHealth}";
-            _coreHealth.rectTransform.anchorMax = new Vector2((float)combat.CoreHealth / maxCoreHealth, 0.5f);
-            _gold.text = $"골드 {bankedGold + System.Math.Min(long.MaxValue - bankedGold, combat.Gold):N0}";
+            var image = Block(parent, name, x, y, size, size, Color.white);
+            image.sprite = sprite;
+            image.preserveAspect = true;
+        }
+
+        public void Show(DungeonCombat combat, DungeonDefinition definition, HeroEncounter focused, long bankedGold,
+            int maxCoreHealth, int round, int bestRound)
+        {
+            ShowIdle(combat.CoreHealth, maxCoreHealth, bankedGold + System.Math.Min(long.MaxValue - bankedGold, combat.Gold),
+                round, bestRound);
+            _round.text = $"{round}라운드 · 최고 {bestRound}" +
+                (definition.Hero.IsChampion ? $" · {definition.Hero.ChampionName}" : "");
             if (focused == null)
             {
                 return;
             }
 
-            _hero.text = $"용사 {focused.Id}   ·   체력 {focused.Health} / {definition.Hero.Health}";
+            var name = definition.Hero.IsChampion ? definition.Hero.ChampionName : $"용사 {focused.Id}";
+            _hero.text = $"{name}   ·   체력 {focused.Health} / {definition.Hero.Health}";
             _status.text = combat.IsDefeated ? "패배 · 코어 붕괴"
                 : combat.IsFinished ? "전투 종료"
                 : focused.Outcome == HeroOutcome.Active ? "전투 중" : "다음 용사 접근 중";
@@ -115,19 +156,30 @@ namespace PokerDungeon.Presentation.Dungeon
             var suits = definition.SuitEffects;
             var zone = focused.ZoneSuits;
             _suitSummary.text = $"♠ 구역 피해 +{(suits.GetZoneSpadeMultiplier(zone.Spades) - 1) * 100:0.##}%"
-                + $"    ♥ 받는 피해 +{(suits.GetWeaknessMultiplier(zone.Hearts) - 1) * 100:0.##}%"
+                + $"    ♥ 받는 피해 +{(suits.GetWeaknessMultiplier(zone.Hearts) - 1 + focused.Curse) * 100:0.##}%"
                 + $"    ♦ 처치 골드 +{suits.DiamondBonus * focused.DiamondCount * 100:0.##}%"
                 + $"    ♣ 추가 공격 확률 {suits.GetCloverChance(zone.Clovers) / 100m:0.##}%";
+            if (_cards.Length > 5 && focused.ZoneIndex >= 0)
+            {
+                _hero.text += $"   ·   구역 {focused.ZoneIndex + 1}";
+            }
             for (var i = 0; i < _cards.Length; i++)
             {
-                var revealed = i < focused.Cards.Count;
-                _roomFrames[i].color = i == focused.RoomIndex ? Gold : Line;
-                _cards[i].text = revealed ? FormatCard(focused.Cards[i]) : "·";
-                _cards[i].color = revealed ? CardColor(focused.Cards[i].Suit) : Muted;
+                _roomFrames[i].color = Line;
+                _cards[i].text = "·";
+                _cards[i].color = Muted;
+            }
+            if (focused.RoomIndex >= 0) _roomFrames[_roomSlots[focused.RoomIndex]].color = Gold;
+            for (var i = 0; i < focused.Cards.Count; i++)
+            {
+                var slot = _roomSlots[focused.FirstRoomInZone + i];
+                _cards[slot].text = FormatCard(focused.Cards[i]);
+                _cards[slot].color = CardColor(focused.Cards[i].Suit);
             }
 
             _roomResult.text = "";
             _zoneResult.text = "";
+            var periodicDamage = 0L;
             foreach (var result in combat.Events)
             {
                 if (result.HeroId != focused.Id)
@@ -137,13 +189,16 @@ namespace PokerDungeon.Presentation.Dungeon
                 switch (result.Kind)
                 {
                     case CombatEventKind.RoomAttacked:
-                        _roomResult.text = $"방 {result.RoomIndex + 1} 공격   {result.Amount}";
+                        _roomResult.text = $"방 {_roomSlots[result.RoomIndex] + 1} 공격   {result.Amount}";
                         break;
                     case CombatEventKind.ZoneAttacked:
                         _zoneResult.text = $"{HandName(result.Hand.Value)}   ·   구역 공격 {result.Amount}";
                         break;
                     case CombatEventKind.ZoneRetriggered:
                         _zoneResult.text += $"   ·   클로버 추가 {result.Amount}";
+                        break;
+                    case CombatEventKind.PeriodicDamage:
+                        periodicDamage += result.Amount;
                         break;
                     case CombatEventKind.GoldGranted:
                         _status.text += $"   ·   처치 +{result.Amount} 골드";
@@ -153,6 +208,16 @@ namespace PokerDungeon.Presentation.Dungeon
                         break;
                 }
             }
+            if (periodicDamage > 0) _roomResult.text += $"   ·   지속 피해 {periodicDamage}";
+        }
+
+        public void ShowIdle(int coreHealth, int maxCoreHealth, long gold, int round, int bestRound)
+        {
+            _core.text = $"{coreHealth} / {maxCoreHealth}";
+            _coreHealth.rectTransform.anchorMax = new Vector2((float)coreHealth / maxCoreHealth, 0.5f);
+            _gold.text = $"골드 {gold:N0}";
+            _round.text = $"{round}라운드 · 최고 {bestRound}";
+            _status.text = "정비 중";
         }
 
         private static Color CardColor(CardSuit suit)
@@ -189,6 +254,9 @@ namespace PokerDungeon.Presentation.Dungeon
             PokerHand.FourOfAKind => "포카드",
             PokerHand.StraightFlush => "스트레이트 플러시",
             PokerHand.RoyalFlush => "로열 플러시",
+            PokerHand.FiveOfAKind => "파이브카드",
+            PokerHand.FlushHouse => "플러시 하우스",
+            PokerHand.FlushFive => "플러시 파이브",
             _ => hand.ToString()
         };
 

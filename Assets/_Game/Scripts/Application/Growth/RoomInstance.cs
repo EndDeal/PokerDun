@@ -1,18 +1,19 @@
 using System;
 using PokerDungeon.Application.Combat;
 using PokerDungeon.Domain.Cards;
+using PokerDungeon.Domain.Combat;
 
 namespace PokerDungeon.Application.Growth
 {
     public sealed class RoomInstance
     {
-        public RoomInstance(int id, string name, RoomRarity rarity, RoomDefinition room)
-            : this(id, name, rarity, room.BaseAttack, room.FixedCardId, room.PoolId, room.Pool, 0)
+        public RoomInstance(int id, string name, RoomRarity rarity, RoomDefinition room, RoomEffect effect = default)
+            : this(id, name, rarity, room.BaseAttack, room.FixedCardId, room.PoolId, room.Pool, 0, effect)
         {
         }
 
         internal RoomInstance(int id, string name, RoomRarity rarity, int baseAttack,
-            string fixedCardId, string poolId, WeightedCardPool pool, int reforgeCount = 0)
+            string fixedCardId, string poolId, WeightedCardPool pool, int reforgeCount = 0, RoomEffect effect = default)
         {
             if (string.IsNullOrWhiteSpace(name) || rarity < RoomRarity.Common || rarity > RoomRarity.Mythic)
             {
@@ -26,6 +27,7 @@ namespace PokerDungeon.Application.Growth
             PoolId = poolId;
             Pool = pool;
             ReforgeCount = reforgeCount;
+            Effect = effect;
         }
 
         public int Id { get; }
@@ -36,25 +38,28 @@ namespace PokerDungeon.Application.Growth
         public string PoolId { get; }
         public WeightedCardPool Pool { get; }
         public int ReforgeCount { get; }
+        public RoomEffect Effect { get; }
 
         internal RoomInstance Purchase(int id)
-            => new RoomInstance(id, Name, Rarity, BaseAttack, FixedCardId, PoolId, Pool);
+            => new RoomInstance(id, Name, Rarity, BaseAttack, FixedCardId, PoolId, Pool, effect: Effect);
 
         internal RoomInstance Promote()
-            => new RoomInstance(Id, Name, Rarity + 1, BaseAttack, FixedCardId, PoolId, Pool, ReforgeCount);
+            => new RoomInstance(Id, Name, Rarity + 1, BaseAttack, FixedCardId, PoolId, Pool, ReforgeCount, Effect);
 
         internal RoomInstance Reforge(string card)
-            => new RoomInstance(Id, Name, Rarity, BaseAttack, card, null, null, checked(ReforgeCount + 1));
+            => new RoomInstance(Id, Name, Rarity, BaseAttack, card, null, null, checked(ReforgeCount + 1), Effect);
 
         internal RoomInstance Reforge(WeightedCardPool pool)
-            => new RoomInstance(Id, Name, Rarity, BaseAttack, null, PoolId, pool, checked(ReforgeCount + 1));
+            => new RoomInstance(Id, Name, Rarity, BaseAttack, null, PoolId, pool, checked(ReforgeCount + 1), Effect);
 
-        internal RoomDefinition ForCombat(GrowthRules rules)
+        internal RoomDefinition ForCombat(GrowthRules rules, decimal attackFactor = 1m, int startingAttack = 0)
         {
             var id = Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var multiplier = rules.Rarities[(int)Rarity].AttackMultiplier;
-            return Pool == null ? new RoomDefinition(id, BaseAttack, multiplier, FixedCardId)
-                : new RoomDefinition(id, BaseAttack, multiplier, PoolId, Pool);
+            var multiplier = rules.Rarities[(int)Rarity].AttackMultiplier * attackFactor;
+            var attack = checked(BaseAttack + startingAttack);
+            var effect = Effect.WithRarity(rules.Rarities[(int)Rarity].AttackMultiplier);
+            return Pool == null ? new RoomDefinition(id, attack, multiplier, FixedCardId, effect)
+                : new RoomDefinition(id, attack, multiplier, PoolId, Pool, effect);
         }
     }
 

@@ -35,6 +35,7 @@ namespace PokerDungeon.Application.Combat
         public int Step { get; private set; }
         public int CoreHealth { get; private set; }
         public long Gold { get; private set; }
+        public bool IsChampionRound => _definition.Hero.IsChampion;
         public bool IsDefeated => CoreHealth == 0;
         public bool IsFinished => IsDefeated || (_heroes.Count == _definition.HeroCount && _activeCount == 0);
 
@@ -85,7 +86,7 @@ namespace PokerDungeon.Application.Combat
                 throw new InvalidOperationException($"Missing clover random source for hero {heroId}.");
             }
             _heroes.Add(new HeroEncounter(heroId, _definition.Hero.Health,
-                new CardGenerator(_definition.Cards, _createRandom(heroId)), _definition.CreateCardExclusions(), cloverRandom));
+                new CardGenerator(_definition.Cards, _createRandom(heroId)), cloverRandom));
             _activeCount++;
             _events.Add(new CombatEvent(CombatEventKind.HeroSpawned, heroId));
         }
@@ -93,11 +94,20 @@ namespace PokerDungeon.Application.Combat
         private void EnterNextRoom(HeroEncounter hero)
         {
             var roomIndex = hero.RoomIndex + 1;
+            var zone = _definition.GetZone(roomIndex);
+            if (hero.ZoneIndex != zone.Index)
+            {
+                hero.EnterZone(zone);
+            }
             var card = RevealCard(hero, roomIndex);
             hero.RoomIndex = roomIndex;
             var rules = _definition.SuitEffects;
-            var damage = CombatMath.AttackDamage(_definition.Rooms[roomIndex].EffectiveAttack,
-                rules.GetRoomSpadeMultiplier(card.Suit), rules.GetWeaknessMultiplier(hero.ZoneSuits.Hearts));
+            var room = _definition.Rooms[roomIndex];
+            var baseDamage = room.EffectiveAttack * _definition.Hero.DamageTaken;
+            var spade = rules.GetRoomSpadeMultiplier(card.Suit);
+            if (room.Effect.Kind == RoomEffectKind.Curse) hero.Curse += room.Effect.Amount;
+            var weakness = rules.GetWeaknessMultiplier(hero.ZoneSuits.Hearts) + hero.Curse;
+            var damage = CombatMath.AttackDamage(baseDamage, spade, weakness);
             hero.Health = CombatMath.RemainingHealth(hero.Health, damage);
             _events.Add(new CombatEvent(CombatEventKind.RoomAttacked, hero.Id, roomIndex, amount: damage));
             if (hero.Health == 0)
@@ -106,18 +116,42 @@ namespace PokerDungeon.Application.Combat
                 return;
             }
 
+            ApplyTicks(hero, weakness);
+            if (hero.Health == 0)
+            {
+                SettleKill(hero);
+                return;
+            }
+            if (room.Effect.Kind == RoomEffectKind.Burn || room.Effect.Kind == RoomEffectKind.Poison)
+            {
+                hero.Ticks.Add(new DamageOverTime(room.Effect.Kind, baseDamage * room.Effect.Amount, spade));
+            }
+
             if (hero.Cards.Count == DungeonDefinition.CompleteZoneSize)
             {
                 ResolveZoneAttack(hero);
             }
         }
 
+        private void ApplyTicks(HeroEncounter hero, decimal weakness)
+        {
+            for (var i = 0; i < hero.Ticks.Count && hero.Health > 0;)
+            {
+                var tick = hero.Ticks[i];
+                var damage = CombatMath.AttackDamage(tick.Damage, tick.SpadeMultiplier, weakness);
+                hero.Health = CombatMath.RemainingHealth(hero.Health, damage);
+                _events.Add(new CombatEvent(CombatEventKind.PeriodicDamage, hero.Id, hero.RoomIndex, amount: damage, effect: tick.Kind));
+                if (--tick.RemainingTicks == 0) hero.Ticks.RemoveAt(i);
+                else i++;
+            }
+        }
+
         private void ResolveZoneAttack(HeroEncounter hero)
         {
-            var hand = PokerEvaluator.Evaluate(hero.Cards);
+            var hand = PokerEvaluator.Evaluate(hero.Cards, hero.HasCopiedCards);
             var rules = _definition.SuitEffects;
-            var damage = CombatMath.AttackDamage(_definition.GetHandDamage(hand),
-                rules.GetZoneSpadeMultiplier(hero.ZoneSuits.Spades), rules.GetWeaknessMultiplier(hero.ZoneSuits.Hearts));
+            var damage = CombatMath.AttackDamage(_definition.GetZone(hero.RoomIndex).HandDamage[(int)hand] * _definition.Hero.DamageTaken,
+                rules.GetZoneSpadeMultiplier(hero.ZoneSuits.Spades), rules.GetWeaknessMultiplier(hero.ZoneSuits.Hearts) + hero.Curse);
             hero.Health = CombatMath.RemainingHealth(hero.Health, damage);
             _events.Add(new CombatEvent(CombatEventKind.ZoneAttacked, hero.Id, hero.RoomIndex, amount: damage, hand: hand));
 
@@ -136,7 +170,12 @@ namespace PokerDungeon.Application.Combat
         {
             var room = _definition.Rooms[roomIndex];
             CardData card;
-            if (room.FixedCardId != null)
+            if (room.Effect.Kind == RoomEffectKind.Clone && hero.Cards.Count > 0)
+            {
+                card = hero.Cards[hero.Cards.Count - 1];
+                hero.HasCopiedCards = true;
+            }
+            else if (room.FixedCardId != null)
             {
                 card = hero.Generator.GenerateFixed(room.FixedCardId);
             }
@@ -161,12 +200,14 @@ namespace PokerDungeon.Application.Combat
             _events.Add(new CombatEvent(CombatEventKind.HeroKilled, hero.Id, hero.RoomIndex));
 
             // Completing the hand for its gold bonus does not move the hero or trigger attacks.
-            for (var roomIndex = hero.Cards.Count; roomIndex < _definition.Rooms.Count; roomIndex++)
+            var zone = _definition.GetZone(hero.RoomIndex);
+            for (var roomIndex = zone.StartRoom + hero.Cards.Count; roomIndex < zone.EndRoom; roomIndex++)
             {
                 RevealCard(hero, roomIndex, rewardOnly: true);
             }
 
-            var gold = CombatMath.KillReward(_definition.Hero.BaseGold, hero.DiamondCount, _definition.SuitEffects.DiamondBonus);
+            var gold = CombatMath.KillReward(_definition.Hero.BaseGold, hero.DiamondCount,
+                _definition.SuitEffects.DiamondBonus, _definition.GoldMultiplier);
             Gold += gold;
             _events.Add(new CombatEvent(CombatEventKind.GoldGranted, hero.Id, amount: gold));
         }
@@ -174,7 +215,9 @@ namespace PokerDungeon.Application.Combat
         private void AttackCore(HeroEncounter hero)
         {
             hero.ZoneSuits = default;
-            var damage = _definition.Hero.CoreDamage;
+            hero.Curse = 0;
+            hero.Ticks.Clear();
+            var damage = CombatMath.RoundAmount(_definition.Hero.CoreDamage * _definition.CoreDamageFactor);
             CoreHealth = CombatMath.RemainingHealth(CoreHealth, damage);
             hero.Outcome = HeroOutcome.Escaped;
             _activeCount--;

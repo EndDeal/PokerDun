@@ -11,19 +11,21 @@ namespace PokerDungeon.Application.Combat
     {
         public const int CompleteZoneSize = 5;
 
-        private readonly HashSet<string> _reservedCards = new HashSet<string>(StringComparer.Ordinal);
-        private readonly decimal[] _handDamage = new decimal[Enum.GetValues(typeof(PokerHand)).Length];
+        private readonly ZoneLayout[] _zones;
+        private readonly ZoneLayout[] _roomZones;
         private readonly decimal[] _handMultipliers = new decimal[Enum.GetValues(typeof(PokerHand)).Length];
 
         public DungeonDefinition(
             IReadOnlyList<RoomDefinition> rooms, CardCatalog cards, Func<PokerHand, decimal> getMultiplier,
-            HeroDefinition hero, int coreHealth, int heroCount, int spawnInterval, SuitEffectRules suitEffects)
+            HeroDefinition hero, int coreHealth, int heroCount, int spawnInterval, SuitEffectRules suitEffects,
+            IReadOnlyList<int> roomSlots = null, int slotCount = 0, decimal goldMultiplier = 1m, decimal coreDamageFactor = 1m)
         {
-            if (rooms == null || rooms.Count == 0 || rooms.Count > CompleteZoneSize)
+            if (rooms == null || rooms.Count == 0 || (roomSlots == null && rooms.Count > CompleteZoneSize))
             {
                 throw new ArgumentException("A zone must contain one to five rooms.", nameof(rooms));
             }
-            if (coreHealth <= 0 || heroCount <= 0 || spawnInterval <= 0)
+            if (coreHealth <= 0 || heroCount <= 0 || spawnInterval <= 0 || goldMultiplier <= 0 ||
+                coreDamageFactor < 0 || coreDamageFactor > 1)
             {
                 throw new ArgumentException("Core health, hero count and spawn interval must be positive.");
             }
@@ -31,21 +33,52 @@ namespace PokerDungeon.Application.Combat
             Cards = cards ?? throw new ArgumentNullException(nameof(cards));
             Hero = hero ?? throw new ArgumentNullException(nameof(hero));
             Rooms = Array.AsReadOnly(rooms.ToArray());
+            SlotCount = roomSlots == null ? Rooms.Count : slotCount;
+            RoomSlots = Array.AsReadOnly(roomSlots == null ? Enumerable.Range(0, Rooms.Count).ToArray() : roomSlots.ToArray());
             CoreHealth = coreHealth;
             HeroCount = heroCount;
             SpawnInterval = spawnInterval;
+            GoldMultiplier = goldMultiplier;
+            CoreDamageFactor = coreDamageFactor;
             SuitEffects = suitEffects ?? throw new ArgumentNullException(nameof(suitEffects));
 
-            ValidateCards();
-            ValidateRoomDamage();
-            var complete = Rooms.Count == CompleteZoneSize;
-            if (complete && getMultiplier == null)
+            if (RoomSlots.Count != Rooms.Count || SlotCount < Rooms.Count || RoomSlots[0] < 0 ||
+                RoomSlots[RoomSlots.Count - 1] >= SlotCount ||
+                RoomSlots.Zip(RoomSlots.Skip(1), (a, b) => a >= b).Any(invalid => invalid))
+            {
+                throw new ArgumentException("Occupied slots must be unique, ordered, and within the dungeon.");
+            }
+            var roomIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var room in Rooms)
+            {
+                if (room == null || !roomIds.Add(room.Id))
+                {
+                    throw new ArgumentException($"Missing room or duplicate room ID '{room?.Id}'.");
+                }
+            }
+            _zones = new ZoneLayout[(SlotCount - 1) / CompleteZoneSize + 1];
+            _roomZones = new ZoneLayout[Rooms.Count];
+            for (var start = 0; start < Rooms.Count;)
+            {
+                var zoneIndex = RoomSlots[start] / CompleteZoneSize;
+                var end = start + 1;
+                while (end < Rooms.Count && RoomSlots[end] / CompleteZoneSize == zoneIndex)
+                {
+                    end++;
+                }
+                var zone = new ZoneLayout(zoneIndex, start, end, Rooms.Skip(start).Take(end - start).ToArray());
+                _zones[zoneIndex] = zone;
+                for (var i = start; i < end; i++) _roomZones[i] = zone;
+                ValidateCards(zone);
+                ValidateRoomDamage(zone);
+                start = end;
+            }
+            if (_zones.Any(zone => zone?.IsComplete == true) && getMultiplier == null)
             {
                 throw new ArgumentNullException(nameof(getMultiplier));
             }
             if (getMultiplier != null)
             {
-                var strength = complete ? Rooms.Sum(room => room.EffectiveAttack) : 0;
                 foreach (PokerHand hand in Enum.GetValues(typeof(PokerHand)))
                 {
                     var multiplier = getMultiplier(hand);
@@ -53,68 +86,68 @@ namespace PokerDungeon.Application.Combat
                     {
                         throw new ArgumentOutOfRangeException(nameof(getMultiplier), $"Invalid multiplier for {hand}.");
                     }
-                    var handDamage = strength * multiplier;
-                    if (complete)
+                    foreach (var zone in _zones)
                     {
-                        ValidateHandDamage(handDamage);
+                        if (zone?.IsComplete == true)
+                        {
+                            zone.HandDamage[(int)hand] = zone.Strength * multiplier;
+                            ValidateHandDamage(zone.HandDamage[(int)hand], zone.Curse);
+                        }
                     }
-                    _handDamage[(int)hand] = handDamage;
                     _handMultipliers[(int)hand] = multiplier;
                 }
             }
 
             // Validate the largest possible reward before the first combat step.
-            CombatMath.KillReward(Hero.BaseGold, Rooms.Count, SuitEffects.DiamondBonus);
+            CombatMath.KillReward(Hero.BaseGold, CompleteZoneSize, SuitEffects.DiamondBonus, GoldMultiplier);
         }
 
         public IReadOnlyList<RoomDefinition> Rooms { get; }
+        public IReadOnlyList<int> RoomSlots { get; }
+        public int SlotCount { get; }
         public CardCatalog Cards { get; }
         public HeroDefinition Hero { get; }
         public int CoreHealth { get; }
         public int HeroCount { get; }
         public int SpawnInterval { get; }
         public SuitEffectRules SuitEffects { get; }
+        public decimal GoldMultiplier { get; }
+        public decimal CoreDamageFactor { get; }
 
-        internal decimal GetHandDamage(PokerHand hand) => _handDamage[(int)hand];
         internal decimal GetHandMultiplier(PokerHand hand) => _handMultipliers[(int)hand];
+        internal ZoneLayout GetZone(int roomIndex) => _roomZones[roomIndex];
 
-        internal DungeonDefinition WithGrowth(IReadOnlyList<RoomDefinition> rooms,
-            Func<PokerHand, decimal> getMultiplier, int coreHealth)
+        private void ValidateRoomDamage(ZoneLayout zone)
         {
-            return new DungeonDefinition(rooms, Cards, getMultiplier, Hero, coreHealth, HeroCount, SpawnInterval, SuitEffects);
-        }
-        internal HashSet<string> CreateCardExclusions() => new HashSet<string>(_reservedCards, StringComparer.Ordinal);
-
-        private void ValidateRoomDamage()
-        {
-            for (var index = 0; index < Rooms.Count; index++)
+            for (var index = 0; index < zone.Rooms.Length; index++)
             {
-                var damage = Rooms[index].EffectiveAttack;
-                CombatMath.AttackDamage(damage, 1, SuitEffects.GetWeaknessMultiplier(index + 1));
+                var room = zone.Rooms[index];
+                var damage = room.EffectiveAttack;
+                CombatMath.AttackDamage(damage, 1, SuitEffects.GetWeaknessMultiplier(index + 1) + zone.Curse);
                 CombatMath.AttackDamage(damage, SuitEffects.GetRoomSpadeMultiplier(CardSuit.Spades),
-                    SuitEffects.GetWeaknessMultiplier(index));
+                    SuitEffects.GetWeaknessMultiplier(index) + zone.Curse);
+                if (room.Effect.Kind == RoomEffectKind.Burn || room.Effect.Kind == RoomEffectKind.Poison)
+                {
+                    CombatMath.AttackDamage(damage * room.Effect.Amount, SuitEffects.GetRoomSpadeMultiplier(CardSuit.Spades),
+                        SuitEffects.GetWeaknessMultiplier(zone.Rooms.Length) + zone.Curse);
+                }
             }
         }
 
-        private void ValidateHandDamage(decimal baseDamage)
+        private void ValidateHandDamage(decimal baseDamage, decimal curse)
         {
-            for (var spades = 0; spades <= Rooms.Count; spades++)
+            for (var spades = 0; spades <= CompleteZoneSize; spades++)
             {
                 CombatMath.AttackDamage(baseDamage, SuitEffects.GetZoneSpadeMultiplier(spades),
-                    SuitEffects.GetWeaknessMultiplier(Rooms.Count - spades));
+                    SuitEffects.GetWeaknessMultiplier(CompleteZoneSize - spades) + curse);
             }
         }
 
-        private void ValidateCards()
+        private void ValidateCards(ZoneLayout zone)
         {
-            var roomIds = new HashSet<string>(StringComparer.Ordinal);
             var fixedRooms = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var room in Rooms)
+            foreach (var room in zone.Rooms)
             {
-                if (room == null || !roomIds.Add(room.Id))
-                {
-                    throw new ArgumentException($"Missing room or duplicate room ID '{room?.Id}'.");
-                }
                 if (room.FixedCardId == null)
                 {
                     continue;
@@ -126,11 +159,11 @@ namespace PokerDungeon.Application.Combat
                     throw new ArgumentException($"Fixed card '{cardId}' is shared by rooms '{otherRoom}' and '{room.Id}'.");
                 }
                 fixedRooms.Add(cardId, room.Id);
-                _reservedCards.Add(cardId);
+                zone.ReservedCards.Add(cardId);
             }
 
             var previousPools = new List<string[]>();
-            foreach (var room in Rooms)
+            foreach (var room in zone.Rooms)
             {
                 if (room.Pool == null)
                 {
@@ -139,7 +172,7 @@ namespace PokerDungeon.Application.Combat
 
                 var candidates = room.Pool.GetPositiveCandidates()
                     .Select(card => ValidateCandidate(room, card))
-                    .Where(cardId => !_reservedCards.Contains(cardId)).ToArray();
+                    .Where(cardId => !zone.ReservedCards.Contains(cardId)).ToArray();
                 var remaining = new HashSet<string>(candidates, StringComparer.Ordinal);
                 if (CanExhaust(previousPools, 0, new HashSet<string>(StringComparer.Ordinal), remaining))
                 {
@@ -190,24 +223,48 @@ namespace PokerDungeon.Application.Combat
             }
             return false;
         }
+
+        internal sealed class ZoneLayout
+        {
+            public ZoneLayout(int index, int startRoom, int endRoom, RoomDefinition[] rooms)
+            {
+                Index = index;
+                StartRoom = startRoom;
+                EndRoom = endRoom;
+                Rooms = rooms;
+                Strength = rooms.Sum(room => room.EffectiveAttack);
+                Curse = rooms.Where(room => room.Effect.Kind == RoomEffectKind.Curse).Sum(room => room.Effect.Amount);
+            }
+
+            public int Index { get; }
+            public int StartRoom { get; }
+            public int EndRoom { get; }
+            public RoomDefinition[] Rooms { get; }
+            public decimal Strength { get; }
+            public decimal Curse { get; }
+            public bool IsComplete => Rooms.Length == CompleteZoneSize;
+            public HashSet<string> ReservedCards { get; } = new HashSet<string>(StringComparer.Ordinal);
+            public decimal[] HandDamage { get; } = new decimal[Enum.GetValues(typeof(PokerHand)).Length];
+        }
     }
 
     public sealed class RoomDefinition
     {
-        public RoomDefinition(string id, int baseAttack, decimal rarityMultiplier, string cardId)
-            : this(id, baseAttack, rarityMultiplier)
+        public RoomDefinition(string id, int baseAttack, decimal rarityMultiplier, string cardId, RoomEffect effect = default)
+            : this(id, baseAttack, rarityMultiplier, effect)
         {
             FixedCardId = RequireId(cardId, nameof(cardId));
         }
 
-        public RoomDefinition(string id, int baseAttack, decimal rarityMultiplier, string poolId, WeightedCardPool pool)
-            : this(id, baseAttack, rarityMultiplier)
+        public RoomDefinition(string id, int baseAttack, decimal rarityMultiplier, string poolId, WeightedCardPool pool,
+            RoomEffect effect = default)
+            : this(id, baseAttack, rarityMultiplier, effect)
         {
             PoolId = RequireId(poolId, nameof(poolId));
             Pool = pool ?? throw new ArgumentNullException(nameof(pool));
         }
 
-        private RoomDefinition(string id, int baseAttack, decimal rarityMultiplier)
+        private RoomDefinition(string id, int baseAttack, decimal rarityMultiplier, RoomEffect effect)
         {
             Id = RequireId(id, nameof(id));
             if (baseAttack <= 0 || rarityMultiplier <= 0)
@@ -216,11 +273,13 @@ namespace PokerDungeon.Application.Combat
             }
             BaseAttack = baseAttack;
             EffectiveAttack = baseAttack * rarityMultiplier;
+            Effect = effect;
         }
 
         public string Id { get; }
         public int BaseAttack { get; }
         public decimal EffectiveAttack { get; }
+        public RoomEffect Effect { get; }
         public string FixedCardId { get; }
         public string PoolId { get; }
         public WeightedCardPool Pool { get; }
@@ -233,19 +292,26 @@ namespace PokerDungeon.Application.Combat
 
     public sealed class HeroDefinition
     {
-        public HeroDefinition(int health, int coreDamage, int baseGold)
+        public HeroDefinition(int health, int coreDamage, int baseGold, bool isChampion = false, decimal damageTaken = 1m,
+            string championName = "성기사")
         {
-            if (health <= 0 || coreDamage <= 0 || baseGold < 0)
+            if (health <= 0 || coreDamage <= 0 || baseGold < 0 || damageTaken <= 0 || damageTaken > 1)
             {
                 throw new ArgumentException("Hero health and core damage must be positive, and base gold cannot be negative.");
             }
             Health = health;
             CoreDamage = coreDamage;
             BaseGold = baseGold;
+            IsChampion = isChampion;
+            DamageTaken = damageTaken;
+            ChampionName = championName;
         }
 
         public int Health { get; }
         public int CoreDamage { get; }
         public int BaseGold { get; }
+        public bool IsChampion { get; }
+        public decimal DamageTaken { get; }
+        public string ChampionName { get; }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using PokerDungeon.Application.Growth;
+using PokerDungeon.Application.Combat;
 using PokerDungeon.Domain.Cards;
 using PokerDungeon.Domain.Poker;
 using TMPro;
@@ -24,19 +25,30 @@ namespace PokerDungeon.Presentation.Dungeon
         private readonly DungeonRun _run;
         private readonly CardCatalog _cards;
         private readonly Action _beginFight;
+        private readonly Action<bool> _openCampaign;
+        private readonly AutomationSettings _automation;
+        private readonly Action _save;
         private RectTransform _board;
         private int _selectedRoom = 1;
         private int _selectedSlot;
         private int _inventoryPage;
+        private int _zonePage;
+        private bool _movingRoom;
         private PokerHand _hand;
+        private int _targetCard;
         private string _feedback = "";
 
-        public GrowthHud(RectTransform canvas, TMP_FontAsset font, DungeonRun run, CardCatalog cards, Action beginFight)
+        public GrowthHud(RectTransform canvas, TMP_FontAsset font, DungeonRun run, CardCatalog cards, Action beginFight,
+            Action<bool> openCampaign, AutomationSettings automation, Action save)
         {
             _font = font;
             _run = run;
             _cards = cards;
             _beginFight = beginFight;
+            _openCampaign = openCampaign;
+            _automation = automation;
+            _save = save;
+            _targetCard = Math.Max(0, Array.FindIndex(cards.Cards.ToArray(), card => card.CardId == automation.TargetCard));
             var background = DungeonHud.Block(canvas, "Growth Screen", 0, 0, 0, 0, new Color32(13, 24, 25, 255));
             background.raycastTarget = true;
             _root = background.rectTransform;
@@ -52,6 +64,11 @@ namespace PokerDungeon.Presentation.Dungeon
         }
 
         public void Close() => _root.gameObject.SetActive(false);
+        public void Destroy()
+        {
+            Close();
+            UnityEngine.Object.Destroy(_root.gameObject);
+        }
 
         private void Render()
         {
@@ -61,15 +78,18 @@ namespace PokerDungeon.Presentation.Dungeon
                 UnityEngine.Object.Destroy(_board.gameObject);
             }
             _board = DungeonHud.Rect(_root, "Management Board", 0, 0, 1640, 860);
-            Label("던전 정비", -510, 364, 540, 74, 54, Ink, true);
+            Label($"던전 정비 · {_run.Round}라운드", -510, 364, 540, 74, 42, Ink, true);
             Label($"골드 {_run.Gold:N0}    코어 {_run.CoreHealth}/{_run.MaxCoreHealth}", 158, 362, 360, 55, 28, Gold);
             Button("Close Management", "닫기", 471, 362, 145, 50, Close);
             Button("Start Battle", "다음 전투", 682, 362, 225, 50, _beginFight, highlight: true);
+            if (_run.HasMerchant) Button("Merchant", "보부상", 460, 276, 134, 46, () => _openCampaign(false));
+            if (_run.OwnedRelics.Count > 0) Button("Relics", $"보유 유물 {_run.OwnedRelics.Count}", 644, 276, 178, 46, () => _openCampaign(true));
 
             RenderShop();
             RenderRooms();
             RenderRoomActions();
             RenderHand();
+            RenderAutomation();
             Label(_feedback, -292, -346, 1000, 58, 25, Gold, true);
         }
 
@@ -102,14 +122,21 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void RenderRooms()
         {
-            Label("배치", -610, 40, 340, 40, 31, Ink, true);
-            var spacing = 996f / _run.SlotCount;
-            for (var i = 0; i < _run.SlotCount; i++)
+            Label($"배치 · 구역 {_zonePage + 1}/{_run.ZoneCount}", -610, 40, 340, 40, 31, Ink, true);
+            Button("Previous Zone", "‹", -263, 40, 56, 40, () => SelectZone(_zonePage - 1), _zonePage > 0);
+            Button("Next Zone", "›", -197, 40, 56, 40, () => SelectZone(_zonePage + 1), _zonePage + 1 < _run.ZoneCount);
+            Button("Expand Dungeon", $"슬롯 확장  {_run.ExpansionPrice:N0} 골드", 100, 40, 224, 40, Expand,
+                _run.SlotCount < _run.Rules.MaxSlots && _run.Gold >= _run.ExpansionPrice);
+            const float spacing = 996f / DungeonDefinition.CompleteZoneSize;
+            var start = _zonePage * DungeonDefinition.CompleteZoneSize;
+            var end = Math.Min(start + DungeonDefinition.CompleteZoneSize, _run.SlotCount);
+            for (var i = start; i < end; i++)
             {
                 var slot = i;
                 var room = _run.GetRoomAt(i);
-                var x = -780 + spacing * (i + 0.5f);
-                Button($"Room Slot {i + 1}", $"방 {i + 1}  ·  {RarityName(room.Rarity)}\n{CardName(room)}",
+                var x = -780 + spacing * (i - start + 0.5f);
+                var roomText = room == null ? "빈 슬롯" : $"{RarityName(room.Rarity)}\n{CardName(room)}";
+                Button($"Room Slot {i + 1}", $"방 {i + 1}  ·  {roomText}",
                     x, -34, spacing - 12, 90, () => SelectSlot(slot), highlight: i == _selectedSlot);
             }
 
@@ -154,6 +181,10 @@ namespace PokerDungeon.Presentation.Dungeon
                 var more = candidates.Length > 5 ? $"  외 {candidates.Length - 5}장" : "";
                 Label(preview + more, 513, 133, 492, 30, 19, Muted);
             }
+            else if (room.Effect.Kind != PokerDungeon.Domain.Combat.RoomEffectKind.Direct)
+            {
+                Label(EffectLabel(room.Effect.Kind), 513, 133, 492, 30, 20, Muted);
+            }
 
             var promotion = _run.GetPromotionPrice(room);
             Button("Promote Room", room.Rarity == RoomRarity.Mythic ? "신화 · 최고 등급" : $"희귀도 승급  {promotion:N0} 골드",
@@ -162,12 +193,75 @@ namespace PokerDungeon.Presentation.Dungeon
             var reforge = _run.GetReforgePrice(room);
             Button("Reforge Room", $"카드 재부여  {reforge:N0} 골드", 649, 97, 236, 48,
                 () => Apply(_run.TryReforge(room.Id), "카드의 숫자와 문양을 재부여했습니다."), _run.Gold >= reforge);
-            if (inInventory)
+            if (inInventory || _movingRoom)
             {
                 Button("Place Room", $"방 {_selectedSlot + 1}에 배치", 519, 36, 495, 47,
-                    () => Apply(_run.TryPlace(room.Id, _selectedSlot), "교체한 방을 보관함에 넣었습니다."), highlight: true);
+                    () => Place(room.Id), _run.GetSlot(room.Id) != _selectedSlot, highlight: true);
+            }
+            else
+            {
+                Button("Move Room", "다른 슬롯으로 이동", 519, 36, 495, 47, () =>
+                {
+                    _movingRoom = true;
+                    _feedback = "이동할 슬롯을 선택하세요.";
+                    Render();
+                });
             }
         }
+
+        private void RenderAutomation()
+        {
+            var room = _run.Rooms[_selectedRoom - 1];
+            Button("Auto Round", _automation.StartNextRound ? "자동 라운드 켬" : "자동 라운드", -674, -405, 206, 46, () =>
+            {
+                _automation.StartNextRound = !_automation.StartNextRound;
+                Render();
+            }, highlight: _automation.StartNextRound);
+            Button("Auto Promote", _automation.PromoteRoom == room.Id ? $"자동 승급 #{room.Id} 켬" : $"자동 승급 #{room.Id}",
+                -447, -405, 220, 46, () =>
+                {
+                    _automation.PromoteRoom = _automation.PromoteRoom == room.Id ? 0 : room.Id;
+                    Render();
+                }, highlight: _automation.PromoteRoom == room.Id);
+            Button("Auto Reforge", _automation.ReforgeRoom == room.Id ? $"자동 재부여 #{room.Id} 켬" : $"자동 재부여 #{room.Id}",
+                -219, -405, 222, 46, () =>
+                {
+                    _automation.TargetCard ??= _cards.Cards[_targetCard].CardId;
+                    _automation.ReforgeRoom = _automation.ReforgeRoom == room.Id ? 0 : room.Id;
+                    Render();
+                }, room.FixedCardId != null, _automation.ReforgeRoom == room.Id);
+            Button("Reforge Target", $"목표 {DungeonHud.FormatCard(_cards.Cards[_targetCard])} ›", -25, -405, 154, 46, () =>
+            {
+                _targetCard = (_targetCard + 1) % _cards.Count;
+                _automation.TargetCard = _cards.Cards[_targetCard].CardId;
+                Render();
+            });
+            Button("Auto Relic", _automation.ChooseRelic ? "자동 유물 선택 켬" : "자동 유물 선택", 171, -405, 218, 46, () =>
+            {
+                _automation.ChooseRelic = !_automation.ChooseRelic;
+                Render();
+            }, highlight: _automation.ChooseRelic);
+            Button("Relic Priority", $"유물 우선 · {RelicLabel(_automation.RelicPriority)} ›", 436, -405, 296, 46, () =>
+            {
+                _automation.RelicPriority = (RelicEffect)(((int)_automation.RelicPriority + 1) % Enum.GetValues(typeof(RelicEffect)).Length);
+                Render();
+            });
+        }
+
+        private static string RelicLabel(RelicEffect effect) => effect switch
+        {
+            RelicEffect.Attack => "방 공격력", RelicEffect.Gold => "골드", RelicEffect.HandDamage => "족보",
+            RelicEffect.Spade => "스페이드", RelicEffect.Diamond => "다이아", RelicEffect.Heart => "하트",
+            RelicEffect.Clover => "클로버", RelicEffect.CoreGuard => "코어 방어", _ => "코어 회복"
+        };
+
+        private static string EffectLabel(PokerDungeon.Domain.Combat.RoomEffectKind effect) => effect switch
+        {
+            PokerDungeon.Domain.Combat.RoomEffectKind.Burn => "화상 · 최대 3틱",
+            PokerDungeon.Domain.Combat.RoomEffectKind.Poison => "중독 · 최대 3틱",
+            PokerDungeon.Domain.Combat.RoomEffectKind.Curse => "저주 · 받는 피해 증가",
+            _ => "직전 카드 복제"
+        };
 
         private void RenderHand()
         {
@@ -175,7 +269,7 @@ namespace PokerDungeon.Presentation.Dungeon
             Label("족보 강화", 519, -78, 485, 58, 32, Ink);
             Label($"{DungeonHud.HandName(_hand)}  ·  Lv. {_run.GetHandLevel(_hand)}", 519, -146, 330, 46, 27, Ink);
             Button("Previous Hand", "‹", 303, -146, 60, 45, () => ChangeHand(-1), _hand != PokerHand.HighCard);
-            Button("Next Hand", "›", 735, -146, 60, 45, () => ChangeHand(1), _hand != PokerHand.RoyalFlush);
+            Button("Next Hand", "›", 735, -146, 60, 45, () => ChangeHand(1), _hand != PokerHand.FlushFive);
             var multiplier = _run.GetHandMultiplier(_hand);
             var price = _run.GetHandPrice(_hand);
             Label($"×{multiplier:0.###}   →   ×{multiplier * _run.Rules.HandUpgradeFactor:0.###}",
@@ -187,9 +281,10 @@ namespace PokerDungeon.Presentation.Dungeon
         private void SelectSlot(int slot)
         {
             _selectedSlot = slot;
-            if (_run.GetSlot(_selectedRoom) >= 0)
+            var room = _run.GetRoomAt(slot);
+            if (!_movingRoom && _run.GetSlot(_selectedRoom) >= 0 && room != null)
             {
-                _selectedRoom = _run.GetRoomAt(slot).Id;
+                _selectedRoom = room.Id;
             }
             Render();
         }
@@ -197,7 +292,32 @@ namespace PokerDungeon.Presentation.Dungeon
         private void SelectInventory(int roomId)
         {
             _selectedRoom = roomId;
+            _movingRoom = false;
             Render();
+        }
+
+        private void SelectZone(int zone)
+        {
+            _zonePage = zone;
+            SelectSlot(zone * DungeonDefinition.CompleteZoneSize);
+        }
+
+        private void Expand()
+        {
+            var result = _run.TryExpand();
+            if (result == GrowthResult.Success)
+            {
+                _zonePage = _run.ZoneCount - 1;
+                _selectedSlot = _run.SlotCount - 1;
+            }
+            Apply(result, "새 슬롯을 열었습니다.");
+        }
+
+        private void Place(int roomId)
+        {
+            var result = _run.TryPlace(roomId, _selectedSlot);
+            if (result == GrowthResult.Success) _movingRoom = false;
+            Apply(result, "방 배치를 변경했습니다.");
         }
 
         private void ChangeInventoryPage(int delta)
@@ -214,6 +334,7 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void Apply(GrowthResult result, string success)
         {
+            if (result == GrowthResult.Success) _save();
             _feedback = result switch
             {
                 GrowthResult.Success => success,
@@ -228,7 +349,7 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private string RoomStats(RoomInstance room) => $"{RarityName(room.Rarity)} · 공격력 {_run.GetRoomAttack(room):0.##} · {CardName(room)}";
         private string CardName(RoomInstance room) => room.Pool == null ? DungeonHud.FormatCard(_cards.GetCard(room.FixedCardId)) : "확률 패";
-        private static string RarityName(RoomRarity rarity) => rarity switch
+        internal static string RarityName(RoomRarity rarity) => rarity switch
         {
             RoomRarity.Common => "일반",
             RoomRarity.Uncommon => "고급",

@@ -19,9 +19,9 @@ namespace PokerDungeon.Domain.Combat
             return RoundAmount(baseDamage * spadeMultiplier * weaknessMultiplier);
         }
 
-        public static int KillReward(int baseGold, int diamondCount, decimal diamondBonus)
+        public static int KillReward(int baseGold, int diamondCount, decimal diamondBonus, decimal goldMultiplier = 1m)
         {
-            return RoundAmount(baseGold * (1 + diamondCount * diamondBonus));
+            return RoundAmount(baseGold * (1 + diamondCount * diamondBonus) * goldMultiplier);
         }
     }
 }

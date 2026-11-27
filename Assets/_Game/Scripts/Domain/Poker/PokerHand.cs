@@ -12,6 +12,9 @@ namespace PokerDungeon.Domain.Poker
         FullHouse = 6,
         FourOfAKind = 7,
         StraightFlush = 8,
-        RoyalFlush = 9
+        RoyalFlush = 9,
+        FiveOfAKind = 10,
+        FlushHouse = 11,
+        FlushFive = 12
     }
 }

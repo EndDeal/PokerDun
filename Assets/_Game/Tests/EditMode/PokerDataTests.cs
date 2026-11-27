@@ -37,7 +37,7 @@ namespace PokerDungeon.Tests.EditMode
             var data = _asset.Load();
             var rankCodes = new[] { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" };
             var suitCodes = new[] { "S", "D", "H", "C" };
-            var expectedMultipliers = new[] { 1f, 1.5f, 2f, 3f, 4f, 5f, 8f, 15f, 30f, 50f };
+            var expectedMultipliers = new[] { 1f, 1.5f, 2f, 3f, 4f, 5f, 8f, 15f, 30f, 50f, 65f, 80f, 100f };
             Assert.That(data.Cards.Count, Is.EqualTo(52));
 
             for (var suitIndex = 0; suitIndex < suitCodes.Length; suitIndex++)

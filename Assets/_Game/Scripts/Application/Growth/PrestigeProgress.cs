@@ -1,0 +1,122 @@
+using System;
+
+namespace PokerDungeon.Application.Growth
+{
+    public enum PermanentUpgrade
+    {
+        StartingGold, RoomAttack, SuitBonus, StartingSlot, HandBonus
+    }
+
+    public readonly struct PrestigeBonuses
+    {
+        public PrestigeBonuses(int gold, int attack, decimal suits, int slots, decimal hand)
+        {
+            Gold = gold;
+            Attack = attack;
+            Suits = suits;
+            Slots = slots;
+            Hand = hand;
+        }
+
+        public int Gold { get; }
+        public int Attack { get; }
+        public decimal Suits { get; }
+        public int Slots { get; }
+        public decimal Hand { get; }
+    }
+
+    public sealed class PrestigeRules
+    {
+        public PrestigeRules(int roundsPerStone, int championReward, int killsPerStone, int basePrice, int priceStep,
+            int goldStep, int attackStep, decimal suitStep, decimal handStep)
+        {
+            if (roundsPerStone <= 0 || championReward < 0 || killsPerStone <= 0 || basePrice <= 0 ||
+                priceStep <= 0 || goldStep <= 0 || attackStep <= 0 || suitStep <= 0 || handStep <= 0)
+            {
+                throw new ArgumentException("Invalid prestige reward or upgrade data.");
+            }
+            RoundsPerStone = roundsPerStone;
+            ChampionReward = championReward;
+            KillsPerStone = killsPerStone;
+            BasePrice = basePrice;
+            PriceStep = priceStep;
+            GoldStep = goldStep;
+            AttackStep = attackStep;
+            SuitStep = suitStep;
+            HandStep = handStep;
+        }
+
+        private int RoundsPerStone { get; }
+        private int ChampionReward { get; }
+        private int KillsPerStone { get; }
+        private int BasePrice { get; }
+        private int PriceStep { get; }
+        public int GoldStep { get; }
+        public int AttackStep { get; }
+        public decimal SuitStep { get; }
+        public decimal HandStep { get; }
+
+        public long Reward(int round, int champions, int kills) =>
+            round / RoundsPerStone + (long)champions * ChampionReward + kills / KillsPerStone;
+
+        public long Price(int level) => BasePrice + (long)level * PriceStep;
+    }
+
+    public sealed class PrestigeProgress
+    {
+        private readonly int[] _levels;
+
+        public PrestigeProgress(long stones = 0, int bestRound = 0, int[] levels = null, int completedRuns = 0)
+        {
+            var upgradeCount = Enum.GetValues(typeof(PermanentUpgrade)).Length;
+            if (stones < 0 || bestRound < 0 || completedRuns < 0 ||
+                (levels != null && (levels.Length != upgradeCount || Array.Exists(levels, value => value < 0))))
+            {
+                throw new ArgumentException("Invalid permanent progress.");
+            }
+            Stones = stones;
+            BestRound = bestRound;
+            CompletedRuns = completedRuns;
+            _levels = levels == null ? new int[upgradeCount] : (int[])levels.Clone();
+        }
+
+        public long Stones { get; private set; }
+        public int BestRound { get; private set; }
+        public int CompletedRuns { get; private set; }
+        public int GetLevel(PermanentUpgrade upgrade) => _levels[(int)upgrade];
+        public int[] CopyLevels() => (int[])_levels.Clone();
+
+        public void RecordRound(int round) => BestRound = Math.Max(BestRound, round);
+
+        internal void CreditCollapse(int round, long reward)
+        {
+            RecordRound(round);
+            Stones += Math.Min(long.MaxValue - Stones, reward);
+            if (CompletedRuns < int.MaxValue) CompletedRuns++;
+        }
+
+        public bool TryUpgrade(PermanentUpgrade upgrade, PrestigeRules rules, int slotCapacity)
+        {
+            var index = (int)upgrade;
+            if (index < 0 || index >= _levels.Length)
+                return false;
+            var level = _levels[index];
+            if ((upgrade == PermanentUpgrade.StartingSlot && level >= slotCapacity) ||
+                level == int.MaxValue || Stones < rules.Price(level))
+                return false;
+            if ((upgrade == PermanentUpgrade.StartingGold && (long)rules.GoldStep * (level + 1) > int.MaxValue) ||
+                (upgrade == PermanentUpgrade.RoomAttack && (long)rules.AttackStep * (level + 1) > int.MaxValue))
+                return false;
+
+            Stones -= rules.Price(level);
+            _levels[index]++;
+            return true;
+        }
+
+        public PrestigeBonuses GetBonuses(PrestigeRules rules) => new PrestigeBonuses(
+            checked(GetLevel(PermanentUpgrade.StartingGold) * rules.GoldStep),
+            checked(GetLevel(PermanentUpgrade.RoomAttack) * rules.AttackStep),
+            GetLevel(PermanentUpgrade.SuitBonus) * rules.SuitStep, GetLevel(PermanentUpgrade.StartingSlot),
+            GetLevel(PermanentUpgrade.HandBonus) * rules.HandStep);
+    }
+}

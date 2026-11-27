@@ -74,14 +74,24 @@ MonoBehaviour:
     BaseAttack: 10
     BasePrice: 12
     PoolId: ''
-  - Name: 강철 가시의 방
+  - Name: 화염의 방
     BaseAttack: 14
     BasePrice: 17
     PoolId: ''
-  - Name: 가시의 방
+    Effect: 1
+    EffectAmount: 0.3
+  - Name: 독거미 둥지
     BaseAttack: 12
     BasePrice: 15
     PoolId: basic-dungeon
+    Effect: 2
+    EffectAmount: 0.24
+  - Name: 리치의 서재
+    BaseAttack: 13
+    BasePrice: 20
+    PoolId: ''
+    Effect: 3
+    EffectAmount: 0.1
   _shopSlots: 3
   _shopRefreshPrice: 6
   _shopRarityPrice: 5
@@ -91,3 +101,105 @@ MonoBehaviour:
   _handPriceStep: 8
   _handUpgradeBonus: 0.2
   _startingGold: 0
+  _maxSlots: 15
+  _expansionBasePrice: 30
+  _expansionPriceStep: 12
+  _roundHealthStep: 10
+  _roundGoldStep: 2
+  _cycleCoreDamageStep: 3
+  _championHealth: 190
+  _championHealthStep: 75
+  _championCoreDamage: 28
+  _championGold: 36
+  _championDamageTaken: 0.85
+  _berserkerHealth: 220
+  _berserkerCoreDamage: 40
+  _relics:
+  - Id: broken-sword
+    Name: 부러진 검
+    Description: 방 공격력 +10%
+    Effect: 0
+    Value: 0.1
+    Price: 28
+  - Id: gold-coin
+    Name: 황금 주화
+    Description: 처치 골드 +20%
+    Effect: 1
+    Value: 0.2
+    Price: 30
+  - Id: twin-ring
+    Name: 쌍둥이 반지
+    Description: 구역 족보 피해 +20%
+    Effect: 2
+    Value: 0.2
+    Price: 32
+  - Id: obsidian-blade
+    Name: 흑요석 칼날
+    Description: 스페이드 피해 +4%p
+    Effect: 3
+    Value: 0.04
+    Price: 28
+  - Id: golden-crown
+    Name: 황금 왕관
+    Description: 다이아 골드 +8%p
+    Effect: 4
+    Value: 0.08
+    Price: 34
+  - Id: cursed-heart
+    Name: 저주받은 심장
+    Description: 하트 약화 +3%p
+    Effect: 5
+    Value: 0.03
+    Price: 28
+  - Id: lucky-die
+    Name: 도박사의 주사위
+    Description: 클로버 추가 확률 +3%p
+    Effect: 6
+    Value: 0.03
+    Price: 30
+  - Id: iron-seal
+    Name: 철의 인장
+    Description: 코어 받는 피해 20% 감소
+    Effect: 7
+    Value: 0.2
+    Price: 34
+  - Id: core-lantern
+    Name: 수호 등불
+    Description: 획득 시 코어 체력 16 회복
+    Effect: 8
+    Value: 16
+    Price: 26
+  - Id: dungeon-hammer
+    Name: 던전의 망치
+    Description: 방 공격력 +15%
+    Effect: 0
+    Value: 0.15
+    Price: 36
+  - Id: crimson-eye
+    Name: 붉은 눈
+    Description: 하트 약화 +2%p
+    Effect: 5
+    Value: 0.02
+    Price: 44
+  - Id: oath-sigil
+    Name: 서약의 각인
+    Description: 족보 피해 +15%
+    Effect: 2
+    Value: 0.15
+    Price: 42
+  _merchantRoom:
+    Name: 복제의 방
+    BaseAttack: 18
+    BasePrice: 32
+    PoolId: ''
+    Effect: 4
+  _merchantRarity: 2
+  _roundsPerStone: 3
+  _championStoneReward: 3
+  _killsPerStone: 12
+  _prestigeBasePrice: 1
+  _prestigePriceStep: 1
+  _prestigeGoldStep: 10
+  _prestigeAttackStep: 1
+  _prestigeSuitStep: 0.1
+  _prestigeHandStep: 0.1

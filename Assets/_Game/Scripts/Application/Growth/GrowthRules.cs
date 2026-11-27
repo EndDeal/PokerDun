@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using PokerDungeon.Domain.Cards;
+using PokerDungeon.Domain.Combat;
 
 namespace PokerDungeon.Application.Growth
 {
@@ -31,7 +32,8 @@ namespace PokerDungeon.Application.Growth
 
     public sealed class ShopRoom
     {
-        public ShopRoom(string name, int baseAttack, int basePrice, string poolId = null, WeightedCardPool pool = null)
+        public ShopRoom(string name, int baseAttack, int basePrice, string poolId = null, WeightedCardPool pool = null,
+            RoomEffect effect = default)
         {
             if (string.IsNullOrWhiteSpace(name) || baseAttack <= 0 || basePrice <= 0 || (pool == null) != (poolId == null))
             {
@@ -42,6 +44,7 @@ namespace PokerDungeon.Application.Growth
             BasePrice = basePrice;
             PoolId = poolId;
             Pool = pool;
+            Effect = effect;
         }
 
         public string Name { get; }
@@ -49,6 +52,7 @@ namespace PokerDungeon.Application.Growth
         public int BasePrice { get; }
         public string PoolId { get; }
         public WeightedCardPool Pool { get; }
+        public RoomEffect Effect { get; }
     }
 
     public sealed class GrowthRules
@@ -57,7 +61,8 @@ namespace PokerDungeon.Application.Growth
 
         public GrowthRules(IReadOnlyList<RarityRule> rarities, IReadOnlyList<ShopRoom> shopRooms,
             int shopSlots, int shopRefreshPrice, int shopRarityPrice, int reforgeBasePrice, int reforgePriceStep,
-            int handBasePrice, int handPriceStep, decimal handUpgradeBonus, int startingGold)
+            int handBasePrice, int handPriceStep, decimal handUpgradeBonus, int startingGold,
+            int maxSlots = 15, int expansionBasePrice = 30, int expansionPriceStep = 12)
         {
             if (rarities == null || rarities.Count != (int)RoomRarity.Mythic + 1 || shopRooms == null ||
                 shopRooms.Count == 0 || shopRooms.Any(room => room == null))
@@ -66,7 +71,7 @@ namespace PokerDungeon.Application.Growth
             }
             if (shopSlots < 3 || shopSlots > 4 || shopRefreshPrice <= 0 || shopRarityPrice < 0 ||
                 reforgeBasePrice <= 0 || reforgePriceStep <= 0 || handBasePrice <= 0 || handPriceStep <= 0 ||
-                handUpgradeBonus <= 0 || startingGold < 0)
+                handUpgradeBonus <= 0 || startingGold < 0 || maxSlots < 5 || expansionBasePrice <= 0 || expansionPriceStep < 0)
             {
                 throw new ArgumentException("Growth data has an invalid price, bonus or shop slot count.");
             }
@@ -82,6 +87,9 @@ namespace PokerDungeon.Application.Growth
             HandPriceStep = handPriceStep;
             HandUpgradeFactor = 1 + handUpgradeBonus;
             StartingGold = startingGold;
+            MaxSlots = maxSlots;
+            ExpansionBasePrice = expansionBasePrice;
+            ExpansionPriceStep = expansionPriceStep;
 
             _rarityBounds = new int[Rarities.Count];
             var weight = 0;
@@ -114,6 +122,9 @@ namespace PokerDungeon.Application.Growth
         public int HandPriceStep { get; }
         public decimal HandUpgradeFactor { get; }
         public int StartingGold { get; }
+        public int MaxSlots { get; }
+        public int ExpansionBasePrice { get; }
+        public int ExpansionPriceStep { get; }
 
         internal RoomRarity DrawRarity(IRandomSource random)
         {

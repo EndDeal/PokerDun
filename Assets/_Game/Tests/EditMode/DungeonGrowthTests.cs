@@ -24,6 +24,152 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
+        public void AutomationSpendsAtMostOncePerRoundAndRespectsTarget()
+        {
+            var run = MakeRun(startingGold: 100, heroHealth: 20);
+            Assert.That(run.TryStartCombat(out _), Is.True);
+            Finish(run.ActiveCombat);
+            Assert.That(run.TrySettleCombat(), Is.True);
+            var gold = run.Gold;
+            var settings = new AutomationSettings { PromoteRoom = 1, ReforgeRoom = 1, TargetCard = "KD" };
+            run.AutomateMaintenance(settings);
+            Assert.That(run.GetRoomAt(0).Rarity, Is.EqualTo(RoomRarity.Uncommon));
+            Assert.That(run.GetRoomAt(0).ReforgeCount, Is.Zero);
+            Assert.That(run.Gold, Is.EqualTo(gold - 10));
+            run.AutomateMaintenance(settings);
+            Assert.That(run.Gold, Is.EqualTo(gold - 10));
+        }
+
+        [Test]
+        public void PrestigeOnlySettlesOnceAfterCollapseAndRecordsTheReachedRound()
+        {
+            var rules = new PrestigeRules(1, 3, 12, 1, 1, 10, 1, 0.1m, 0.1m);
+            var profile = new PrestigeProgress();
+            var run = MakeRun(heroHealth: 250);
+            Assert.That(run.TrySettlePrestige(profile, rules, out _), Is.False);
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.That(run.TryStartCombat(out _), Is.True);
+                Finish(run.ActiveCombat);
+                Assert.That(run.TrySettleCombat(), Is.True);
+            }
+            Assert.That(run.TrySettlePrestige(profile, rules, out var earned), Is.True);
+            Assert.That(earned, Is.EqualTo(2));
+            Assert.That(profile.BestRound, Is.EqualTo(2));
+            Assert.That(profile.CompletedRuns, Is.EqualTo(1));
+            Assert.That(run.TrySettlePrestige(profile, rules, out _), Is.False);
+            Assert.That(profile.Stones, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void PermanentBonusesSurviveNewRunWithAllFiveEffects()
+        {
+            var rules = new PrestigeRules(3, 3, 12, 1, 1, 10, 1, 0.1m, 0.1m);
+            var profile = new PrestigeProgress(5, 6);
+            foreach (PermanentUpgrade upgrade in Enum.GetValues(typeof(PermanentUpgrade)))
+                Assert.That(profile.TryUpgrade(upgrade, rules, 2), Is.True);
+            Assert.That(profile.Stones, Is.Zero);
+            var copied = new PrestigeProgress(profile.Stones, profile.BestRound, profile.CopyLevels());
+            var run = MakeRun(permanent: copied.GetBonuses(rules));
+            Assert.That(run.Gold, Is.EqualTo(10));
+            Assert.That(run.SlotCount, Is.EqualTo(6));
+            Assert.That(run.TryStartCombat(out var data), Is.True);
+            Assert.That(data.Rooms[0].EffectiveAttack, Is.EqualTo(11m));
+            Assert.That(data.SuitEffects.DiamondBonus, Is.EqualTo(0.22m));
+            var events = new System.Collections.Generic.List<CombatEvent>();
+            while (run.ActiveCombat.TryAdvance(run.ActiveCombat.Step)) events.AddRange(run.ActiveCombat.Events);
+            Assert.That(events.Single(e => e.Kind == CombatEventKind.ZoneAttacked).Amount, Is.EqualTo(61));
+        }
+
+        [Test]
+        public void ChampionSlainOpensRelicChoiceThenMerchantAndAppliesPassives()
+        {
+            var run = MakeRun(startingGold: 100, heroHealth: 20, campaign: MakeCampaign(20));
+            for (var round = 1; round <= 5; round++)
+            {
+                Assert.That(run.Round, Is.EqualTo(round));
+                Assert.That(run.TryStartCombat(out var wave), Is.True);
+                Assert.That(wave.Hero.IsChampion, Is.EqualTo(round == 5));
+                Assert.That(wave.HeroCount, Is.EqualTo(round == 5 ? 1 : 2));
+                Finish(run.ActiveCombat);
+                Assert.That(run.TrySettleCombat(), Is.True);
+            }
+            Assert.That(run.ChampionsDefeated, Is.EqualTo(1));
+            Assert.That(run.RelicChoices.Count, Is.EqualTo(3));
+            Assert.That(run.RelicChoices.Select(relic => relic.Id).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(run.HasMerchant, Is.False);
+            Assert.That(run.TryStartCombat(out _), Is.False);
+
+            var relic = run.RelicChoices[0];
+            Assert.That(run.TryChooseRelic(relic), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryChooseRelic(relic), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(run.HasMerchant, Is.True);
+            Assert.That(run.MerchantRelic, Is.Not.SameAs(relic));
+            var stock = run.MerchantRoom;
+            Assert.That(run.TryBuyMerchantRoom(stock), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryBuyMerchantRoom(stock), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(run.Rooms.Last().Rarity, Is.EqualTo(RoomRarity.Rare));
+            Assert.That(run.TryStartCombat(out var next), Is.True);
+            Assert.That(next.Rooms[0].EffectiveAttack, Is.EqualTo(11m));
+            Assert.That(run.HasMerchant, Is.False);
+            Finish(run.ActiveCombat);
+            Assert.That(run.TrySettleCombat(), Is.True);
+            while (run.Round <= 10)
+            {
+                Assert.That(run.TryStartCombat(out _), Is.True);
+                Finish(run.ActiveCombat);
+                Assert.That(run.TrySettleCombat(), Is.True);
+            }
+            Assert.That(run.RelicChoices.Contains(relic), Is.False);
+        }
+
+        [Test]
+        public void ChampionEscapeAdvancesWithoutRelicOrMerchant()
+        {
+            var run = MakeRun(heroHealth: 20, campaign: MakeCampaign(300));
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That(run.TryStartCombat(out _), Is.True);
+                Finish(run.ActiveCombat);
+                Assert.That(run.TrySettleCombat(), Is.True);
+            }
+            Assert.That(run.Round, Is.EqualTo(6));
+            Assert.That(run.CoreHealth, Is.EqualTo(20));
+            Assert.That(run.ChampionsDefeated, Is.Zero);
+            Assert.That(run.RelicChoices, Is.Empty);
+            Assert.That(run.HasMerchant, Is.False);
+        }
+
+        private static CampaignRules MakeCampaign(int health) => new CampaignRules(0, 0, 0,
+            new HeroDefinition(health, 20, 30, true, 0.85m), 0, new[]
+            {
+                new RelicDefinition("attack", "검", "공격 +10%", RelicEffect.Attack, 0.1m, 10),
+                new RelicDefinition("gold", "주화", "골드 +10%", RelicEffect.Gold, 0.1m, 10),
+                new RelicDefinition("guard", "인장", "코어 보호", RelicEffect.CoreGuard, 0.1m, 10),
+                new RelicDefinition("dig", "망치", "공격 +5%", RelicEffect.Attack, 0.05m, 10)
+            }, new ShopRoom("특별 방", 15, 15), RoomRarity.Rare);
+
+        [Test]
+        public void OpeningOneSlotAllowsMovingRoomsAndLocalCardDuplicates()
+        {
+            var run = MakeRun(startingGold: 100);
+            Assert.That(run.TryExpand(), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.SlotCount, Is.EqualTo(6));
+            Assert.That(run.ZoneCount, Is.EqualTo(2));
+            Assert.That(run.GetRoomAt(5), Is.Null);
+            Assert.That(run.TryBuy(0, run.Offers[0]), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPlace(6, 2), Is.EqualTo(GrowthResult.InvalidLayout));
+            Assert.That(run.TryPlace(6, 5), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPlace(2, 4), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.GetRoomAt(1).Id, Is.EqualTo(5));
+            Assert.That(run.GetRoomAt(4).Id, Is.EqualTo(2));
+            Assert.That(run.TryStartCombat(out var definition), Is.True);
+            Assert.That(definition.SlotCount, Is.EqualTo(6));
+            Assert.That(run.TryExpand(), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(run.Gold, Is.EqualTo(58));
+        }
+
+        [Test]
         public void FirstBattleCreditsGoldOnceAndDisablesTransactionsUntilSettlement()
         {
             var run = MakeRun(startingGold: 0);
@@ -220,18 +366,20 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.TryStartCombat(out _), Is.False);
         }
 
-        private DungeonRun MakeRun(RoomDefinition[] rooms = null, int startingGold = 0, int heroHealth = 90)
+        private DungeonRun MakeRun(RoomDefinition[] rooms = null, int startingGold = 0, int heroHealth = 90,
+            CampaignRules campaign = null, PrestigeBonuses permanent = default)
         {
             rooms ??= CreateRooms();
             var definition = new DungeonDefinition(rooms, _cards, hand => hand == PokerHand.OnePair ? 1.5m : 1m,
-                new HeroDefinition(heroHealth, 20, 10), 40, 1, 2, new SuitEffectRules(0, 0.20m, 0, 0));
+                new HeroDefinition(heroHealth, 20, 10), 40, campaign != null ? 2 : 1, 2, new SuitEffectRules(0, 0.20m, 0, 0));
             var rarities = Enumerable.Range(0, 6).Select(i => new RarityRule(1 + i * 0.25m, (i + 1) * 10, i == 0 ? 1 : 0)).ToArray();
             var rules = new GrowthRules(rarities, new[] { new ShopRoom("가시의 방", 12, 12) },
                 3, 6, 5, 6, 4, 10, 8, 0.20m, startingGold);
             var starting = rooms.Select((room, i) => new RoomInstance(i + 1, "가시의 방", RoomRarity.Common, room)).ToArray();
             var aceIndex = Array.FindIndex(_cards.Cards.ToArray(), card => card.CardId == "AS");
             return new DungeonRun(definition, rules, starting,
-                (next, _) => new DungeonCombat(next, _ => new FixedRandom(0)), new FixedRandom(aceIndex), new FixedRandom(0));
+                (next, _) => new DungeonCombat(next, _ => new FixedRandom(0)), new FixedRandom(aceIndex), new FixedRandom(0),
+                campaign, campaign == null ? null : new FixedRandom(0), permanent);
         }
 
         private static RoomDefinition[] CreateRooms() => StartingCards
@@ -239,7 +387,7 @@ namespace PokerDungeon.Tests.EditMode
 
         private static void Finish(DungeonCombat combat)
         {
-            for (var i = 0; i < 10 && combat.TryAdvance(combat.Step); i++)
+            for (var i = 0; i < 25 && combat.TryAdvance(combat.Step); i++)
             {
             }
             Assert.That(combat.IsFinished, Is.True);

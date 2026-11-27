@@ -1,0 +1,29 @@
+# Unity가 생성하는 프로젝트별 캐시와 실행 결과
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/[Mm]emory[Cc]aptures/
+/[Rr]ecordings/
+/[Tt]est[Rr]esults/
+
+# Unity가 생성하는 IDE 프로젝트와 개인 설정
+/.vs/
+/.idea/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+
+# 로컬 크래시 및 운영체제 파일
+sysinfo.txt
+crashlytics-build.properties
+.DS_Store
+Thumbs.db

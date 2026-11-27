@@ -1,0 +1,13 @@
+{
+    "name": "PokerDungeon.EditModeTests",
+    "rootNamespace": "PokerDungeon.Tests.EditMode",
+    "references": [
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

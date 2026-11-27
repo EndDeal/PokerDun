@@ -2,6 +2,8 @@
     "name": "PokerDungeon.EditModeTests",
     "rootNamespace": "PokerDungeon.Tests.EditMode",
     "references": [
+        "PokerDungeon.Domain",
+        "PokerDungeon.Infrastructure",
         "UnityEngine.UI"
     ],
     "includePlatforms": [

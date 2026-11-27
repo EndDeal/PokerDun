@@ -1,0 +1,193 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 81f8069dd6c94dbfa47559378952b3a5, type: 3}
+  m_Name: BasePokerData
+  m_EditorClassIdentifier:
+  _cards:
+  - CardId: AS
+    Rank: 1
+    Suit: 0
+  - CardId: 2S
+    Rank: 2
+    Suit: 0
+  - CardId: 3S
+    Rank: 3
+    Suit: 0
+  - CardId: 4S
+    Rank: 4
+    Suit: 0
+  - CardId: 5S
+    Rank: 5
+    Suit: 0
+  - CardId: 6S
+    Rank: 6
+    Suit: 0
+  - CardId: 7S
+    Rank: 7
+    Suit: 0
+  - CardId: 8S
+    Rank: 8
+    Suit: 0
+  - CardId: 9S
+    Rank: 9
+    Suit: 0
+  - CardId: 10S
+    Rank: 10
+    Suit: 0
+  - CardId: JS
+    Rank: 11
+    Suit: 0
+  - CardId: QS
+    Rank: 12
+    Suit: 0
+  - CardId: KS
+    Rank: 13
+    Suit: 0
+  - CardId: AD
+    Rank: 1
+    Suit: 1
+  - CardId: 2D
+    Rank: 2
+    Suit: 1
+  - CardId: 3D
+    Rank: 3
+    Suit: 1
+  - CardId: 4D
+    Rank: 4
+    Suit: 1
+  - CardId: 5D
+    Rank: 5
+    Suit: 1
+  - CardId: 6D
+    Rank: 6
+    Suit: 1
+  - CardId: 7D
+    Rank: 7
+    Suit: 1
+  - CardId: 8D
+    Rank: 8
+    Suit: 1
+  - CardId: 9D
+    Rank: 9
+    Suit: 1
+  - CardId: 10D
+    Rank: 10
+    Suit: 1
+  - CardId: JD
+    Rank: 11
+    Suit: 1
+  - CardId: QD
+    Rank: 12
+    Suit: 1
+  - CardId: KD
+    Rank: 13
+    Suit: 1
+  - CardId: AH
+    Rank: 1
+    Suit: 2
+  - CardId: 2H
+    Rank: 2
+    Suit: 2
+  - CardId: 3H
+    Rank: 3
+    Suit: 2
+  - CardId: 4H
+    Rank: 4
+    Suit: 2
+  - CardId: 5H
+    Rank: 5
+    Suit: 2
+  - CardId: 6H
+    Rank: 6
+    Suit: 2
+  - CardId: 7H
+    Rank: 7
+    Suit: 2
+  - CardId: 8H
+    Rank: 8
+    Suit: 2
+  - CardId: 9H
+    Rank: 9
+    Suit: 2
+  - CardId: 10H
+    Rank: 10
+    Suit: 2
+  - CardId: JH
+    Rank: 11
+    Suit: 2
+  - CardId: QH
+    Rank: 12
+    Suit: 2
+  - CardId: KH
+    Rank: 13
+    Suit: 2
+  - CardId: AC
+    Rank: 1
+    Suit: 3
+  - CardId: 2C
+    Rank: 2
+    Suit: 3
+  - CardId: 3C
+    Rank: 3
+    Suit: 3
+  - CardId: 4C
+    Rank: 4
+    Suit: 3
+  - CardId: 5C
+    Rank: 5
+    Suit: 3
+  - CardId: 6C
+    Rank: 6
+    Suit: 3
+  - CardId: 7C
+    Rank: 7
+    Suit: 3
+  - CardId: 8C
+    Rank: 8
+    Suit: 3
+  - CardId: 9C
+    Rank: 9
+    Suit: 3
+  - CardId: 10C
+    Rank: 10
+    Suit: 3
+  - CardId: JC
+    Rank: 11
+    Suit: 3
+  - CardId: QC
+    Rank: 12
+    Suit: 3
+  - CardId: KC
+    Rank: 13
+    Suit: 3
+  _cardPools: []
+  _handMultipliers:
+  - Hand: 0
+    BaseMultiplier: 1
+  - Hand: 1
+    BaseMultiplier: 1.5
+  - Hand: 2
+    BaseMultiplier: 2
+  - Hand: 3
+    BaseMultiplier: 3
+  - Hand: 4
+    BaseMultiplier: 4
+  - Hand: 5
+    BaseMultiplier: 5
+  - Hand: 6
+    BaseMultiplier: 8
+  - Hand: 7
+    BaseMultiplier: 15
+  - Hand: 8
+    BaseMultiplier: 30
+  - Hand: 9
+    BaseMultiplier: 50

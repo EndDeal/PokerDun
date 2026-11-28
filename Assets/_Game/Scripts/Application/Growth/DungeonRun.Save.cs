@@ -14,21 +14,27 @@ namespace PokerDungeon.Application.Growth
         public int CoreHealth;
         public int Round;
         public int ChampionsDefeated;
+        public int GrandChampionsDefeated;
+        public int GrandChampionBonusesCredited;
         public int HeroesDefeated;
+        public int DrawCount;
         public int BattleNumber;
+        public int LastRoomId;
         public int AutomatedRound;
+        public string CloverWeightBonus;
         public bool PrestigeSettled;
         public long ShopRandom;
         public long ReforgeRandom;
         public long RelicRandom;
         public int[] Slots;
         public RoomSnapshot[] Rooms;
-        public OfferSnapshot[] Offers;
         public int[] HandLevels;
         public string[] HandMultipliers;
         public string[] OwnedRelics;
         public string[] RelicChoices;
         public bool HasMerchant;
+        public bool MerchantReforgeUsed;
+        public bool MerchantPromotionUsed;
         public OfferSnapshot MerchantRoom;
         public string MerchantRelic;
     }
@@ -51,6 +57,7 @@ namespace PokerDungeon.Application.Growth
         public string PoolId;
         public PoolCardSnapshot[] Pool;
         public int ReforgeCount;
+        public long InvestedGold;
         public int Effect;
         public string EffectAmount;
     }
@@ -66,18 +73,21 @@ namespace PokerDungeon.Application.Growth
     {
         public DungeonRunSnapshot Capture()
         {
-            if (ActiveCombat != null) throw new InvalidOperationException("Save snapshots require a round boundary.");
             return new DungeonRunSnapshot
             {
-                Gold = Gold, CoreHealth = CoreHealth, Round = Round, ChampionsDefeated = ChampionsDefeated,
-                HeroesDefeated = HeroesDefeated, BattleNumber = _battleNumber, AutomatedRound = _automatedRound,
+                Gold = _bankedGold, CoreHealth = CoreHealth, Round = Round, ChampionsDefeated = ChampionsDefeated,
+                GrandChampionsDefeated = GrandChampionsDefeated, GrandChampionBonusesCredited = _grandChampionBonusesCredited,
+                HeroesDefeated = HeroesDefeated, DrawCount = DrawCount, BattleNumber = _battleNumber - (ActiveCombat == null ? 0 : 1),
+                LastRoomId = _lastRoomId, AutomatedRound = _automatedRound,
+                CloverWeightBonus = Encode(CloverWeightBonus),
                 PrestigeSettled = _prestigeSettled, ShopRandom = RandomState(_shopRandom),
                 ReforgeRandom = RandomState(_reforgeRandom), RelicRandom = RandomState(_relicRandom),
-                Slots = _slots.ToArray(), Rooms = _rooms.Select(CaptureRoom).ToArray(), Offers = _offers.Select(CaptureOffer).ToArray(),
+                Slots = _slots.ToArray(), Rooms = _rooms.Select(CaptureRoom).ToArray(),
                 HandLevels = (int[])_handLevels.Clone(), HandMultipliers = _handMultipliers.Select(Encode).ToArray(),
                 OwnedRelics = OwnedRelics.Select(relic => relic.Id).ToArray(),
                 RelicChoices = RelicChoices.Select(relic => relic.Id).ToArray(), HasMerchant = HasMerchant,
-                MerchantRoom = CaptureOffer(MerchantRoom), MerchantRelic = MerchantRelic?.Id
+                MerchantRoom = CaptureOffer(MerchantRoom), MerchantRelic = MerchantRelic?.Id,
+                MerchantReforgeUsed = _merchantReforgeUsed, MerchantPromotionUsed = _merchantPromotionUsed
             };
         }
 
@@ -85,26 +95,33 @@ namespace PokerDungeon.Application.Growth
         public void Restore(DungeonRunSnapshot save)
         {
             if (save == null || save.Gold < 0 || save.CoreHealth < 0 || save.CoreHealth > MaxCoreHealth ||
-                save.Round < 1 || save.BattleNumber < 0 || save.ChampionsDefeated < 0 || save.HeroesDefeated < 0 ||
+                save.Round < 1 || save.BattleNumber < 0 || save.ChampionsDefeated < 0 || save.GrandChampionsDefeated < 0 ||
+                save.GrandChampionBonusesCredited < 0 || save.GrandChampionBonusesCredited > save.GrandChampionsDefeated ||
+                save.HeroesDefeated < 0 || save.DrawCount < 0 ||
                 save.Slots == null || save.Slots.Length < _template.SlotCount || save.Slots.Length > Rules.MaxSlots ||
-                save.Rooms == null || save.Rooms.Length < _template.Rooms.Count || save.Offers?.Length != _offers.Length ||
+                save.Rooms == null || save.LastRoomId < 0 ||
                 save.HandLevels?.Length != _handLevels.Length || save.HandMultipliers?.Length != _handMultipliers.Length)
                 throw new ArgumentException("Saved dungeon dimensions or progress are invalid.");
 
             var rooms = save.Rooms.Select(LoadRoom).ToArray();
-            if (rooms.Where((room, index) => room.Id != index + 1).Any() ||
-                save.Slots.Any(id => id < 0 || id > rooms.Length) ||
+            var ids = rooms.Select(room => room.Id).ToHashSet();
+            var highestId = rooms.Length == 0 ? 0 : rooms.Max(room => room.Id);
+            if (ids.Count != rooms.Length || ids.Any(id => id <= 0) ||
+                (save.LastRoomId != 0 && save.LastRoomId < highestId) ||
+                save.Slots.Any(id => id != 0 && !ids.Contains(id)) ||
                 save.Slots.Where(id => id > 0).Distinct().Count() != save.Slots.Count(id => id > 0) ||
-                save.Slots.All(id => id == 0) || save.HandLevels.Any(level => level < 0))
+                save.HandLevels.Any(level => level < 0))
                 throw new ArgumentException("Saved rooms or hand levels are invalid.");
             var multipliers = save.HandMultipliers.Select(Decode).ToArray();
             if (multipliers.Any(value => value <= 0)) throw new ArgumentException("Saved hand multipliers are invalid.");
+            var cloverBonus = string.IsNullOrEmpty(save.CloverWeightBonus) ? 0 : Decode(save.CloverWeightBonus);
+            if (cloverBonus < 0 || cloverBonus > save.Slots.Length)
+                throw new ArgumentException("Saved clover weight bonus is invalid.");
 
             _rooms.Clear();
             _rooms.AddRange(rooms);
             _slots.Clear();
             _slots.AddRange(save.Slots);
-            Array.Copy(save.Offers.Select(LoadOffer).ToArray(), _offers, _offers.Length);
             Array.Copy(save.HandLevels, _handLevels, _handLevels.Length);
             Array.Copy(multipliers, _handMultipliers, _handMultipliers.Length);
             _ownedRelics.AddRange((save.OwnedRelics ?? Array.Empty<string>()).Select(LoadRelic));
@@ -116,15 +133,22 @@ namespace PokerDungeon.Application.Growth
             if (relics.Distinct().Count() != relics.Length || RelicChoices.Count > 3)
                 throw new ArgumentException("Saved relic choices contain duplicates.");
 
-            Gold = save.Gold;
+            _bankedGold = save.Gold;
             Round = save.Round;
             CoreHealth = save.CoreHealth;
             ChampionsDefeated = save.ChampionsDefeated;
+            GrandChampionsDefeated = save.GrandChampionsDefeated;
+            _grandChampionBonusesCredited = save.GrandChampionBonusesCredited;
             HeroesDefeated = save.HeroesDefeated;
+            DrawCount = save.DrawCount;
             _battleNumber = save.BattleNumber;
+            _lastRoomId = Math.Max(save.LastRoomId, highestId);
             _automatedRound = save.AutomatedRound;
+            CloverWeightBonus = cloverBonus;
             _prestigeSettled = save.PrestigeSettled;
             HasMerchant = save.HasMerchant;
+            _merchantReforgeUsed = save.MerchantReforgeUsed;
+            _merchantPromotionUsed = save.MerchantPromotionUsed;
             RestoreRandom(_shopRandom, save.ShopRandom);
             RestoreRandom(_reforgeRandom, save.ReforgeRandom);
             RestoreRandom(_relicRandom, save.RelicRandom);
@@ -146,7 +170,7 @@ namespace PokerDungeon.Application.Growth
         private static RoomSnapshot CaptureRoom(RoomInstance room) => new RoomSnapshot
         {
             Id = room.Id, Name = room.Name, Rarity = (int)room.Rarity, BaseAttack = room.BaseAttack,
-            FixedCard = room.FixedCardId, PoolId = room.PoolId, ReforgeCount = room.ReforgeCount,
+            FixedCard = room.FixedCardId, PoolId = room.PoolId, ReforgeCount = room.ReforgeCount, InvestedGold = room.InvestedGold,
             Effect = (int)room.Effect.Kind, EffectAmount = Encode(room.Effect.Amount),
             Pool = room.Pool?.GetEntries().Select(entry => new PoolCardSnapshot { Id = entry.CardId, Weight = entry.Weight }).ToArray()
         };
@@ -167,7 +191,7 @@ namespace PokerDungeon.Application.Growth
             var fixedCard = hasPool ? null : _template.Cards.GetCard(room.FixedCard).CardId;
             return new RoomInstance(room.Id, room.Name, (RoomRarity)room.Rarity, room.BaseAttack, fixedCard,
                 hasPool ? room.PoolId : null, pool, room.ReforgeCount,
-                new RoomEffect((RoomEffectKind)room.Effect, Decode(room.EffectAmount)));
+                new RoomEffect((RoomEffectKind)room.Effect, Decode(room.EffectAmount)), room.InvestedGold);
         }
 
         private RelicDefinition LoadRelic(string id) =>

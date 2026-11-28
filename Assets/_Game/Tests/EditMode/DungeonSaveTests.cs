@@ -13,7 +13,7 @@ namespace PokerDungeon.Tests.EditMode
     public sealed class DungeonSaveTests
     {
         [Test]
-        public void JsonRoundTripPreservesRoomsSlotsGoldOffersAndTheNextRandomDraw()
+        public void JsonRoundTripPreservesRoomsSlotsInvestmentAndTheNextRandomDraw()
         {
             var data = AssetDatabase.LoadAssetAtPath<BasicDungeonDataAsset>(
                 "Assets/_Game/Data/ScriptableObjects/BasicDungeonData.asset");
@@ -21,10 +21,12 @@ namespace PokerDungeon.Tests.EditMode
             var permanent = new PrestigeBonuses(150, 0, 0, 0, 0);
             var run = data.CreateRun(definition, permanent);
             Assert.That(run.TryExpand(), Is.EqualTo(GrowthResult.Success));
-            Assert.That(run.TryBuy(0, run.Offers[0]), Is.EqualTo(GrowthResult.Success));
-            Assert.That(run.TryPlace(6, 5), Is.EqualTo(GrowthResult.Success));
-            Assert.That(run.TryReforge(2), Is.EqualTo(GrowthResult.Success));
-            Assert.That(run.TryPromote(2), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryDrawRoom(out var first), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryDrawRoom(out var second), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPlace(second.Id, 5), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryReforge(second.Id), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPromote(second.Id), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TrySell(first.Id, out _), Is.EqualTo(GrowthResult.Success));
             Assert.That(run.TryUpgradeHand(PokerHand.HighCard), Is.EqualTo(GrowthResult.Success));
 
             var json = JsonUtility.ToJson(new GameSaveData
@@ -36,20 +38,22 @@ namespace PokerDungeon.Tests.EditMode
             var restored = data.CreateRun(definition, permanent);
             restored.Restore(save.Run);
             Assert.That(restored.Gold, Is.EqualTo(run.Gold));
-            Assert.That(restored.GetSlot(6), Is.EqualTo(5));
-            Assert.That(restored.GetRoomAt(1).Rarity, Is.EqualTo(RoomRarity.Uncommon));
-            Assert.That(restored.GetRoomAt(1).Pool.GetEntries().Select(entry => entry.CardId),
-                Is.EqualTo(run.GetRoomAt(1).Pool.GetEntries().Select(entry => entry.CardId)));
-            Assert.That(restored.Offers[0], Is.Null);
+            Assert.That(restored.GetSlot(second.Id), Is.EqualTo(5));
+            Assert.That(restored.GetRoomAt(5).Rarity, Is.EqualTo(run.GetRoomAt(5).Rarity));
+            Assert.That(restored.GetRoomAt(5).InvestedGold, Is.EqualTo(run.GetRoomAt(5).InvestedGold));
+            Assert.That(restored.GetRoomAt(5).FixedCardId, Is.EqualTo(run.GetRoomAt(5).FixedCardId));
+            Assert.That(restored.GetRoomAt(5).Pool?.GetEntries().Select(entry => entry.CardId),
+                Is.EqualTo(run.GetRoomAt(5).Pool?.GetEntries().Select(entry => entry.CardId)));
+            Assert.That(restored.GetRoom(first.Id), Is.Null);
             Assert.That(restored.GetHandMultiplier(PokerHand.HighCard), Is.EqualTo(1.20m));
             Assert.That(save.ReadProfile().BestRound, Is.EqualTo(11));
             Assert.That(save.ReadProfile().Stones, Is.EqualTo(7));
             Assert.That(save.Options.Speed, Is.EqualTo(4));
             Assert.That(save.Options.Sound, Is.False);
-            Assert.That(run.TryRefreshShop(), Is.EqualTo(GrowthResult.Success));
-            Assert.That(restored.TryRefreshShop(), Is.EqualTo(GrowthResult.Success));
-            Assert.That(restored.Offers.Select(offer => (offer.Room.Name, offer.Room.Rarity, offer.Room.FixedCardId, offer.Price)),
-                Is.EqualTo(run.Offers.Select(offer => (offer.Room.Name, offer.Room.Rarity, offer.Room.FixedCardId, offer.Price))));
+            Assert.That(run.TryDrawRoom(out var originalNext), Is.EqualTo(GrowthResult.Success));
+            Assert.That(restored.TryDrawRoom(out var restoredNext), Is.EqualTo(GrowthResult.Success));
+            Assert.That((restoredNext.Id, restoredNext.Name, restoredNext.Rarity, restoredNext.FixedCardId),
+                Is.EqualTo((originalNext.Id, originalNext.Name, originalNext.Rarity, originalNext.FixedCardId)));
         }
 
         [Test]

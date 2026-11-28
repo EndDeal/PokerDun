@@ -107,39 +107,122 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
-        public void OverlappingHeroesKeepTheirCardsAndProgressIndependent()
+        public void FixedZoneForecastMatchesTheActualHandAndDamage()
+        {
+            var definition = Define(MakeRooms(HighCardIds), heroHealth: 150);
+            var forecast = definition.PreviewZone(0, new FixedRandom(0));
+            var eventResult = Run(new DungeonCombat(definition, new FixedRandom(0)))
+                .Single(result => result.Kind == CombatEventKind.ZoneAttacked);
+
+            Assert.That(forecast.HasValue, Is.True);
+            Assert.That(forecast.Value.LikelyHand, Is.EqualTo(eventResult.Hand));
+            Assert.That(forecast.Value.ExpectedDamage, Is.EqualTo(eventResult.Amount));
+            Assert.That(forecast.Value.Probability, Is.EqualTo(1m));
+            Assert.That(forecast.Value.Estimated, Is.False);
+            Assert.That(forecast.Value.Probabilities[(int)eventResult.Hand.Value], Is.EqualTo(1m));
+            Assert.That(forecast.Value.MinimumDamage, Is.EqualTo(100));
+            Assert.That(forecast.Value.AverageDamage, Is.EqualTo(100));
+            Assert.That(forecast.Value.MaximumDamage, Is.EqualTo(100));
+        }
+
+        [Test]
+        public void MixedWavePaysAtTheFirstRoomAndOnlyTheEliteActsAfterward()
+        {
+            var dungeon = Define(MakeRooms(HighCardIds), heroHealth: 10, heroCount: 3,
+                elite: new HeroDefinition(110, 35, 20));
+            var combat = new DungeonCombat(dungeon, new FixedRandom(0));
+            Assert.That(combat.TryAdvance(0), Is.True);
+            Assert.That(combat.Heroes.Select(hero => hero.MaxHealth), Is.EqualTo(new[] { 10, 10, 110 }));
+            Assert.That(combat.TryAdvance(1), Is.True);
+            Assert.That(combat.Events.Single(item => item.Kind == CombatEventKind.RoomAttacked).Hits, Has.Count.EqualTo(3));
+            Assert.That(combat.Events.Count(item => item.Kind == CombatEventKind.CardRevealed), Is.EqualTo(1));
+            Assert.That(combat.Events.Count(item => item.Kind == CombatEventKind.GoldGranted), Is.EqualTo(2));
+            Assert.That(combat.Gold, Is.EqualTo(28));
+
+            var remaining = Run(combat);
+            Assert.That(remaining.Where(item => item.Kind == CombatEventKind.RoomAttacked || item.Kind == CombatEventKind.ZoneAttacked)
+                .All(item => item.Hits.Single().HeroId == 3), Is.True);
+            Assert.That(remaining.Count(item => item.Kind == CombatEventKind.ZoneAttacked), Is.EqualTo(1));
+            Assert.That(remaining.Count(item => item.Kind == CombatEventKind.CardRevealed), Is.EqualTo(4));
+            Assert.That(remaining.Single(item => item.Kind == CombatEventKind.CoreHit).Amount, Is.EqualTo(35));
+            Assert.That(combat.CoreHealth, Is.EqualTo(5));
+            Assert.That(combat.Heroes[0].RoomIndex, Is.Zero);
+            Assert.That(combat.Heroes[1].RoomIndex, Is.Zero);
+            Assert.That(combat.Gold, Is.EqualTo(28));
+        }
+
+        [TestCase(5, 3, 8)]
+        [TestCase(10, 1, 5)]
+        public void ExplosionUsesTheSurvivorCountAfterTheBasicHit(int attack, int targets, int damage)
+        {
+            var rooms = new[] { new RoomDefinition("blast", attack, 1, "2H", new RoomEffect(RoomEffectKind.Explosion, 0.5m)) };
+            var combat = new DungeonCombat(Define(rooms, heroHealth: 10, heroCount: 3, elite: new HeroDefinition(50, 35, 20)),
+                new FixedRandom(0));
+            var events = Run(combat);
+            var explosion = events.Single(item => item.Kind == CombatEventKind.Explosion);
+            Assert.That(explosion.Hits, Has.Count.EqualTo(targets));
+            Assert.That(explosion.Hits.All(hit => hit.Damage == damage), Is.True);
+            Assert.That(events.Count(item => item.Kind == CombatEventKind.RoomAttacked), Is.EqualTo(1));
+            Assert.That(events.Count(item => item.Kind == CombatEventKind.CardRevealed), Is.EqualTo(1));
+            Assert.That(events.Count(item => item.Kind == CombatEventKind.GoldGranted), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void WaveMovesTogetherAndDrawsOneSharedCardAndAttackPerRoom()
         {
             var pool = Pool(("5C", 1), ("9D", 1));
             var rooms = MakeRooms(HighCardIds);
             rooms[0] = new RoomDefinition("room-1", 10, 1m, "test-pool", pool);
             rooms[2] = new RoomDefinition("room-3", 10, 1m, "test-pool", pool);
             rooms[3] = new RoomDefinition("room-4", 10, 1m, "AS");
-            var combat = new DungeonCombat(Define(rooms, heroHealth: 150, heroCount: 2, spawnInterval: 1),
-                id => new FixedRandom(id - 1));
+            var random = new FixedRandom(0);
+            var combat = new DungeonCombat(Define(rooms, heroHealth: 150, heroCount: 2), random);
 
             Assert.That(combat.TryAdvance(0), Is.True);
+            Assert.That(combat.Events.Select(e => e.Kind), Is.EqualTo(Enumerable.Repeat(CombatEventKind.HeroSpawned, 2)));
+            Assert.That(combat.Heroes.Select(hero => hero.RoomIndex), Is.EqualTo(new[] { -1, -1 }));
             Assert.That(combat.TryAdvance(0), Is.False);
             Assert.That(combat.TryAdvance(1), Is.True);
+            Assert.That(combat.Events.Select(e => e.Kind),
+                Is.EqualTo(new[] { CombatEventKind.CardRevealed, CombatEventKind.RoomAttacked }));
+            Assert.That(combat.Events[1].Hits.Select(hit => (hit.HeroId, hit.Health)),
+                Is.EqualTo(new[] { (1, 140), (2, 140) }));
+            Assert.That(combat.Heroes.Select(hero => hero.RoomIndex), Is.EqualTo(new[] { 0, 0 }));
+            Assert.That(random.Calls, Is.EqualTo(1));
             Assert.That(combat.TryAdvance(2), Is.True);
-            Assert.That(combat.Events.Where(e => e.Kind == CombatEventKind.RoomAttacked).Select(e => e.HeroId),
-                Is.EqualTo(new[] { 1, 2 }));
-            Assert.That(combat.Heroes[0].Cards.Select(card => card.CardId), Is.EqualTo(new[] { "5C", "2H" }));
-            Assert.That(combat.Heroes[1].Cards.Single().CardId, Is.EqualTo("9D"));
-            Run(combat);
-            Assert.That(combat.Heroes[0].Cards[2].CardId, Is.EqualTo("9D"));
-            Assert.That(combat.Heroes[1].Cards[2].CardId, Is.EqualTo("5C"));
+            Assert.That(combat.ZoneCards.Select(card => card.CardId), Is.EqualTo(new[] { "5C", "2H" }));
+
+            var rest = Run(combat);
+            Assert.That(combat.ZoneCards[2].CardId, Is.EqualTo("9D"));
+            Assert.That(random.Calls, Is.EqualTo(2));
+            var hand = rest.Single(e => e.Kind == CombatEventKind.ZoneAttacked);
+            Assert.That(hand.RoomIndex, Is.EqualTo(4));
+            Assert.That(hand.Hits.Select(hit => hit.HeroId), Is.EqualTo(new[] { 1, 2 }));
         }
 
         [Test]
-        public void DefeatStopsOtherHeroesBeforeTheyCanApplyDamageOrReceiveGold()
+        public void CoreReceivesOneHitPerSurvivorAndDefeatIsEmittedOnce()
         {
-            var combat = CreateCombat(heroHealth: 101, coreHealth: 20, heroCount: 3, spawnInterval: 1);
+            var combat = CreateCombat(heroHealth: 101, coreHealth: 20, heroCount: 3);
             var events = Run(combat);
-            Assert.That(combat.Heroes.Count, Is.EqualTo(3));
-            Assert.That(combat.Heroes[1].RoomIndex, Is.EqualTo(3));
+            Assert.That(combat.Heroes.Select(hero => hero.Outcome), Is.EqualTo(Enumerable.Repeat(HeroOutcome.Escaped, 3)));
             Assert.That(events.Last().Kind, Is.EqualTo(CombatEventKind.Defeated));
-            Assert.That(events.Count(e => e.Kind == CombatEventKind.CoreHit), Is.EqualTo(1));
+            Assert.That(events.Where(e => e.Kind == CombatEventKind.CoreHit).Select(e => e.HeroId), Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(events.Count(e => e.Kind == CombatEventKind.Defeated), Is.EqualTo(1));
             Assert.That(combat.Gold, Is.Zero);
+        }
+
+        [Test]
+        public void EarlyWaveKillCompletesRewardCardsOnceAndPaysEachHeroOnce()
+        {
+            var combat = CreateCombat(heroHealth: 10, heroCount: 3);
+            var events = Run(combat);
+            Assert.That(events.Single(e => e.Kind == CombatEventKind.RoomAttacked).Hits.Count, Is.EqualTo(3));
+            Assert.That(events.Count(e => e.Kind == CombatEventKind.CardRevealed && !e.RewardOnly), Is.EqualTo(1));
+            Assert.That(events.Count(e => e.Kind == CombatEventKind.CardRevealed && e.RewardOnly), Is.EqualTo(4));
+            Assert.That(events.Where(e => e.Kind == CombatEventKind.GoldGranted).Select(e => e.HeroId), Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(events.Any(e => e.Kind == CombatEventKind.ZoneAttacked || e.Kind == CombatEventKind.CoreHit), Is.False);
+            Assert.That(combat.Gold, Is.EqualTo(42));
         }
 
         [Test]
@@ -152,10 +235,10 @@ namespace PokerDungeon.Tests.EditMode
                 new RoomDefinition("fixed", 10, 1m, "AS")
             };
             var source = new FixedRandom(2);
-            var combat = new DungeonCombat(Define(rooms), _ => source);
+            var combat = new DungeonCombat(Define(rooms), source);
             Run(combat);
             Assert.That(source.LastBound, Is.EqualTo(5));
-            Assert.That(combat.Heroes[0].Cards.Select(card => card.CardId), Is.EqualTo(new[] { "9D", "AS" }));
+            Assert.That(combat.ZoneCards.Select(card => card.CardId), Is.EqualTo(new[] { "9D", "AS" }));
         }
 
         [Test]
@@ -169,8 +252,8 @@ namespace PokerDungeon.Tests.EditMode
             var late = CreateCombat(rooms, heroHealth: 90);
             Run(early);
             Run(late);
-            Assert.That(early.Heroes[0].Cards.Select(card => card.CardId),
-                Is.EqualTo(late.Heroes[0].Cards.Select(card => card.CardId)));
+            Assert.That(early.ZoneCards.Select(card => card.CardId),
+                Is.EqualTo(late.ZoneCards.Select(card => card.CardId)));
             Assert.That(early.Gold, Is.EqualTo(late.Gold));
         }
 
@@ -209,17 +292,17 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         private DungeonCombat CreateCombat(RoomDefinition[] rooms = null, int heroHealth = 90, int coreHealth = 40,
-            int heroCount = 1, int spawnInterval = 2)
+            int heroCount = 1)
         {
-            return new DungeonCombat(Define(rooms ?? MakeRooms(HighCardIds), heroHealth, coreHealth, heroCount, spawnInterval),
-                id => new SeededRandomSource(42 + id));
+            return new DungeonCombat(Define(rooms ?? MakeRooms(HighCardIds), heroHealth, coreHealth, heroCount),
+                new SeededRandomSource(42));
         }
 
         private DungeonDefinition Define(RoomDefinition[] rooms, int heroHealth = 90, int coreHealth = 40,
-            int heroCount = 1, int spawnInterval = 2)
+            int heroCount = 1, HeroDefinition elite = null)
         {
             return new DungeonDefinition(rooms, _cards, hand => hand == PokerHand.OnePair ? 1.5m : 1m,
-                new HeroDefinition(heroHealth, 20, 10), coreHealth, heroCount, spawnInterval, new SuitEffectRules(0, 0.2m, 0, 0));
+                new HeroDefinition(heroHealth, 20, 10), coreHealth, heroCount, new SuitEffectRules(0, 0.2m, 0, 0), elite: elite);
         }
 
         private WeightedCardPool Pool(params (string Id, int Weight)[] entries)
@@ -250,10 +333,12 @@ namespace PokerDungeon.Tests.EditMode
             public FixedRandom(int roll) => _roll = roll;
 
             public int LastBound { get; private set; }
+            public int Calls { get; private set; }
 
             public int NextInt(int exclusiveUpperBound)
             {
                 LastBound = exclusiveUpperBound;
+                Calls++;
                 return Math.Min(_roll, exclusiveUpperBound - 1);
             }
         }

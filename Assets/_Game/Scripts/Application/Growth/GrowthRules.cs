@@ -60,27 +60,29 @@ namespace PokerDungeon.Application.Growth
         private readonly int[] _rarityBounds;
 
         public GrowthRules(IReadOnlyList<RarityRule> rarities, IReadOnlyList<ShopRoom> shopRooms,
-            int shopSlots, int shopRefreshPrice, int shopRarityPrice, int reforgeBasePrice, int reforgePriceStep,
+            int drawPrice, int merchantRarityPrice, int reforgeBasePrice, int reforgePriceStep,
             int handBasePrice, int handPriceStep, decimal handUpgradeBonus, int startingGold,
-            int maxSlots = 15, int expansionBasePrice = 30, int expansionPriceStep = 12)
+            int maxSlots = 15, int expansionBasePrice = 30, int expansionPriceStep = 12, decimal weightedRoomBonus = 0,
+            int drawPriceStep = 0)
         {
             if (rarities == null || rarities.Count != (int)RoomRarity.Mythic + 1 || shopRooms == null ||
                 shopRooms.Count == 0 || shopRooms.Any(room => room == null))
             {
                 throw new ArgumentException("Growth data requires all six rarities and at least one shop room.");
             }
-            if (shopSlots < 3 || shopSlots > 4 || shopRefreshPrice <= 0 || shopRarityPrice < 0 ||
+            if (drawPrice <= 0 || drawPriceStep < 0 || merchantRarityPrice < 0 ||
                 reforgeBasePrice <= 0 || reforgePriceStep <= 0 || handBasePrice <= 0 || handPriceStep <= 0 ||
-                handUpgradeBonus <= 0 || startingGold < 0 || maxSlots < 5 || expansionBasePrice <= 0 || expansionPriceStep < 0)
+                handUpgradeBonus <= 0 || startingGold < 0 || maxSlots < 5 || expansionBasePrice <= 0 || expansionPriceStep < 0 ||
+                weightedRoomBonus < 0)
             {
                 throw new ArgumentException("Growth data has an invalid price, bonus or shop slot count.");
             }
 
             Rarities = Array.AsReadOnly(rarities.ToArray());
             ShopRooms = Array.AsReadOnly(shopRooms.ToArray());
-            ShopSlots = shopSlots;
-            ShopRefreshPrice = shopRefreshPrice;
-            ShopRarityPrice = shopRarityPrice;
+            DrawPrice = drawPrice;
+            DrawPriceStep = drawPriceStep;
+            MerchantRarityPrice = merchantRarityPrice;
             ReforgeBasePrice = reforgeBasePrice;
             ReforgePriceStep = reforgePriceStep;
             HandBasePrice = handBasePrice;
@@ -90,6 +92,7 @@ namespace PokerDungeon.Application.Growth
             MaxSlots = maxSlots;
             ExpansionBasePrice = expansionBasePrice;
             ExpansionPriceStep = expansionPriceStep;
+            WeightedRoomBonus = weightedRoomBonus;
 
             _rarityBounds = new int[Rarities.Count];
             var weight = 0;
@@ -113,9 +116,9 @@ namespace PokerDungeon.Application.Growth
 
         public IReadOnlyList<RarityRule> Rarities { get; }
         public IReadOnlyList<ShopRoom> ShopRooms { get; }
-        public int ShopSlots { get; }
-        public int ShopRefreshPrice { get; }
-        public int ShopRarityPrice { get; }
+        public int DrawPrice { get; }
+        public int DrawPriceStep { get; }
+        public int MerchantRarityPrice { get; }
         public int ReforgeBasePrice { get; }
         public int ReforgePriceStep { get; }
         public int HandBasePrice { get; }
@@ -125,11 +128,30 @@ namespace PokerDungeon.Application.Growth
         public int MaxSlots { get; }
         public int ExpansionBasePrice { get; }
         public int ExpansionPriceStep { get; }
+        public decimal WeightedRoomBonus { get; }
 
-        internal RoomRarity DrawRarity(IRandomSource random)
+        internal RoomRarity DrawRarity(IRandomSource random, decimal bonus = 0, RoomRarity minimum = RoomRarity.Common)
         {
-            var roll = random.NextInt(_rarityBounds[_rarityBounds.Length - 1]);
-            return (RoomRarity)Array.FindIndex(_rarityBounds, bound => roll < bound);
+            if (bonus == 0 && minimum == RoomRarity.Common)
+            {
+                var baseRoll = random.NextInt(_rarityBounds[_rarityBounds.Length - 1]);
+                return (RoomRarity)Array.FindIndex(_rarityBounds, bound => baseRoll < bound);
+            }
+
+            var index = (int)minimum;
+            var baseWeight = Rarities[index].ShopWeight;
+            var higherWeight = _rarityBounds[_rarityBounds.Length - 1] - _rarityBounds[index];
+            if (higherWeight == 0) return minimum;
+
+            var roll = random.NextInt(int.MaxValue) * (baseWeight + higherWeight * (1 + bonus)) / int.MaxValue;
+            if (roll < baseWeight) return minimum;
+            roll = (roll - baseWeight) / (1 + bonus);
+            for (var i = index + 1; i < Rarities.Count; i++)
+            {
+                roll -= Rarities[i].ShopWeight;
+                if (roll < 0) return (RoomRarity)i;
+            }
+            return minimum;
         }
     }
 }

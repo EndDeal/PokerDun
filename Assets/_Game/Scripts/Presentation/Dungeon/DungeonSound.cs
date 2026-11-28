@@ -1,4 +1,3 @@
-using System;
 using PokerDungeon.Application.Combat;
 using UnityEngine;
 
@@ -18,21 +17,21 @@ namespace PokerDungeon.Presentation.Dungeon
             {
                 Tone("Room impact", 145, 66, 0.13f),
                 Tone("Zone hand", 365, 550, 0.26f),
-                Tone("Core collapse", 175, 52, 0.45f)
+                Tone("Core collapse", 175, 52, 0.45f),
+                Tone("Explosion", 107, 39, 0.24f)
             };
         }
 
-        public void Play(DungeonCombat combat)
+        public void Play(CombatEventKind kind)
         {
-            var tone = -1;
-            foreach (var item in combat.Events)
+            var tone = kind switch
             {
-                if (item.Kind == CombatEventKind.Defeated) tone = Math.Max(tone, 2);
-                if (item.Kind == CombatEventKind.ZoneAttacked || item.Kind == CombatEventKind.ZoneRetriggered)
-                    tone = Math.Max(tone, 1);
-                if (item.Kind == CombatEventKind.RoomAttacked || item.Kind == CombatEventKind.CoreHit)
-                    tone = Math.Max(tone, 0);
-            }
+                CombatEventKind.Defeated => 2,
+                CombatEventKind.ZoneAttacked => 1,
+                CombatEventKind.Explosion => 3,
+                CombatEventKind.RoomAttacked or CombatEventKind.CoreHit => 0,
+                _ => -1
+            };
             if (tone >= 0) _source.PlayOneShot(_tones[tone]);
         }
 

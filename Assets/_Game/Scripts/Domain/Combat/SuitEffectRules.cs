@@ -5,40 +5,32 @@ namespace PokerDungeon.Domain.Combat
 {
     public sealed class SuitEffectRules
     {
-        public const int FullChanceBasisPoints = 10_000;
+        public const int BasisPointsPerUnit = 10_000;
 
-        public SuitEffectRules(decimal spadeBonus, decimal diamondBonus, decimal heartWeakness, int cloverChanceBasisPoints)
+        public SuitEffectRules(decimal spadeBonus, decimal diamondBonus, decimal heartWeakness, int cloverWeightBasisPoints)
         {
             if (spadeBonus < 0 || diamondBonus < 0 || heartWeakness < 0)
             {
                 throw new ArgumentException("Suit bonuses cannot be negative.");
             }
-            if (cloverChanceBasisPoints < 0 || cloverChanceBasisPoints > FullChanceBasisPoints)
-            {
-                throw new ArgumentOutOfRangeException(nameof(cloverChanceBasisPoints), "Clover chance must be in 0–10000 basis points.");
-            }
+            if (cloverWeightBasisPoints < 0 || cloverWeightBasisPoints > BasisPointsPerUnit)
+                throw new ArgumentOutOfRangeException(nameof(cloverWeightBasisPoints));
 
             SpadeBonus = spadeBonus;
             DiamondBonus = diamondBonus;
             HeartWeakness = heartWeakness;
-            CloverChanceBasisPoints = cloverChanceBasisPoints;
+            CloverWeightBasisPoints = cloverWeightBasisPoints;
         }
 
         public decimal SpadeBonus { get; }
         public decimal DiamondBonus { get; }
         public decimal HeartWeakness { get; }
-        public int CloverChanceBasisPoints { get; }
+        public int CloverWeightBasisPoints { get; }
 
         public decimal GetRoomSpadeMultiplier(CardSuit suit) => suit == CardSuit.Spades ? 1 + SpadeBonus : 1;
         public decimal GetZoneSpadeMultiplier(int spadeCount) => 1 + spadeCount * SpadeBonus;
         public decimal GetWeaknessMultiplier(int heartCount) => 1 + heartCount * HeartWeakness;
-        public int GetCloverChance(int cloverCount) => Math.Min(FullChanceBasisPoints, cloverCount * CloverChanceBasisPoints);
-
-        public bool RollClover(int cloverCount, IRandomSource random)
-        {
-            var chance = GetCloverChance(cloverCount);
-            return chance > 0 && random.NextInt(FullChanceBasisPoints) < chance;
-        }
+        public decimal GetCloverWeightBonus(int cloverCount) => (decimal)cloverCount * CloverWeightBasisPoints / BasisPointsPerUnit;
     }
 
     public readonly struct ZoneSuitCounts

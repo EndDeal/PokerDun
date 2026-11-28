@@ -16,11 +16,12 @@ namespace PokerDungeon.Application.Growth
             _random = random ?? throw new ArgumentNullException(nameof(random));
         }
 
-        public IEnumerable<RoomInstance> FixedOptions(RoomInstance room, HashSet<string> excluded)
+        public IEnumerable<RoomInstance> FixedOptions(RoomInstance room, HashSet<string> excluded, bool suitOnly = false)
         {
             var original = _cards.GetCard(room.FixedCardId);
             var options = ShuffledCards(excluded);
-            return options.Where(card => IsFullChange(original, card)).Select(card => room.Reforge(card.CardId));
+            return options.Where(card => suitOnly ? card.Rank == original.Rank && card.Suit != original.Suit
+                : IsFullChange(original, card)).Select(card => room.Reforge(card.CardId));
         }
 
         public RoomInstance WeightedOption(RoomInstance room, HashSet<string> excluded)

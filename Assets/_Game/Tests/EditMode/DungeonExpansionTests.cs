@@ -27,7 +27,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(events.Where(e => e.Kind == CombatEventKind.ZoneAttacked).Select(e => e.Amount),
                 Is.EqualTo(new[] { 58, 58 }));
             Assert.That(events.Count(e => e.Kind == CombatEventKind.CoreHit), Is.EqualTo(1));
-            Assert.That(dungeon.Heroes[0].Cards.Count, Is.EqualTo(5));
+            Assert.That(dungeon.ZoneCards.Count, Is.EqualTo(5));
         }
 
         [Test]
@@ -42,15 +42,31 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(events.Single(e => e.Kind == CombatEventKind.GoldGranted).Amount, Is.EqualTo(14));
         }
 
-        private static DungeonCombat Create(string[] ids, int[] slots, int health)
+        [Test]
+        public void NewZoneResetsLocalCloversButKeepsTheNextMaintenanceTotal()
+        {
+            var cards = new[] { "AS", "2H", "5C", "9D", "KD", "AH", "3C" };
+            var combat = Create(cards, Enumerable.Range(0, cards.Length).ToArray(), 300, cloverWeight: 1000);
+            for (var step = 0; step <= 5; step++) Assert.That(combat.TryAdvance(step), Is.True);
+            Assert.That(combat.ZoneRevealedClovers, Is.EqualTo(1));
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.1m));
+            Assert.That(combat.TryAdvance(6), Is.True);
+            Assert.That(combat.ZoneRevealedClovers, Is.Zero);
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.1m));
+            Assert.That(combat.TryAdvance(7), Is.True);
+            Assert.That(combat.ZoneRevealedClovers, Is.EqualTo(1));
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.2m));
+        }
+
+        private static DungeonCombat Create(string[] ids, int[] slots, int health, int cloverWeight = 0)
         {
             var data = AssetDatabase.LoadAssetAtPath<PokerDataAsset>(
                 "Assets/_Game/Data/ScriptableObjects/BasePokerData.asset").Load();
             var rooms = ids.Select((id, index) => new RoomDefinition($"test-{index}", 10, 1m, id)).ToArray();
             var definition = new DungeonDefinition(rooms, data.Cards, hand => (decimal)data.GetBaseMultiplier(hand),
-                new HeroDefinition(health, 20, 10), 40, 1, 1, new SuitEffectRules(0.10m, 0.20m, 0.05m, 0),
+                new HeroDefinition(health, 20, 10), 40, 1, new SuitEffectRules(0.10m, 0.20m, 0.05m, cloverWeight),
                 slots, 15);
-            return new DungeonCombat(definition, seed => new SeededRandomSource(seed));
+            return new DungeonCombat(definition, new SeededRandomSource(1));
         }
 
         private static List<CombatEvent> Play(DungeonCombat combat)

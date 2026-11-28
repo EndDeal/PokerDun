@@ -11,7 +11,7 @@ namespace PokerDungeon.Tests.EditMode
 {
     public sealed class SuitEffectCombatTests
     {
-        private static readonly SuitEffectRules GddSuits = new SuitEffectRules(0.10m, 0.20m, 0.05m, 500);
+        private static readonly SuitEffectRules GddSuits = new SuitEffectRules(0.10m, 0.20m, 0.05m, 1000);
         private static readonly string[] TwoClovers = { "AS", "2C", "5C", "9H", "KD" };
 
         private CardCatalog _cardCatalog;
@@ -35,35 +35,28 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(results.Single(e => e.Kind == CombatEventKind.ZoneAttacked).Amount, Is.EqualTo(66));
             Assert.That(results.Single(e => e.Kind == CombatEventKind.CoreHit).Amount, Is.EqualTo(20));
             Assert.That(random.Calls, Is.Zero);
-            Assert.That(combat.Heroes[0].ZoneSuits, Is.EqualTo(default(ZoneSuitCounts)));
-            Assert.That(combat.Heroes[0].DiamondCount, Is.Zero);
+            Assert.That(combat.ZoneSuits, Is.EqualTo(default(ZoneSuitCounts)));
         }
 
-        [TestCase(999, true)]
-        [TestCase(1000, false)]
-        public void TwoCloversAddTenPercentagePointsAndRollOnceAfterSurvival(int roll, bool retriggers)
+        [TestCase(1)]
+        [TestCase(3)]
+        public void TwoSharedCloversBoostMaintenanceWeightsWithoutExtraAttacks(int heroCount)
         {
-            var random = new CountingRandom(roll);
-            var combat = CreateCombat(TwoClovers, 160, random);
+            var random = new CountingRandom(0);
+            var combat = CreateCombat(TwoClovers, 160, random, heroCount: heroCount);
             var results = Run(combat);
 
-            Assert.That(random.Calls, Is.EqualTo(1));
-            Assert.That(random.LastBound, Is.EqualTo(SuitEffectRules.FullChanceBasisPoints));
-            Assert.That(results.Single(e => e.Kind == CombatEventKind.ZoneAttacked).Amount, Is.EqualTo(58));
-
-            var finalSequence = results.SkipWhile(e => e.Kind != CombatEventKind.ZoneAttacked).Select(e => e.Kind);
-            Assert.That(finalSequence, Is.EqualTo(retriggers
-                ? new[] { CombatEventKind.ZoneAttacked, CombatEventKind.ZoneRetriggered, CombatEventKind.HeroKilled, CombatEventKind.GoldGranted }
-                : new[] { CombatEventKind.ZoneAttacked, CombatEventKind.CoreHit }));
-            if (retriggers)
-            {
-                Assert.That(results.Single(e => e.Kind == CombatEventKind.ZoneRetriggered).Amount, Is.EqualTo(58));
-            }
-            Assert.That(combat.Gold, Is.EqualTo(retriggers ? 12 : 0));
+            Assert.That(random.Calls, Is.Zero);
+            var hand = results.Single(e => e.Kind == CombatEventKind.ZoneAttacked);
+            Assert.That(hand.Amount, Is.EqualTo(58));
+            Assert.That(hand.Hits.Count, Is.EqualTo(heroCount));
+            Assert.That(combat.RevealedClovers, Is.EqualTo(2));
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.20m));
+            Assert.That(results.Count(e => e.Kind == CombatEventKind.CoreHit), Is.EqualTo(heroCount));
         }
 
         [Test]
-        public void CloverDoesNotRollAfterTheFirstHandKills()
+        public void CloversCountEvenWhenTheHandKills()
         {
             var random = new CountingRandom(0);
             var combat = CreateCombat(TwoClovers, 100, random);
@@ -71,27 +64,27 @@ namespace PokerDungeon.Tests.EditMode
 
             Assert.That(random.Calls, Is.Zero);
             Assert.That(results.Count(e => e.Kind == CombatEventKind.ZoneAttacked), Is.EqualTo(1));
-            Assert.That(results.Any(e => e.Kind == CombatEventKind.ZoneRetriggered), Is.False);
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.20m));
             Assert.That(results.Count(e => e.Kind == CombatEventKind.GoldGranted), Is.EqualTo(1));
         }
 
         [Test]
-        public void GuaranteedCloverDoesNotChainEvenWhenTheHeroSurvivesTheExtraAttack()
+        public void WeightBonusIsNotCappedLikeTheOldCombatChance()
         {
             var random = new CountingRandom(9999);
             var suits = new SuitEffectRules(0.10m, 0.20m, 0.05m, 6000);
             var combat = CreateCombat(TwoClovers, 250, random, suits);
             var results = Run(combat);
 
-            Assert.That(suits.GetCloverChance(2), Is.EqualTo(10_000));
-            Assert.That(random.Calls, Is.EqualTo(1));
-            Assert.That(results.Count(e => e.Kind == CombatEventKind.ZoneRetriggered), Is.EqualTo(1));
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(1.20m));
+            Assert.That(random.Calls, Is.Zero);
+            Assert.That(results.Count(e => e.Kind == CombatEventKind.ZoneAttacked), Is.EqualTo(1));
             Assert.That(results.Count(e => e.Kind == CombatEventKind.CoreHit), Is.EqualTo(1));
             Assert.That(combat.Gold, Is.Zero);
         }
 
         [Test]
-        public void EarlyKillRevealsTheRemainingCardsForDiamondGoldOnly()
+        public void EarlyKillRevealsRewardCardsWithoutApplyingCombatSuitEffects()
         {
             var random = new CountingRandom(0);
             var combat = CreateCombat(new[] { "AS", "2H", "5C", "9D", "KD" }, 11, random);
@@ -99,11 +92,12 @@ namespace PokerDungeon.Tests.EditMode
             var hero = combat.Heroes.Single();
 
             Assert.That(hero.RoomIndex, Is.Zero);
-            Assert.That(hero.Cards, Has.Count.EqualTo(5));
-            Assert.That(hero.ZoneSuits.Spades, Is.EqualTo(1));
-            Assert.That(hero.ZoneSuits.Hearts, Is.Zero);
-            Assert.That(hero.ZoneSuits.Clovers, Is.Zero);
-            Assert.That(hero.DiamondCount, Is.EqualTo(2));
+            Assert.That(combat.ZoneCards, Has.Count.EqualTo(5));
+            Assert.That(combat.ZoneSuits.Spades, Is.EqualTo(1));
+            Assert.That(combat.ZoneSuits.Hearts, Is.Zero);
+            Assert.That(combat.RevealedClovers, Is.EqualTo(1));
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.10m));
+            Assert.That(results.Count(e => e.Kind == CombatEventKind.CardRevealed && e.RewardOnly), Is.EqualTo(4));
             Assert.That(random.Calls, Is.Zero);
             Assert.That(results.Count(e => e.Kind == CombatEventKind.RoomAttacked), Is.EqualTo(1));
             Assert.That(results.Count(e => e.Kind == CombatEventKind.GoldGranted), Is.EqualTo(1));
@@ -111,7 +105,7 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
-        public void IncompleteZoneAppliesRoomSuitsWithoutRollingClover()
+        public void IncompleteZoneAppliesRoomSuitsAndCountsRevealedClovers()
         {
             var random = new CountingRandom(0);
             var combat = CreateCombat(TwoClovers.Take(4), 250, random);
@@ -121,11 +115,12 @@ namespace PokerDungeon.Tests.EditMode
                 Is.EqualTo(new[] { 11, 10, 10, 11 }));
             Assert.That(results.Any(e => e.Kind == CombatEventKind.ZoneAttacked), Is.False);
             Assert.That(random.Calls, Is.Zero);
-            Assert.That(combat.Heroes[0].ZoneSuits, Is.EqualTo(default(ZoneSuitCounts)));
+            Assert.That(combat.ZoneSuits, Is.EqualTo(default(ZoneSuitCounts)));
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.20m));
         }
 
         [Test]
-        public void SimultaneousHeroesKeepIndependentSuitCountsAndClearThemOnExit()
+        public void AllHeroesUseTheSharedSuitCountsAndClearThemOnExit()
         {
             var pool = new WeightedCardPool(_cardCatalog, new[] { new CardPoolEntry("AS", 1), new CardPoolEntry("AH", 1) });
             var rooms = new[]
@@ -134,49 +129,42 @@ namespace PokerDungeon.Tests.EditMode
                 new RoomDefinition("gold", 10, 1, "2D")
             };
             var definition = new DungeonDefinition(rooms, _cardCatalog, _ => 1, new HeroDefinition(90, 20, 10),
-                40, 2, 1, GddSuits);
-            var combat = new DungeonCombat(definition, id => new CountingRandom(id - 1), _ => new CountingRandom(0));
+                40, 2, GddSuits);
+            var combat = new DungeonCombat(definition, new CountingRandom(0));
 
             for (var step = 0; step <= 2; step++)
             {
                 Assert.That(combat.TryAdvance(step), Is.True);
             }
 
-            var first = combat.Heroes[0];
-            var second = combat.Heroes[1];
-            Assert.That(first.ZoneSuits.Spades, Is.EqualTo(1));
-            Assert.That(first.ZoneSuits.Hearts, Is.Zero);
-            Assert.That(first.DiamondCount, Is.EqualTo(1));
-            Assert.That(second.ZoneSuits.Hearts, Is.EqualTo(1));
-            Assert.That(second.ZoneSuits.Spades, Is.Zero);
-            Assert.That(second.DiamondCount, Is.Zero);
+            Assert.That(combat.ZoneSuits.Spades, Is.EqualTo(1));
+            Assert.That(combat.ZoneSuits.Hearts, Is.Zero);
+            Assert.That(combat.ZoneSuits.Diamonds, Is.EqualTo(1));
+            Assert.That(combat.Heroes.Select(hero => hero.Health), Is.EqualTo(new[] { 69, 69 }));
 
             Assert.That(combat.TryAdvance(3), Is.True);
-            Assert.That(first.ZoneSuits, Is.EqualTo(default(ZoneSuitCounts)));
-            Assert.That(first.DiamondCount, Is.Zero);
-            Assert.That(second.ZoneSuits.Hearts, Is.EqualTo(1));
-            Assert.That(combat.Events.Single(e => e.Kind == CombatEventKind.CoreHit).Amount, Is.EqualTo(20));
+            Assert.That(combat.ZoneSuits, Is.EqualTo(default(ZoneSuitCounts)));
+            Assert.That(combat.Events.Where(e => e.Kind == CombatEventKind.CoreHit).Select(e => e.Amount),
+                Is.EqualTo(new[] { 20, 20 }));
         }
 
         [Test]
-        public void UsesIndependentRandomSourcesForCardsAndClover()
+        public void UsesRandomOnlyForTheWeightedDraw()
         {
             var cardRandom = new CountingRandom(0);
-            var cloverRandom = new CountingRandom(9000);
             var pool = new WeightedCardPool(_cardCatalog, new[] { new CardPoolEntry("AS", 1), new CardPoolEntry("AH", 1) });
             var rooms = MakeRooms(TwoClovers);
             rooms[0] = new RoomDefinition("room-1", 10, 1, "suit-pool", pool);
             var definition = new DungeonDefinition(rooms, _cardCatalog, _ => 1, new HeroDefinition(250, 20, 10),
-                40, 1, 1, GddSuits);
-            var combat = new DungeonCombat(definition, _ => cardRandom, _ => cloverRandom);
+                40, 1, GddSuits);
+            var combat = new DungeonCombat(definition, cardRandom);
 
             Run(combat);
 
-            Assert.That(combat.Heroes[0].Cards[0].CardId, Is.EqualTo("AS"));
+            Assert.That(combat.ZoneCards[0].CardId, Is.EqualTo("AS"));
             Assert.That(cardRandom.Calls, Is.EqualTo(1));
             Assert.That(cardRandom.LastBound, Is.EqualTo(2));
-            Assert.That(cloverRandom.Calls, Is.EqualTo(1));
-            Assert.That(cloverRandom.LastBound, Is.EqualTo(10_000));
+            Assert.That(combat.CloverWeightBonus, Is.EqualTo(0.20m));
         }
 
         [Test]
@@ -192,12 +180,12 @@ namespace PokerDungeon.Tests.EditMode
                 GddSuits.GetWeaknessMultiplier(zone.Hearts)), Is.EqualTo(126));
         }
 
-        private DungeonCombat CreateCombat(IEnumerable<string> cards, int health, CountingRandom cloverRandom,
-            SuitEffectRules suits = null)
+        private DungeonCombat CreateCombat(IEnumerable<string> cards, int health, CountingRandom cardRandom,
+            SuitEffectRules suits = null, int heroCount = 1)
         {
             var definition = new DungeonDefinition(MakeRooms(cards), _cardCatalog, _ => 1, new HeroDefinition(health, 20, 10),
-                40, 1, 1, suits ?? GddSuits);
-            return new DungeonCombat(definition, _ => new CountingRandom(0), _ => cloverRandom);
+                40, heroCount, suits ?? GddSuits);
+            return new DungeonCombat(definition, cardRandom);
         }
 
         private static RoomDefinition[] MakeRooms(IEnumerable<string> cards) =>

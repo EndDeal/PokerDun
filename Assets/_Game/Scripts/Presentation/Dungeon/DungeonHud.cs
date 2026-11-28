@@ -1,4 +1,7 @@
+using System;
+using System.Linq;
 using PokerDungeon.Application.Combat;
+using PokerDungeon.Application.Growth;
 using PokerDungeon.Domain.Cards;
 using PokerDungeon.Domain.Poker;
 using System.Collections.Generic;
@@ -10,10 +13,10 @@ namespace PokerDungeon.Presentation.Dungeon
 {
     internal sealed class DungeonHud
     {
-        private const float RoomSpacing = 230f;
-        private const float FirstRoomX = -490f;
-        private const float EntryX = -730f;
-        private const float CoreX = 735f;
+        internal const float ArenaCenterY = 146;
+        internal const float ArenaWidth = 1018;
+        internal const float ArenaHeight = 432;
+
         private static readonly Color Ink = new Color32(229, 236, 230, 255);
         private static readonly Color Muted = new Color32(151, 176, 167, 255);
         private static readonly Color Gold = new Color32(242, 192, 105, 255);
@@ -26,8 +29,17 @@ namespace PokerDungeon.Presentation.Dungeon
         private readonly GameObject _background;
         private readonly DungeonArt _art;
         private readonly TMP_FontAsset _font;
-        private readonly TMP_Text[] _cards;
-        private readonly Image[] _roomFrames;
+        private readonly RoomInstance[] _rooms;
+        private readonly RectTransform _arena;
+        private readonly Image _roomArtwork;
+        private readonly Image _flash;
+        private readonly TMP_Text _roomName;
+        private readonly TMP_Text _revealedCard;
+        private readonly TMP_Text _minimap;
+        private readonly TMP_Text _encounterRoom;
+        private readonly Dictionary<int, Image> _heroHealth = new Dictionary<int, Image>();
+        private readonly Dictionary<int, TMP_Text> _heroHits = new Dictionary<int, TMP_Text>();
+        private readonly Dictionary<int, int> _displayedHealth = new Dictionary<int, int>();
         private readonly TMP_Text _core;
         private readonly TMP_Text _gold;
         private readonly TMP_Text _round;
@@ -35,96 +47,153 @@ namespace PokerDungeon.Presentation.Dungeon
         private readonly TMP_Text _status;
         private readonly TMP_Text _roomResult;
         private readonly TMP_Text _zoneResult;
-        private readonly TMP_Text _suitSummary;
         private readonly Image _coreHealth;
         private readonly IReadOnlyList<int> _roomSlots;
-        private readonly float _roomSpacing;
+        private readonly int _heroCount;
+        private readonly string _championName;
+        private readonly bool _isGrandChampion;
+        private readonly Dictionary<int, int> _maximumHealth = new Dictionary<int, int>();
+        private long _maxWaveHealth;
+        private readonly TMP_Text _impact;
+        private readonly TMP_Text _progress;
+        private int _visualRoom = -2;
+        private long _periodicDamage;
+        private long _reward;
 
-        public DungeonHud(RectTransform canvas, TMP_FontAsset font, DungeonDefinition definition, DungeonArt art)
+        public DungeonHud(RectTransform canvas, TMP_FontAsset font, DungeonDefinition definition, DungeonArt art,
+            Func<int, RoomInstance> getRoom)
         {
             _font = font;
             _art = art;
             _roomSlots = definition.RoomSlots;
-            _roomSpacing = definition.SlotCount <= 5 ? RoomSpacing : 1150f / definition.SlotCount;
-            _cards = new TMP_Text[definition.SlotCount];
-            _roomFrames = new Image[definition.SlotCount];
+            _heroCount = definition.HeroCount;
+            _isGrandChampion = definition.Hero.IsGrandChampion;
+            if (definition.Hero.IsChampion)
+                _championName = _isGrandChampion || definition.Hero.ChampionName == "영웅"
+                    ? definition.Hero.ChampionName : $"영웅 · {definition.Hero.ChampionName}";
+            _rooms = Enumerable.Range(0, definition.SlotCount).Select(getRoom).ToArray();
 
             var background = Block(canvas, "Background", 0, 0, 0, 0, new Color32(13, 24, 25, 255));
             background.rectTransform.anchorMin = Vector2.zero;
             background.rectTransform.anchorMax = Vector2.one;
             background.rectTransform.SetAsFirstSibling();
             _background = background.gameObject;
-            _board = Rect(background.rectTransform, "Dungeon HUD", 0, 0, 1640, 860);
+            _board = Rect(background.rectTransform, "Dungeon HUD", 0, 0, 1920, 1080);
 
-            var title = Label(_board, "PokerDungeon", -430, 367, 740, 76, 64, Ink, TextAlignmentOptions.MidlineLeft);
-            title.fontStyle = FontStyles.Bold;
-            _gold = Label(_board, "골드 0", 630, 368, 320, 54, 33, Gold, TextAlignmentOptions.MidlineRight);
-            _round = Label(_board, "", -545, 281, 510, 45, 26, Muted, TextAlignmentOptions.MidlineLeft);
-
-            Block(_board, "Corridor", 0, -128, 1490, 4, Line);
-            Label(_board, "입구", EntryX, -200, 110, 42, 24, Muted);
-            var occupied = new HashSet<int>(_roomSlots);
-            var effects = new Dictionary<int, PokerDungeon.Domain.Combat.RoomEffectKind>();
-            for (var i = 0; i < definition.Rooms.Count; i++)
-                effects.Add(_roomSlots[i], definition.Rooms[i].Effect.Kind);
-            var width = Mathf.Min(190, _roomSpacing - 8);
-            for (var i = 0; i < definition.SlotCount; i++)
-            {
-                var x = FirstRoomX + i * _roomSpacing;
-                _roomFrames[i] = Block(_board, $"Room {i + 1}", x, 70, width, 228, Line);
-                var body = Block(_roomFrames[i].rectTransform, "Room panel", 0, 0, width - 4, 224, Panel);
-                Label(body.rectTransform, $"방 {i + 1}", 0, 78, width, 48, Mathf.Min(24, width / 3), Muted);
-                _cards[i] = Label(body.rectTransform, "·", 0, -42, width, 102, Mathf.Min(54, width / 2.7f), Muted);
-                if (effects.TryGetValue(i, out var effect))
-                    Icon(body.rectTransform, "Room artwork", art.Room(effect), 0, 26, Mathf.Min(44, width * 0.6f));
-                if (!occupied.Contains(i)) Label(body.rectTransform, "빈 슬롯", 0, -78, width, 40, Mathf.Min(20, width / 4), Muted);
-                if (definition.SlotCount > 5 && i % DungeonDefinition.CompleteZoneSize == 0)
-                {
-                    Label(_board, $"구역 {i / DungeonDefinition.CompleteZoneSize + 1}", x, 212,
-                        Mathf.Max(width, 100), 34, 22, Muted);
-                }
-            }
-
-            Block(_board, "Core panel", CoreX, 70, 185, 228, Panel);
-            Label(_board, "던전 코어", CoreX, 129, 180, 40, 24, Muted);
-            Icon(_board, "Core artwork", art.Core, CoreX, 162, 28);
-            _core = Label(_board, "", CoreX, 69, 180, 50, 34, Ink);
-            var healthTrack = Block(_board, "Core health track", CoreX, 19, 134, 8, Line);
-            _coreHealth = Block(healthTrack.rectTransform, "Core health", 0, 0, 0, 8, Gold);
+            Block(_board, "Run status bar", 0, 463, 1018, 87, Panel);
+            _round = Label(_board, "", -309, 474, 370, 37, 22, Ink, TextAlignmentOptions.MidlineLeft);
+            _gold = Label(_board, "골드 0", 61, 474, 298, 42, 25, Gold, TextAlignmentOptions.MidlineLeft);
+            _progress = Label(_board, "", 51, 438, 278, 32, 19, Muted, TextAlignmentOptions.MidlineLeft);
+            _core = Label(_board, "", 362, 474, 260, 36, 23, Ink);
+            var healthTrack = Block(_board, "Core health track", 362, 444, 216, 7, Line);
+            _coreHealth = Block(healthTrack.rectTransform, "Core health", 0, 0, 0, 7, Gold);
             _coreHealth.rectTransform.anchorMin = new Vector2(0, 0.5f);
             _coreHealth.rectTransform.anchorMax = new Vector2(1, 0.5f);
             _coreHealth.rectTransform.pivot = new Vector2(0, 0.5f);
 
-            Block(_board, "Combat summary", 0, -304, 1600, 146, Panel);
-            _hero = Label(_board, "", -502, -271, 528, 56, 31, Ink, TextAlignmentOptions.MidlineLeft);
-            _status = Label(_board, "", 408, -271, 710, 56, 31, Gold, TextAlignmentOptions.MidlineRight);
-            _roomResult = Label(_board, "", -421, -328, 690, 50, 26, Muted, TextAlignmentOptions.MidlineLeft);
-            _zoneResult = Label(_board, "", 415, -328, 696, 50, 26, Muted, TextAlignmentOptions.MidlineRight);
-            _suitSummary = Label(_board, "", 0, -408, 1530, 48, 25, Muted, TextAlignmentOptions.MidlineLeft);
+            Block(_board, "Map track", 0, 393, 1018, 44, Panel);
+            _minimap = Label(_board, "", 0, 393, 975, 36, 21, Muted);
+            _minimap.gameObject.name = "Progress Map";
+            _arena = Block(_board, "Room Closeup", 0, ArenaCenterY, ArenaWidth, ArenaHeight,
+                new Color32(27, 39, 49, 255)).rectTransform;
+            Block(_arena, "Upper wall", 0, 69, 1012, 222, new Color32(31, 45, 56, 255));
+            for (var column = -4; column <= 4; column++)
+                Block(_arena, "Stone pillar", column * 111, 63, 5, 172, new Color32(37, 51, 62, 255));
+            Block(_arena, "Floor edge", 0, -73, 1012, 5, Line);
+            Block(_arena, "Floor", 0, -113, 1012, 75, new Color32(22, 32, 41, 255));
+            Block(_arena, "Room pedestal", -291, -46, 200, 18, new Color32(55, 70, 79, 255));
+            _roomArtwork = Block(_arena, "Room artwork", -291, 40, 150, 150, Color.white);
+            _roomArtwork.preserveAspect = true;
+            _flash = Block(_arena, "Impact flash", 64, 30, 670, 178, Color.clear);
+            _roomName = Label(_arena, "", -247, 174, 465, 42, 28, Ink, TextAlignmentOptions.MidlineLeft);
+            _encounterRoom = Label(_arena, "", 237, 173, 456, 42, 22, Muted, TextAlignmentOptions.MidlineRight);
+            _revealedCard = Label(_arena, "", -287, -86, 208, 55, 33, Gold);
+            _revealedCard.gameObject.name = "Room revealed card";
+
+            Block(_arena, "Combat summary", 0, -170, 1012, 73, Panel);
+            _hero = Label(_arena, "", -224, -154, 522, 34, 22, Ink, TextAlignmentOptions.MidlineLeft);
+            _status = Label(_arena, "", 233, -154, 488, 34, 21, Gold, TextAlignmentOptions.MidlineRight);
+            _roomResult = Label(_arena, "", -224, -191, 522, 31, 18, Muted, TextAlignmentOptions.MidlineLeft);
+            _zoneResult = Label(_arena, "", 233, -191, 488, 31, 18, Muted, TextAlignmentOptions.MidlineRight);
+            _impact = Label(_arena, "", 135, 111, 435, 51, 34, Gold);
+            _impact.fontStyle = FontStyles.Bold;
         }
 
-        public float GetPosition(int roomIndex)
+        public void ShowEncounter(int roomIndex)
         {
-            if (roomIndex < 0)
+            if (_visualRoom == roomIndex) return;
+            _visualRoom = roomIndex;
+            if (roomIndex >= 0 && roomIndex < _roomSlots.Count)
+                ShowSlotPreview(_roomSlots[roomIndex]);
+            else
             {
-                return EntryX;
+                var core = roomIndex >= _roomSlots.Count;
+                _roomName.text = core ? "던전 코어" : "던전 입구";
+                _encounterRoom.text = "";
+                _revealedCard.text = "";
+                _roomArtwork.enabled = core;
+                _roomArtwork.sprite = core ? _art.Core : null;
+                ShowMap(core ? (_rooms.Length - 1) / DungeonDefinition.CompleteZoneSize : 0, core ? 6 : 0);
             }
-            return roomIndex >= _roomSlots.Count ? CoreX : FirstRoomX + _roomSlots[roomIndex] * _roomSpacing;
+        }
+
+        public void ShowSlotPreview(int slot)
+        {
+            var room = _rooms[slot];
+            var zone = slot / DungeonDefinition.CompleteZoneSize;
+            var position = slot % DungeonDefinition.CompleteZoneSize + 1;
+            _roomName.text = room?.Name ?? "빈 슬롯";
+            _encounterRoom.text = $"{zone + 1}구역 · 방 {position}";
+            _roomArtwork.enabled = room != null;
+            _roomArtwork.sprite = room == null ? null : _art.Room(room.Effect.Kind);
+            _revealedCard.text = "";
+            ShowMap(zone, position);
+        }
+
+        private void ShowMap(int zone, int node)
+        {
+            var labels = new[] { "입구", "방1", "방2", "방3", "방4", "방5", "코어" };
+            labels[node] = $"<color=#F2C069>● {labels[node]}</color>";
+            _minimap.text = $"{zone + 1}구역    {string.Join("  —  ", labels)}";
         }
 
         public void Destroy()
         {
             _background.SetActive(false);
-            Object.Destroy(_background);
+            UnityEngine.Object.Destroy(_background);
         }
 
-        public static float GetHeroLane(int id) => -116 - (id - 1) % 3 * 23;
-
-        public RectTransform AddHero(int id)
+        public Vector2 GetHeroPosition(int id, int roomIndex)
         {
-            var token = Block(_board, $"Hero {id}", EntryX, GetHeroLane(id), 48, 36, Gold);
-            Icon(token.rectTransform, "Hero artwork", _art.Hero, -9, 0, 27);
-            Label(token.rectTransform, id.ToString(), 13, 0, 22, 34, 18, new Color32(32, 33, 24, 255));
+            var columns = Mathf.Min(6, _heroCount);
+            var row = (id - 1) / columns;
+            var rowSize = Mathf.Min(columns, _heroCount - row * columns);
+            var column = (id - 1) % columns - (rowSize - 1) * 0.5f;
+            var x = roomIndex < 0 ? 314 : 142;
+            return new Vector2(x + column * 55, 11 - row * 38);
+        }
+
+        public RectTransform AddHero(HeroEncounter hero)
+        {
+            var id = hero.Id;
+            var position = GetHeroPosition(id, -1);
+            var width = _isGrandChampion ? 86 : 49;
+            var height = _isGrandChampion ? 76 : 42;
+            var token = Block(_arena, $"Hero {id}", position.x, position.y, width, height,
+                _isGrandChampion ? new Color32(100, 76, 47, 255) : hero.IsElite ? Red : Line);
+            Icon(token.rectTransform, "Hero artwork", _art.Hero, 0, 4, _isGrandChampion ? 58 : hero.IsElite ? 34 : 29);
+            var track = Block(token.rectTransform, "Hero health track", 0, -height / 2f + 6, width - 8, 5, Panel);
+            var bar = Block(track.rectTransform, "Hero health", 0, 0, 0, 4, Gold);
+            bar.rectTransform.anchorMin = new Vector2(0, 0.5f);
+            bar.rectTransform.anchorMax = new Vector2(1, 0.5f);
+            bar.rectTransform.pivot = new Vector2(0, 0.5f);
+            _heroHealth.Add(id, bar);
+            _heroHits.Add(id, Label(token.rectTransform, "", 0, height / 2f + 1, width + 9, 27, 19, Red));
+            if (hero.IsElite)
+                Label(token.rectTransform, "정예", 0, -31, 51, 18, 15, Red);
+            _displayedHealth.Add(id, hero.MaxHealth);
+            _maximumHealth.Add(id, hero.MaxHealth);
+            _maxWaveHealth += hero.MaxHealth;
             return token.rectTransform;
         }
 
@@ -135,93 +204,114 @@ namespace PokerDungeon.Presentation.Dungeon
             image.preserveAspect = true;
         }
 
-        public void Show(DungeonCombat combat, DungeonDefinition definition, HeroEncounter focused, long bankedGold,
-            int maxCoreHealth, int round, int bestRound)
+        public void BeginStep()
         {
-            ShowIdle(combat.CoreHealth, maxCoreHealth, bankedGold + System.Math.Min(long.MaxValue - bankedGold, combat.Gold),
-                round, bestRound);
-            _round.text = $"{round}라운드 · 최고 {bestRound}" +
-                (definition.Hero.IsChampion ? $" · {definition.Hero.ChampionName}" : "");
-            if (focused == null)
-            {
-                return;
-            }
-
-            var name = definition.Hero.IsChampion ? definition.Hero.ChampionName : $"용사 {focused.Id}";
-            _hero.text = $"{name}   ·   체력 {focused.Health} / {definition.Hero.Health}";
-            _status.text = combat.IsDefeated ? "패배 · 코어 붕괴"
-                : combat.IsFinished ? "전투 종료"
-                : focused.Outcome == HeroOutcome.Active ? "전투 중" : "다음 용사 접근 중";
-            _status.color = combat.IsDefeated ? Red : Gold;
-            var suits = definition.SuitEffects;
-            var zone = focused.ZoneSuits;
-            _suitSummary.text = $"♠ 구역 피해 +{(suits.GetZoneSpadeMultiplier(zone.Spades) - 1) * 100:0.##}%"
-                + $"    ♥ 받는 피해 +{(suits.GetWeaknessMultiplier(zone.Hearts) - 1 + focused.Curse) * 100:0.##}%"
-                + $"    ♦ 처치 골드 +{suits.DiamondBonus * focused.DiamondCount * 100:0.##}%"
-                + $"    ♣ 추가 공격 확률 {suits.GetCloverChance(zone.Clovers) / 100m:0.##}%";
-            if (_cards.Length > 5 && focused.ZoneIndex >= 0)
-            {
-                _hero.text += $"   ·   구역 {focused.ZoneIndex + 1}";
-            }
-            for (var i = 0; i < _cards.Length; i++)
-            {
-                _roomFrames[i].color = Line;
-                _cards[i].text = "·";
-                _cards[i].color = Muted;
-            }
-            if (focused.RoomIndex >= 0) _roomFrames[_roomSlots[focused.RoomIndex]].color = Gold;
-            for (var i = 0; i < focused.Cards.Count; i++)
-            {
-                var slot = _roomSlots[focused.FirstRoomInZone + i];
-                _cards[slot].text = FormatCard(focused.Cards[i]);
-                _cards[slot].color = CardColor(focused.Cards[i].Suit);
-            }
-
+            _impact.text = "";
             _roomResult.text = "";
             _zoneResult.text = "";
-            var periodicDamage = 0L;
-            foreach (var result in combat.Events)
+            _periodicDamage = 0;
+            _reward = 0;
+            foreach (var hit in _heroHits.Values) hit.text = "";
+        }
+
+        public void Reveal(CombatEvent item)
+        {
+            if (item.RewardOnly) return;
+            ShowEncounter(item.RoomIndex);
+            _revealedCard.text = FormatCard(item.Card);
+            _status.text = $"방 {_roomSlots[item.RoomIndex] % 5 + 1} · 카드 공개";
+        }
+
+        public void ShowProfile(long stones) => _progress.text = $"초월석 {stones:N0}";
+
+        public void ShowHit(CombatEvent item)
+        {
+            foreach (var hit in item.Hits)
             {
-                if (result.HeroId != focused.Id)
-                {
-                    continue;
-                }
-                switch (result.Kind)
-                {
-                    case CombatEventKind.RoomAttacked:
-                        _roomResult.text = $"방 {_roomSlots[result.RoomIndex] + 1} 공격   {result.Amount}";
-                        break;
-                    case CombatEventKind.ZoneAttacked:
-                        _zoneResult.text = $"{HandName(result.Hand.Value)}   ·   구역 공격 {result.Amount}";
-                        break;
-                    case CombatEventKind.ZoneRetriggered:
-                        _zoneResult.text += $"   ·   클로버 추가 {result.Amount}";
-                        break;
-                    case CombatEventKind.PeriodicDamage:
-                        periodicDamage += result.Amount;
-                        break;
-                    case CombatEventKind.GoldGranted:
-                        _status.text += $"   ·   처치 +{result.Amount} 골드";
-                        break;
-                    case CombatEventKind.CoreHit:
-                        _roomResult.text = $"코어 피해   {result.Amount}";
-                        break;
-                }
+                _heroHealth[hit.HeroId].rectTransform.anchorMax = new Vector2((float)hit.Health / _maximumHealth[hit.HeroId], 0.5f);
+                _heroHits[hit.HeroId].text = $"−{hit.Damage}";
+                _displayedHealth[hit.HeroId] = hit.Health;
             }
-            if (periodicDamage > 0) _roomResult.text += $"   ·   지속 피해 {periodicDamage}";
+            ShowHeroHealth(_displayedHealth.Values.Count(health => health > 0), _displayedHealth.Values.Sum(health => (long)health));
+            switch (item.Kind)
+            {
+                case CombatEventKind.RoomAttacked:
+                    _roomResult.text = $"광역 피해 {item.Hits.Sum(hit => (long)hit.Damage)} · {item.Hits.Count}명";
+                    _status.text = $"방 {_roomSlots[item.RoomIndex] % 5 + 1} · 광역 타격";
+                    _impact.text = "광역 타격";
+                    break;
+                case CombatEventKind.Explosion:
+                    _roomResult.text += $"   폭발 {item.Hits.Sum(hit => (long)hit.Damage)}";
+                    _status.text = $"폭발 · 생존 {item.Hits.Count}명";
+                    _impact.text = "연쇄 폭발";
+                    break;
+                case CombatEventKind.ZoneAttacked:
+                    _zoneResult.text = $"{HandName(item.Hand.Value)} · 구역 피해 {item.Amount} · {item.Hits.Count}명";
+                    _status.text = "구역 족보 공격";
+                    _impact.text = HandName(item.Hand.Value);
+                    break;
+                case CombatEventKind.PeriodicDamage:
+                    _periodicDamage += item.Amount;
+                    break;
+            }
+        }
+
+        public void AnimateImpact(CombatEventKind kind, float strength)
+        {
+            var flash = kind == CombatEventKind.ZoneAttacked ? Paper : kind == CombatEventKind.Explosion ? Gold : Red;
+            _flash.color = new Color(flash.r, flash.g, flash.b, strength * 0.20f);
+            _impact.rectTransform.anchoredPosition = new Vector2(135, 111 + 10 * (1 - strength));
+            _impact.color = new Color(flash.r, flash.g, flash.b, strength);
+        }
+
+        public void RecordReward(int gold, long total)
+        {
+            _reward += gold;
+            _gold.text = $"골드 {total:N0}";
+            _status.text = $"처치 +{_reward} 골드";
+        }
+
+        public void Show(DungeonCombat combat, long bankedGold,
+            int maxCoreHealth, int round, int bestRound)
+        {
+            ShowIdle(combat.CoreHealth, maxCoreHealth, bankedGold,
+                round, bestRound);
+            _round.text = $"{round}라운드 · 최고 {bestRound}" +
+                (_championName != null ? $" · {_championName}" : "");
+            var active = 0;
+            var health = 0L;
+            var coreDamage = 0L;
+            foreach (var hero in combat.Heroes)
+            {
+                if (hero.Outcome != HeroOutcome.Active) continue;
+                active++;
+                health += hero.Health;
+            }
+            foreach (var result in combat.Events)
+                if (result.Kind == CombatEventKind.CoreHit) coreDamage += result.Amount;
+            ShowHeroHealth(active, health);
+            _status.text = combat.IsDefeated ? "패배 · 코어 붕괴"
+                : coreDamage > 0 ? "코어 도달" : combat.IsFinished ? "전투 종료" : "전투 중";
+            if (_reward > 0) _status.text += $"   ·   처치 +{_reward} 골드";
+            _status.color = combat.IsDefeated ? Red : Gold;
+            if (coreDamage > 0) _roomResult.text = $"코어 피해 {coreDamage}";
+            if (_periodicDamage > 0) _roomResult.text += $"   ·   지속 피해 {_periodicDamage}";
+        }
+
+        private void ShowHeroHealth(int active, long health)
+        {
+            var name = _championName ?? $"병사 무리 {active}/{_heroCount}";
+            _hero.text = $"{name}   ·   체력 {health} / {_maxWaveHealth}";
         }
 
         public void ShowIdle(int coreHealth, int maxCoreHealth, long gold, int round, int bestRound)
         {
-            _core.text = $"{coreHealth} / {maxCoreHealth}";
+            _core.text = $"코어 {coreHealth} / {maxCoreHealth}";
             _coreHealth.rectTransform.anchorMax = new Vector2((float)coreHealth / maxCoreHealth, 0.5f);
             _gold.text = $"골드 {gold:N0}";
             _round.text = $"{round}라운드 · 최고 {bestRound}";
             _status.text = "정비 중";
         }
-
-        private static Color CardColor(CardSuit suit)
-            => suit == CardSuit.Diamonds || suit == CardSuit.Hearts ? Red : Paper;
 
         internal static string FormatCard(CardData card)
         {

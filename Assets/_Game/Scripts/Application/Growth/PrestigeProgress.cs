@@ -28,15 +28,16 @@ namespace PokerDungeon.Application.Growth
     public sealed class PrestigeRules
     {
         public PrestigeRules(int roundsPerStone, int championReward, int killsPerStone, int basePrice, int priceStep,
-            int goldStep, int attackStep, decimal suitStep, decimal handStep)
+            int goldStep, int attackStep, decimal suitStep, decimal handStep, int grandChampionReward = 0)
         {
-            if (roundsPerStone <= 0 || championReward < 0 || killsPerStone <= 0 || basePrice <= 0 ||
+            if (roundsPerStone <= 0 || championReward < 0 || grandChampionReward < 0 || killsPerStone <= 0 || basePrice <= 0 ||
                 priceStep <= 0 || goldStep <= 0 || attackStep <= 0 || suitStep <= 0 || handStep <= 0)
             {
                 throw new ArgumentException("Invalid prestige reward or upgrade data.");
             }
             RoundsPerStone = roundsPerStone;
             ChampionReward = championReward;
+            GrandChampionReward = grandChampionReward;
             KillsPerStone = killsPerStone;
             BasePrice = basePrice;
             PriceStep = priceStep;
@@ -48,6 +49,7 @@ namespace PokerDungeon.Application.Growth
 
         private int RoundsPerStone { get; }
         private int ChampionReward { get; }
+        private int GrandChampionReward { get; }
         private int KillsPerStone { get; }
         private int BasePrice { get; }
         private int PriceStep { get; }
@@ -56,8 +58,11 @@ namespace PokerDungeon.Application.Growth
         public decimal SuitStep { get; }
         public decimal HandStep { get; }
 
-        public long Reward(int round, int champions, int kills) =>
-            round / RoundsPerStone + (long)champions * ChampionReward + kills / KillsPerStone;
+        public long Reward(int round, int champions, int kills, int grandChampions = 0) =>
+            round / RoundsPerStone + (long)champions * ChampionReward + GrandChampionBonus(grandChampions) +
+            kills / KillsPerStone;
+
+        internal long GrandChampionBonus(int kills) => (long)kills * GrandChampionReward;
 
         public long Price(int level) => BasePrice + (long)level * PriceStep;
     }
@@ -91,8 +96,15 @@ namespace PokerDungeon.Application.Growth
         internal void CreditCollapse(int round, long reward)
         {
             RecordRound(round);
-            Stones += Math.Min(long.MaxValue - Stones, reward);
+            CreditStones(reward);
             if (CompletedRuns < int.MaxValue) CompletedRuns++;
+        }
+
+        internal long CreditStones(long reward)
+        {
+            var credited = Math.Min(long.MaxValue - Stones, reward);
+            Stones += credited;
+            return credited;
         }
 
         public bool TryUpgrade(PermanentUpgrade upgrade, PrestigeRules rules, int slotCapacity)

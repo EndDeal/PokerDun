@@ -7,54 +7,28 @@ namespace PokerDungeon.Application.Combat
 {
     public sealed class HeroEncounter
     {
-        private readonly List<CardData> _cards = new List<CardData>(DungeonDefinition.CompleteZoneSize);
-
-        internal HeroEncounter(int id, int health, CardGenerator generator, IRandomSource cloverRandom)
+        internal HeroEncounter(int id, HeroDefinition definition, bool isElite)
         {
             Id = id;
-            Health = health;
-            Generator = generator;
-            CloverRandom = cloverRandom;
-            Cards = _cards.AsReadOnly();
+            Definition = definition;
+            Health = definition.Health;
+            IsElite = isElite;
         }
 
         public int Id { get; }
         public int Health { get; internal set; }
+        public int MaxHealth => Definition.Health;
+        public bool IsElite { get; }
+        internal HeroDefinition Definition { get; }
         public int RoomIndex { get; internal set; } = -1;
-        public int ZoneIndex { get; private set; } = -1;
-        public int FirstRoomInZone { get; private set; }
         public HeroOutcome Outcome { get; internal set; }
-        public IReadOnlyList<CardData> Cards { get; }
-        public ZoneSuitCounts ZoneSuits { get; internal set; }
-        public int DiamondCount => ZoneSuits.Diamonds;
         public decimal Curse { get; internal set; }
-        internal bool HasCopiedCards { get; set; }
         internal List<DamageOverTime> Ticks { get; } = new List<DamageOverTime>();
 
-        internal CardGenerator Generator { get; }
-        internal HashSet<string> ExcludedCards { get; } = new HashSet<string>(System.StringComparer.Ordinal);
-        internal IRandomSource CloverRandom { get; }
-
-        internal void EnterZone(DungeonDefinition.ZoneLayout zone)
+        internal CombatHit TakeHit(int damage)
         {
-            ZoneIndex = zone.Index;
-            FirstRoomInZone = zone.StartRoom;
-            ZoneSuits = default;
-            Curse = 0;
-            HasCopiedCards = false;
-            Ticks.Clear();
-            _cards.Clear();
-            ExcludedCards.Clear();
-            ExcludedCards.UnionWith(zone.ReservedCards);
-        }
-
-        internal void Reveal(CardData card, bool rewardOnly)
-        {
-            _cards.Add(card);
-            if (!rewardOnly || card.Suit == CardSuit.Diamonds)
-            {
-                ZoneSuits = ZoneSuits.WithCard(card.Suit);
-            }
+            Health = CombatMath.RemainingHealth(Health, damage);
+            return new CombatHit(Id, damage, Health);
         }
     }
 
@@ -90,22 +64,39 @@ namespace PokerDungeon.Application.Combat
         GoldGranted,
         CoreHit,
         Defeated,
-        ZoneRetriggered,
-        PeriodicDamage
+        PeriodicDamage,
+        Explosion
+    }
+
+    public readonly struct CombatHit
+    {
+        internal CombatHit(int heroId, int damage, int health)
+        {
+            HeroId = heroId;
+            Damage = damage;
+            Health = health;
+        }
+
+        public int HeroId { get; }
+        public int Damage { get; }
+        public int Health { get; }
     }
 
     public readonly struct CombatEvent
     {
-        internal CombatEvent(CombatEventKind kind, int heroId, int roomIndex = -1,
-            CardData card = default, int amount = 0, PokerHand? hand = null, RoomEffectKind effect = default)
+        internal CombatEvent(CombatEventKind kind, int heroId = 0, int roomIndex = -1,
+            CardData card = default, int amount = 0, PokerHand? hand = null, RoomEffectKind effect = default,
+            IReadOnlyList<CombatHit> hits = null, bool rewardOnly = false)
         {
             Kind = kind;
             HeroId = heroId;
             RoomIndex = roomIndex;
             Card = card;
-            Amount = amount;
+            Amount = hits != null && hits.Count != 0 ? hits[0].Damage : amount;
             Hand = hand;
             Effect = effect;
+            Hits = hits ?? System.Array.Empty<CombatHit>();
+            RewardOnly = rewardOnly;
         }
 
         public CombatEventKind Kind { get; }
@@ -115,5 +106,7 @@ namespace PokerDungeon.Application.Combat
         public int Amount { get; }
         public PokerHand? Hand { get; }
         public RoomEffectKind Effect { get; }
+        public IReadOnlyList<CombatHit> Hits { get; }
+        public bool RewardOnly { get; }
     }
 }

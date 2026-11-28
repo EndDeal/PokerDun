@@ -140,6 +140,109 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.HasMerchant, Is.False);
         }
 
+        [Test]
+        public void MerchantServicesRequireAnUnlockedVisitAndRecordTheirActualCostsOnce()
+        {
+            var run = MakeRun(startingGold: 200, heroHealth: 20, campaign: MakeCampaign(20));
+            Assert.That(run.TryMerchantReforge(1), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(run.TryMerchantPromote(1), Is.EqualTo(GrowthResult.Unavailable));
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That(run.TryStartCombat(out _), Is.True);
+                Finish(run.ActiveCombat);
+                Assert.That(run.TrySettleCombat(), Is.True);
+            }
+            Assert.That(run.TryChooseRelic(run.RelicChoices[0]), Is.EqualTo(GrowthResult.Success));
+
+            var startingCard = _cards.GetCard(run.GetRoom(1).FixedCardId);
+            Assert.That(run.TryMerchantReforge(1), Is.EqualTo(GrowthResult.Success));
+            var changed = _cards.GetCard(run.GetRoom(1).FixedCardId);
+            Assert.That(changed.Rank, Is.EqualTo(startingCard.Rank));
+            Assert.That(changed.Suit, Is.Not.EqualTo(startingCard.Suit));
+            Assert.That(run.TryMerchantPromote(1), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.GetRoom(1).Rarity, Is.EqualTo(RoomRarity.Uncommon));
+            Assert.That(run.GetRoom(1).InvestedGold, Is.EqualTo(15));
+
+            var restored = MakeRun(heroHealth: 20, campaign: MakeCampaign(20));
+            restored.Restore(run.Capture());
+            Assert.That(restored.HasMerchant, Is.True);
+            Assert.That(restored.TryMerchantReforge(1), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(restored.TryMerchantPromote(1), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(restored.TrySell(1, out var refund), Is.EqualTo(GrowthResult.Success));
+            Assert.That(refund, Is.EqualTo(7));
+        }
+
+        [Test]
+        public void CloverBoostsMaintenanceWeightsAndExpiresWhenTheNextFightStarts()
+        {
+            var rooms = CreateRooms();
+            rooms[0] = new RoomDefinition("first-clover", 10, 1, "AC");
+            rooms[2] = new RoomDefinition("third-spade", 10, 1, "5S");
+            var run = MakeRun(rooms, startingGold: 100, heroHealth: 10, cloverWeight: 1000,
+                rarityWeights: new[] { 50, 50, 0, 0, 0, 0 }, shopRandom: new FractionRandom());
+
+            Assert.That(run.TryDrawRoom(out var before), Is.EqualTo(GrowthResult.Success));
+            Assert.That(before.Rarity, Is.EqualTo(RoomRarity.Common));
+            Assert.That(run.TryStartCombat(out _), Is.True);
+            Finish(run.ActiveCombat);
+            Assert.That(run.TrySettleCombat(), Is.True);
+            Assert.That(run.CloverWeightBonus, Is.EqualTo(0.10m));
+            Assert.That(run.TryDrawRoom(out var after), Is.EqualTo(GrowthResult.Success));
+            Assert.That(after.Rarity, Is.EqualTo(RoomRarity.Uncommon));
+
+            var snapshot = UnityEngine.JsonUtility.FromJson<DungeonRunSnapshot>(UnityEngine.JsonUtility.ToJson(run.Capture()));
+            var restored = MakeRun(rooms, heroHealth: 10, cloverWeight: 1000);
+            restored.Restore(snapshot);
+            Assert.That(restored.CloverWeightBonus, Is.EqualTo(0.10m));
+            snapshot.CloverWeightBonus = null;
+            var legacy = MakeRun(rooms, heroHealth: 10);
+            legacy.Restore(snapshot);
+            Assert.That(legacy.CloverWeightBonus, Is.Zero);
+
+            Assert.That(run.TryStartCombat(out _), Is.True);
+            Assert.That(run.CloverWeightBonus, Is.Zero);
+        }
+
+        [Test]
+        public void WeightedRoomsBoostAttackAndNumericEffectsFromTheSameRarity()
+        {
+            var pool = new WeightedCardPool(_cards, new[] { new CardPoolEntry("5C", 1),
+                new CardPoolEntry("7C", 1), new CardPoolEntry("9C", 1) });
+            var curse = new RoomEffect(RoomEffectKind.Curse, 0.2m);
+            var run = MakeRun(new[]
+            {
+                new RoomDefinition("weighted", 10, 1, "test-pool", pool, curse),
+                new RoomDefinition("fixed", 10, 1, "AS", curse)
+            }, weightedRoomBonus: 0.20m);
+            var layout = run.InspectLayout();
+
+            Assert.That(layout.Rooms[0].EffectiveAttack, Is.EqualTo(12m));
+            Assert.That(layout.Rooms[1].EffectiveAttack, Is.EqualTo(10m));
+            Assert.That(layout.Rooms[0].Effect.Amount, Is.EqualTo(0.24m));
+            Assert.That(layout.Rooms[1].Effect.Amount, Is.EqualTo(0.2m));
+        }
+
+        [Test]
+        public void CloverBoostsTheMerchantAboveItsMinimumRarityAfterTheChampion()
+        {
+            var rooms = CreateRooms();
+            rooms[0] = new RoomDefinition("first-clover", 10, 1, "AC");
+            rooms[2] = new RoomDefinition("third-spade", 10, 1, "5S");
+            var run = MakeRun(rooms, heroHealth: 20, campaign: MakeCampaign(18), cloverWeight: 1000,
+                rarityWeights: new[] { 50, 0, 50, 50, 0, 0 }, relicRandom: new FractionRandom());
+
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That(run.TryStartCombat(out _), Is.True);
+                Finish(run.ActiveCombat);
+                Assert.That(run.TrySettleCombat(), Is.True);
+            }
+            Assert.That(run.HasMerchant, Is.False);
+            Assert.That(run.CloverWeightBonus, Is.EqualTo(0.10m));
+            Assert.That(run.TryChooseRelic(run.RelicChoices[0]), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.MerchantRoom.Room.Rarity, Is.EqualTo(RoomRarity.Epic));
+        }
+
         private static CampaignRules MakeCampaign(int health) => new CampaignRules(0, 0, 0,
             new HeroDefinition(health, 20, 30, true, 0.85m), 0, new[]
             {
@@ -157,7 +260,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.SlotCount, Is.EqualTo(6));
             Assert.That(run.ZoneCount, Is.EqualTo(2));
             Assert.That(run.GetRoomAt(5), Is.Null);
-            Assert.That(run.TryBuy(0, run.Offers[0]), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryDrawRoom(out _), Is.EqualTo(GrowthResult.Success));
             Assert.That(run.TryPlace(6, 2), Is.EqualTo(GrowthResult.InvalidLayout));
             Assert.That(run.TryPlace(6, 5), Is.EqualTo(GrowthResult.Success));
             Assert.That(run.TryPlace(2, 4), Is.EqualTo(GrowthResult.Success));
@@ -170,54 +273,101 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
-        public void FirstBattleCreditsGoldOnceAndDisablesTransactionsUntilSettlement()
+        public void FirstBattleShowsGoldImmediatelyAndBanksItOnceWithoutDuplicatingOnReplay()
         {
             var run = MakeRun(startingGold: 0);
             Assert.That(run.TryStartCombat(out _), Is.True);
             Assert.That(run.TryStartCombat(out _), Is.False);
-            Assert.That(run.TryBuy(0, run.Offers[0]), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(run.TryDrawRoom(out _), Is.EqualTo(GrowthResult.Unavailable));
             Assert.That(run.TrySettleCombat(), Is.False);
 
             Finish(run.ActiveCombat);
-            Assert.That(run.Gold, Is.Zero);
+            Assert.That(run.Gold, Is.EqualTo(14));
+            Assert.That(run.Capture().Gold, Is.Zero);
             Assert.That(run.TrySettleCombat(), Is.True);
             Assert.That(run.Gold, Is.EqualTo(14));
             Assert.That(run.TrySettleCombat(), Is.False);
             Assert.That(run.Gold, Is.EqualTo(14));
-            Assert.That(run.TryBuy(0, run.Offers[0]), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryDrawRoom(out _), Is.EqualTo(GrowthResult.Success));
             Assert.That(run.Gold, Is.EqualTo(2));
         }
 
         [Test]
-        public void ShopPurchaseRefreshAndStaleClicksAreAtomic()
+        public void SingleDrawChargesItsFixedPriceAndRejectsInsufficientGold()
         {
             var run = MakeRun(startingGold: 30);
-            var initialOffer = run.Offers[0];
-            Assert.That(run.Offers, Has.Count.EqualTo(3));
-            Assert.That(run.TryBuy(0, initialOffer), Is.EqualTo(GrowthResult.Success));
-            Assert.That(run.Offers[0], Is.Null);
-            Assert.That(run.TryBuy(0, initialOffer), Is.EqualTo(GrowthResult.Unavailable));
-            Assert.That(run.Rooms, Has.Count.EqualTo(6));
+            Assert.That(run.TryDrawRoom(out var first), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryDrawRoom(out var second), Is.EqualTo(GrowthResult.Success));
+            Assert.That(first.InvestedGold, Is.EqualTo(12));
+            Assert.That(second.Id, Is.GreaterThan(first.Id));
+            Assert.That(run.TryDrawRoom(out var rejected), Is.EqualTo(GrowthResult.InsufficientGold));
+            Assert.That(rejected, Is.Null);
+            Assert.That(run.HandCount, Is.EqualTo(2));
+            Assert.That(run.Gold, Is.EqualTo(6));
+        }
 
-            var oldOffer = run.Offers[1];
-            Assert.That(run.TryRefreshShop(), Is.EqualTo(GrowthResult.Success));
-            Assert.That(run.Offers.All(offer => offer != null), Is.True);
-            Assert.That(run.TryBuy(1, oldOffer), Is.EqualTo(GrowthResult.Unavailable));
-            Assert.That(run.Gold, Is.EqualTo(12));
-            Assert.That(run.TryBuy(1, run.Offers[1]), Is.EqualTo(GrowthResult.Success));
-            var freshOffer = run.Offers[0];
-            Assert.That(run.TryRefreshShop(), Is.EqualTo(GrowthResult.InsufficientGold));
-            Assert.That(run.TryBuy(0, freshOffer), Is.EqualTo(GrowthResult.InsufficientGold));
-            Assert.That(run.Offers[0], Is.SameAs(freshOffer));
-            Assert.That(run.Gold, Is.Zero);
+        [Test]
+        public void HandLimitAllowsSwapsAndRejectsAnExtraDrawOrStow()
+        {
+            var run = MakeRun(startingGold: 150);
+            RoomInstance newest = null;
+            for (var i = 0; i < DungeonRun.HandCapacity; i++)
+                Assert.That(run.TryDrawRoom(out newest), Is.EqualTo(GrowthResult.Success));
+            var gold = run.Gold;
+            Assert.That(run.TryDrawRoom(out _), Is.EqualTo(GrowthResult.HandFull));
+            Assert.That(run.TryStow(1), Is.EqualTo(GrowthResult.HandFull));
+            Assert.That(run.Gold, Is.EqualTo(gold));
+            Assert.That(run.TryPlace(newest.Id, 0), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.GetRoomAt(0).Id, Is.EqualTo(newest.Id));
+            Assert.That(run.HandCount, Is.EqualTo(5));
+            Assert.That(run.GetSlot(1), Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void SalesRefundHalfOfActualInvestmentAndNeverReuseSoldIds()
+        {
+            var run = MakeRun(startingGold: 100, drawPrice: 13);
+            Assert.That(run.TryDrawRoom(out var room), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPromote(room.Id), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryReforge(room.Id), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.GetRoom(room.Id).InvestedGold, Is.EqualTo(29));
+
+            Assert.That(run.TrySell(room.Id, out var refund), Is.EqualTo(GrowthResult.Success));
+            Assert.That(refund, Is.EqualTo(14));
+            Assert.That(run.TrySell(room.Id, out _), Is.EqualTo(GrowthResult.Unavailable));
+            Assert.That(run.Gold, Is.EqualTo(85));
+            Assert.That(run.TryDrawRoom(out var next), Is.EqualTo(GrowthResult.Success));
+            Assert.That(next.Id, Is.GreaterThan(room.Id));
+            Assert.That(run.GetRoomAt(0).Id, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SellingDuringCombatKeepsThatWaveAndUpdatesTheSavedNextLayout()
+        {
+            var run = MakeRun(startingGold: 50);
+            Assert.That(run.TryDrawRoom(out var room), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPlace(room.Id, 0), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryStartCombat(out var battle), Is.True);
+            Assert.That(run.TrySell(room.Id, out var refund), Is.EqualTo(GrowthResult.Success));
+            Assert.That(refund, Is.EqualTo(6));
+            Assert.That(battle.Rooms[0].Id, Is.EqualTo(room.Id.ToString()));
+            Assert.That(run.GetRoomAt(0), Is.Null);
+
+            var snapshot = run.Capture();
+            var restored = MakeRun();
+            restored.Restore(snapshot);
+            Assert.That(restored.GetRoom(room.Id), Is.Null);
+            Assert.That(restored.Gold, Is.EqualTo(44));
+            Assert.That(restored.Capture().BattleNumber, Is.Zero);
+            Assert.That(restored.TryStartCombat(out var replay), Is.True);
+            Assert.That(replay.Rooms, Has.Count.EqualTo(4));
         }
 
         [Test]
         public void RejectsFixedCollisionAndKeepsReplacedRoomAvailableForFreeReinstall()
         {
             var run = MakeRun(startingGold: 30);
-            Assert.That(run.TryBuy(0, run.Offers[0]), Is.EqualTo(GrowthResult.Success));
-            var bought = run.Rooms[5];
+            Assert.That(run.TryDrawRoom(out var bought), Is.EqualTo(GrowthResult.Success));
             var original = run.GetRoomAt(0);
             Assert.That(run.GetSlot(bought.Id), Is.EqualTo(-1));
             Assert.That(run.TryPlace(bought.Id, 1), Is.EqualTo(GrowthResult.InvalidLayout));
@@ -236,7 +386,7 @@ namespace PokerDungeon.Tests.EditMode
             var pool = new WeightedCardPool(_cards, new[] { new CardPoolEntry("AS", 1) });
             rooms[0] = new RoomDefinition("room-1", 10, 1, "single", pool);
             var run = MakeRun(rooms, startingGold: 30);
-            Assert.That(run.TryBuy(0, run.Offers[0]), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryDrawRoom(out _), Is.EqualTo(GrowthResult.Success));
             Assert.That(run.TryPlace(6, 1), Is.EqualTo(GrowthResult.InvalidLayout));
             Assert.That(run.GetRoomAt(1).FixedCardId, Is.EqualTo("2H"));
             Assert.That(run.GetSlot(6), Is.EqualTo(-1));
@@ -366,20 +516,150 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.TryStartCombat(out _), Is.False);
         }
 
+        [Test]
+        public void ProgressiveDrawPriceIncreasesPerDrawAndPersistsInSnapshot()
+        {
+            var run = MakeRun(startingGold: 36, drawPrice: 10, drawPriceStep: 2);
+            Assert.That(run.CurrentDrawPrice, Is.EqualTo(10));
+            Assert.That(run.TryDrawRoom(out _), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.CurrentDrawPrice, Is.EqualTo(12));
+            Assert.That(run.DrawCount, Is.EqualTo(1));
+            Assert.That(run.TryDrawRoom(out _), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.CurrentDrawPrice, Is.EqualTo(14));
+
+            var restored = MakeRun(startingGold: 36, drawPrice: 10, drawPriceStep: 2);
+            restored.Restore(run.Capture());
+            Assert.That(restored.DrawCount, Is.EqualTo(2));
+            Assert.That(restored.CurrentDrawPrice, Is.EqualTo(14));
+            Assert.That(restored.TryDrawRoom(out _), Is.EqualTo(GrowthResult.Success));
+            Assert.That(restored.Gold, Is.Zero);
+            Assert.That(restored.TryDrawRoom(out _), Is.EqualTo(GrowthResult.InsufficientGold));
+        }
+
+        [Test]
+        public void CloverLuckBoostsHigherRarityRelicChoices()
+        {
+            var relics = new[]
+            {
+                new RelicDefinition("common", "일반 유물", "효과", RelicEffect.Attack, 0.1m, 20),
+                new RelicDefinition("rare", "희귀 유물", "효과", RelicEffect.Gold, 0.2m, 30, RoomRarity.Rare)
+            };
+            var campaign = new CampaignRules(0, 0, 0, new HeroDefinition(8, 20, 30, true), 0, relics,
+                new ShopRoom("보부상 방", 15, 20), RoomRarity.Rare);
+            var rooms = new[] { new RoomDefinition("first-clover", 10, 1, "AC") };
+            foreach (var clover in new[] { 0, 1000 })
+            {
+                var run = MakeRun(rooms, campaign: campaign, cloverWeight: clover,
+                    rarityWeights: new[] { 50, 0, 50, 0, 0, 0 }, relicRandom: new FractionRandom());
+                var state = run.Capture();
+                state.Round = 5;
+                run.Restore(state);
+                Assert.That(run.TryStartCombat(out _), Is.True);
+                Finish(run.ActiveCombat);
+                Assert.That(run.TrySettleCombat(), Is.True);
+                Assert.That(run.RelicChoices[0], Is.SameAs(relics[clover == 0 ? 0 : 1]));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GrandChampionGrantsOnlyEligibleRelicsAndAOnceOnlyStoneBonus(bool highRarityExhausted)
+        {
+            var relics = new[]
+            {
+                new RelicDefinition("common-1", "일반 유물", "효과", RelicEffect.Attack, 0.1m, 20, RoomRarity.Common),
+                new RelicDefinition("rare-1", "희귀 유물", "효과", RelicEffect.Gold, 0.2m, 30, RoomRarity.Rare),
+                new RelicDefinition("epic-1", "영웅 유물", "효과", RelicEffect.HandDamage, 0.2m, 40, RoomRarity.Epic)
+            };
+            var grand = new HeroDefinition(200, 40, 90, true, 1m, "용사");
+            var campaign = new CampaignRules(0, 0, 0,
+                new HeroDefinition(100, 20, 30, true, 1m, "영웅"), 50, relics,
+                new ShopRoom("보부상 방", 15, 20), RoomRarity.Rare,
+                grandChampion: grand, grandChampionRelicRarity: RoomRarity.Rare);
+
+            var normal = new HeroDefinition(20, 10, 10);
+            foreach (var round in new[] { 5, 10, 15, 20, 25, 50 })
+            {
+                var wave = campaign.GetWave(round, normal, 2);
+                Assert.That(wave.Count, Is.EqualTo(1));
+                Assert.That(wave.Hero.IsGrandChampion, Is.EqualTo(round % 25 == 0));
+            }
+
+            var rooms = new[] { new RoomDefinition("strong-room", 300, 1, "AC") };
+            var goldRun = MakeRun(rooms, campaign: campaign);
+            var snap25 = goldRun.Capture();
+            snap25.Round = 25;
+            if (highRarityExhausted) snap25.OwnedRelics = relics.Skip(1).Select(relic => relic.Id).ToArray();
+            goldRun.Restore(snap25);
+            Assert.That(goldRun.TryStartCombat(out _), Is.True);
+            Finish(goldRun.ActiveCombat);
+            Assert.That(goldRun.TrySettleCombat(), Is.True);
+            Assert.That(goldRun.Gold, Is.EqualTo(highRarityExhausted ? 108 : 90));
+            Assert.That(goldRun.GrandChampionsDefeated, Is.EqualTo(1));
+            Assert.That(goldRun.HasMerchant, Is.EqualTo(highRarityExhausted));
+            Assert.That(goldRun.RelicChoices, Is.EqualTo(highRarityExhausted
+                ? System.Array.Empty<RelicDefinition>() : relics.Skip(1).ToArray()));
+
+            var prestige = new PrestigeRules(10, 3, 100, 1, 1, 10, 1, 0.1m, 0.1m, grandChampionReward: 5);
+            var profile = new PrestigeProgress();
+            var legacy = MakeRun(rooms, campaign: campaign);
+            legacy.Restore(goldRun.Capture());
+            Assert.That(legacy.CollectGrandChampionBonus(new PrestigeProgress(), prestige), Is.EqualTo(5));
+            Assert.That(goldRun.CollectGrandChampionBonus(profile, prestige), Is.EqualTo(5));
+            Assert.That(goldRun.CollectGrandChampionBonus(profile, prestige), Is.Zero);
+            var restored = MakeRun(rooms, campaign: campaign);
+            var afterReward = UnityEngine.JsonUtility.FromJson<DungeonRunSnapshot>(
+                UnityEngine.JsonUtility.ToJson(goldRun.Capture()));
+            restored.Restore(afterReward);
+            Assert.That(restored.CollectGrandChampionBonus(profile, prestige), Is.Zero);
+
+            afterReward.CoreHealth = 0;
+            var collapsed = MakeRun(rooms, campaign: campaign);
+            collapsed.Restore(afterReward);
+            Assert.That(collapsed.TrySettlePrestige(profile, prestige, out var collapseReward), Is.True);
+            Assert.That(collapseReward, Is.EqualTo(2));
+            Assert.That(profile.Stones, Is.EqualTo(7));
+            Assert.That(collapsed.CollectGrandChampionBonus(profile, prestige), Is.Zero);
+        }
+
+        [Test]
+        public void GrandChampionEscapeDoesNotGrantBossRewards()
+        {
+            var run = MakeRun(new[] { new RoomDefinition("weak-room", 1, 1, "AC") },
+                campaign: new CampaignRules(0, 0, 0, new HeroDefinition(8, 20, 30, true), 0,
+                    System.Array.Empty<RelicDefinition>(), new ShopRoom("보부상 방", 15, 20), RoomRarity.Rare,
+                    grandChampion: new HeroDefinition(200, 15, 90, true)));
+            var state = run.Capture();
+            state.Round = 25;
+            run.Restore(state);
+            Assert.That(run.TryStartCombat(out _), Is.True);
+            Finish(run.ActiveCombat);
+            Assert.That(run.TrySettleCombat(), Is.True);
+            Assert.That(run.Round, Is.EqualTo(26));
+            Assert.That(run.CoreHealth, Is.EqualTo(25));
+            Assert.That(run.Gold, Is.Zero);
+            Assert.That(run.GrandChampionsDefeated, Is.Zero);
+            Assert.That(run.RelicChoices, Is.Empty);
+            Assert.That(run.HasMerchant, Is.False);
+        }
+
         private DungeonRun MakeRun(RoomDefinition[] rooms = null, int startingGold = 0, int heroHealth = 90,
-            CampaignRules campaign = null, PrestigeBonuses permanent = default)
+            CampaignRules campaign = null, PrestigeBonuses permanent = default, int cloverWeight = 0,
+            int[] rarityWeights = null, IRandomSource shopRandom = null, IRandomSource relicRandom = null,
+            decimal weightedRoomBonus = 0, int drawPrice = 12, int drawPriceStep = 0)
         {
             rooms ??= CreateRooms();
             var definition = new DungeonDefinition(rooms, _cards, hand => hand == PokerHand.OnePair ? 1.5m : 1m,
-                new HeroDefinition(heroHealth, 20, 10), 40, campaign != null ? 2 : 1, 2, new SuitEffectRules(0, 0.20m, 0, 0));
-            var rarities = Enumerable.Range(0, 6).Select(i => new RarityRule(1 + i * 0.25m, (i + 1) * 10, i == 0 ? 1 : 0)).ToArray();
+                new HeroDefinition(heroHealth, 20, 10), 40, campaign != null ? 2 : 1, new SuitEffectRules(0, 0.20m, 0, cloverWeight));
+            var rarities = Enumerable.Range(0, 6).Select(i =>
+                new RarityRule(1 + i * 0.25m, (i + 1) * 10, rarityWeights?[i] ?? (i == 0 ? 1 : 0))).ToArray();
             var rules = new GrowthRules(rarities, new[] { new ShopRoom("가시의 방", 12, 12) },
-                3, 6, 5, 6, 4, 10, 8, 0.20m, startingGold);
-            var starting = rooms.Select((room, i) => new RoomInstance(i + 1, "가시의 방", RoomRarity.Common, room)).ToArray();
+                drawPrice, 5, 6, 4, 10, 8, 0.20m, startingGold, weightedRoomBonus: weightedRoomBonus, drawPriceStep: drawPriceStep);
+            var starting = rooms.Select((room, i) => new RoomInstance(i + 1, "가시의 방", RoomRarity.Common, room, room.Effect)).ToArray();
             var aceIndex = Array.FindIndex(_cards.Cards.ToArray(), card => card.CardId == "AS");
             return new DungeonRun(definition, rules, starting,
-                (next, _) => new DungeonCombat(next, _ => new FixedRandom(0)), new FixedRandom(aceIndex), new FixedRandom(0),
-                campaign, campaign == null ? null : new FixedRandom(0), permanent);
+                (next, _) => new DungeonCombat(next, new FixedRandom(0)), shopRandom ?? new FixedRandom(aceIndex), new FixedRandom(0),
+                campaign, campaign == null ? null : relicRandom ?? new FixedRandom(0), permanent);
         }
 
         private static RoomDefinition[] CreateRooms() => StartingCards
@@ -399,6 +679,11 @@ namespace PokerDungeon.Tests.EditMode
 
             public FixedRandom(int roll) => _roll = roll;
             public int NextInt(int max) => max == 52 ? _roll : 0;
+        }
+
+        private sealed class FractionRandom : IRandomSource
+        {
+            public int NextInt(int max) => (int)(max * 0.485m);
         }
     }
 }

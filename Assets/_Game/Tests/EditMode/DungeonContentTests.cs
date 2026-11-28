@@ -61,8 +61,8 @@ namespace PokerDungeon.Tests.EditMode
         private List<CombatEvent> Play(RoomDefinition[] rooms)
         {
             var definition = new DungeonDefinition(rooms, _data.Cards, hand => (decimal)_data.GetBaseMultiplier(hand),
-                new HeroDefinition(2000, 20, 10), 40, 1, 1, new SuitEffectRules(0.1m, 0.2m, 0.05m, 0));
-            var combat = new DungeonCombat(definition, seed => new SeededRandomSource(seed));
+                new HeroDefinition(2000, 20, 10), 40, 1, new SuitEffectRules(0.1m, 0.2m, 0.05m, 0));
+            var combat = new DungeonCombat(definition, new SeededRandomSource(1));
             var events = new List<CombatEvent>();
             while (combat.TryAdvance(combat.Step)) events.AddRange(combat.Events);
             return events;

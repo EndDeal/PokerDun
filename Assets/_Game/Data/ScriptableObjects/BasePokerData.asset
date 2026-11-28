@@ -172,8 +172,6 @@ MonoBehaviour:
   _cardPools:
   - PoolId: basic-dungeon
     Entries:
-    - CardId: AS
-      Weight: 10
     - CardId: 3D
       Weight: 45
     - CardId: 5C

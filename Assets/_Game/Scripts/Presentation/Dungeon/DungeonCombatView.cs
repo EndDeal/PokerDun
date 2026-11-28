@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using PokerDungeon.Application.Combat;
 using PokerDungeon.Application.Growth;
 using PokerDungeon.Infrastructure.Data;
@@ -28,19 +29,19 @@ namespace PokerDungeon.Presentation.Dungeon
         private TMP_FontAsset _font;
         private GrowthHud _growthHud;
         private CampaignHud _campaignHud;
-        private Button _manageButton;
-        private TMP_Text _manageText;
+        private Button _prestigeButton;
+        private RectTransform _settings;
+        private GameObject _guide;
         private PrestigeRules _prestigeRules;
         private PrestigeProgress _profile;
         private PrestigeHud _prestigeHud;
         private long _lastPrestigeReward;
         private int _baseSlots;
         private readonly AutomationSettings _automation = new AutomationSettings();
-        private Button _pauseAutomation;
+        private RectTransform _controls;
         private TMP_Text _speedText;
         private TMP_Text _soundText;
         private bool _sound = true;
-        private DungeonRunSnapshot _lastSavedRun;
         private DungeonArt _art;
         private DungeonSound _audio;
 
@@ -67,14 +68,25 @@ namespace PokerDungeon.Presentation.Dungeon
                 {
                     new GameObject("Dungeon Input", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 }
-                var controls = DungeonHud.Rect((RectTransform)transform, "Dungeon Controls", 0, 0, 1640, 860);
-                _manageButton = GrowthHud.CreateButton(controls, _font, "Management", "정비 · 상점", 685, 285, 230, 54,
-                    OpenManagement, true, out _manageText);
-                GrowthHud.CreateButton(controls, _font, "Battle Speed", $"{_automation.Speed}×", 510, 285, 92, 54, ChangeSpeed, true, out _speedText);
-                GrowthHud.CreateButton(controls, _font, "Sound", SoundLabel(), 403, 285, 108, 54, ToggleSound, true, out _soundText);
-                _pauseAutomation = GrowthHud.CreateButton(controls, _font, "Pause Automation", "자동 진행 정지", 246, 285,
-                    180, 54, PauseAutomation, true, out _);
-                _pauseAutomation.gameObject.SetActive(false);
+                _controls = DungeonHud.Rect((RectTransform)transform, "Dungeon Controls", 0, 0, 1920, 1080);
+                GrowthHud.CreateButton(_controls, _font, "Settings", "설정", 850, 459, 100, 44,
+                    () => _settings.gameObject.SetActive(!_settings.gameObject.activeSelf), true, out _);
+                GrowthHud.CreateButton(_controls, _font, "Codex", "도감", 733, 459, 100, 44,
+                    () => OpenGuide(true), true, out _);
+                GrowthHud.CreateButton(_controls, _font, "Battle Speed", $"{_automation.Speed}×", 616, 459, 100, 44,
+                    ChangeSpeed, true, out _speedText);
+                _settings = DungeonHud.Block(_controls, "Settings Panel", 730, 375, 351, 109,
+                    new Color32(25, 44, 46, 255)).rectTransform;
+                GrowthHud.CreateButton(_settings, _font, "Sound", SoundLabel(), 0, 25, 317, 40, ToggleSound, true, out _soundText);
+                GrowthHud.CreateButton(_settings, _font, "Help", "도움말", -79, -23, 148, 40, () => OpenGuide(false), true, out _);
+                GrowthHud.CreateButton(_settings, _font, "Automation", "자동화", 79, -23, 148, 40, () =>
+                {
+                    _settings.gameObject.SetActive(false);
+                    _growthHud.ToggleAutomation();
+                }, true, out _);
+                _settings.gameObject.SetActive(false);
+                _prestigeButton = GrowthHud.CreateButton(_controls, _font, "Prestige", "초월 정산", 730, 350, 160, 40,
+                    () => _prestigeHud.Open(_lastPrestigeReward, _run.Rules.MaxSlots - _baseSlots), true, out _);
                 _prestigeHud = new PrestigeHud((RectTransform)transform, _font, _profile, _prestigeRules,
                     () => StartNewRun(), Persist);
                 StartNewRun(save);
@@ -93,48 +105,77 @@ namespace PokerDungeon.Presentation.Dungeon
             _definition = _data.LoadDefinition();
             _baseSlots = _definition.SlotCount;
             _run = _data.CreateRun(_definition, _profile.GetBonuses(_prestigeRules));
-            var restored = TryRestore(save);
-            _growthHud = new GrowthHud((RectTransform)transform, _font, _run, _definition.Cards,
-                BeginFight, OpenCampaign, _automation, Persist);
+            TryRestore(save);
+            if (_run.CollectGrandChampionBonus(_profile, _prestigeRules) > 0) Persist();
+            _growthHud = new GrowthHud((RectTransform)transform, _font, _art, _run, _definition.Cards,
+                BeginFight, () => OpenCampaign(false, expandMerchant: true), RestartEmptyRun, _automation, OnManagementChanged, slot =>
+                {
+                    if (_run.ActiveCombat == null) _hud.ShowSlotPreview(slot);
+                });
+            _controls.SetAsLastSibling();
             _campaignHud = new CampaignHud((RectTransform)transform, _font, _run, () =>
             {
                 _campaignHud.Close();
+                if (_run.ActiveCombat == null) RefreshPlanningBoard();
                 _growthHud.Open();
-                }, Persist);
-            if (!restored)
-            {
-                BeginFight();
-                return;
-            }
-            var layout = _run.CoreHealth > 0 ? _run.InspectLayout() : _definition;
-            _hud = new DungeonHud((RectTransform)transform, _font, layout, _art);
-            _hud.ShowIdle(_run.CoreHealth, _run.MaxCoreHealth, _run.Gold, _run.Round, _profile.BestRound);
-            _manageText.text = _run.CoreHealth == 0 ? "초월 정산" : "정비 · 상점";
-            _manageButton.gameObject.SetActive(true);
+            }, OnCampaignChanged);
+            RefreshPlanningBoard();
+            _prestigeButton.gameObject.SetActive(_run.CoreHealth == 0);
             if (_run.RelicChoices.Count != 0 || _run.HasMerchant) OpenCampaign(false);
             else if (_run.CoreHealth == 0) _prestigeHud.Open(_lastPrestigeReward, _run.Rules.MaxSlots - _baseSlots);
             else _growthHud.Open();
         }
 
-        private bool TryRestore(GameSaveData save)
+        private void TryRestore(GameSaveData save)
         {
-            _lastSavedRun = null;
             _lastPrestigeReward = 0;
-            if (save?.Run == null) return false;
+            if (save?.Run == null) return;
             try
             {
                 _run.Restore(save.Run);
-                _lastSavedRun = save.Run;
                 _lastPrestigeReward = save.LastPrestigeReward;
-                return true;
             }
             catch (Exception exception) when (exception is ArgumentException || exception is FormatException ||
                                               exception is InvalidOperationException || exception is OverflowException)
             {
                 Debug.LogWarning("던전 저장 데이터를 검증할 수 없어 새 런을 시작합니다.");
                 _run = _data.CreateRun(_definition, _profile.GetBonuses(_prestigeRules));
-                return false;
             }
+        }
+
+        private void RefreshPlanningBoard()
+        {
+            CreateBoard(_run.InspectLayout());
+            _hud.ShowIdle(_run.CoreHealth, _run.MaxCoreHealth, _run.Gold, _run.Round, _profile.BestRound);
+            _hud.ShowSlotPreview(_growthHud.SelectedSlot);
+        }
+
+        private void CreateBoard(DungeonDefinition definition)
+        {
+            _hud?.Destroy();
+            _hud = new DungeonHud((RectTransform)transform, _font, definition, _art, _run.GetRoomAt);
+            _hud.ShowProfile(_profile.Stones);
+        }
+
+        private void OnManagementChanged()
+        {
+            if (_run.ActiveCombat == null) RefreshPlanningBoard();
+            _campaignHud.RefreshMerchant();
+            Persist();
+        }
+
+        private void OnCampaignChanged()
+        {
+            OnManagementChanged();
+            _growthHud.Open();
+        }
+
+        private void RestartEmptyRun()
+        {
+            if (!_run.CanManage || _run.Rooms.Count != 0 || _run.Gold >= _run.CurrentDrawPrice) return;
+            PauseAutomation();
+            StartNewRun();
+            Persist();
         }
 
         private void LoadOptions(SavedOptions options)
@@ -153,12 +194,11 @@ namespace PokerDungeon.Presentation.Dungeon
         private void Persist()
         {
             if (UnityEngine.Application.isBatchMode || _profile == null || _run == null) return;
-            if (_run.ActiveCombat == null) _lastSavedRun = _run.Capture();
             try
             {
                 GameSaveStore.Write(GameSaveStore.DefaultPath, new GameSaveData
                 {
-                    Run = _lastSavedRun, LastPrestigeReward = _lastPrestigeReward, Stones = _profile.Stones,
+                    Run = _run.Capture(), LastPrestigeReward = _lastPrestigeReward, Stones = _profile.Stones,
                     BestRound = _profile.BestRound, CompletedRuns = _profile.CompletedRuns, UpgradeLevels = _profile.CopyLevels(),
                     Options = new SavedOptions { StartNextRound = _automation.StartNextRound, PromoteRoom = _automation.PromoteRoom,
                         ReforgeRoom = _automation.ReforgeRoom, TargetCard = _automation.TargetCard, ChooseRelic = _automation.ChooseRelic,
@@ -172,17 +212,6 @@ namespace PokerDungeon.Presentation.Dungeon
         }
 
         private void OnApplicationQuit() => Persist();
-
-        private void OpenManagement()
-        {
-            PauseAutomation();
-            if (_run.CoreHealth == 0)
-            {
-                _prestigeHud.Open(_lastPrestigeReward, _run.Rules.MaxSlots - _baseSlots);
-                return;
-            }
-            _growthHud.Open();
-        }
 
         private void ChangeSpeed()
         {
@@ -203,19 +232,26 @@ namespace PokerDungeon.Presentation.Dungeon
         private void PauseAutomation()
         {
             _automation.StartNextRound = false;
-            _pauseAutomation.gameObject.SetActive(false);
         }
 
-        private void OpenCampaign(bool inventory)
+        private void OpenCampaign(bool inventory, bool expandMerchant = false)
         {
-            _growthHud.Close();
-            _campaignHud.Open(inventory);
+            if (_run.ActiveCombat == null) _growthHud.Open();
+            _campaignHud.Open(inventory, expandMerchant);
+        }
+
+        private void OpenGuide(bool codex)
+        {
+            _settings.gameObject.SetActive(false);
+            if (_guide != null) Destroy(_guide);
+            _guide = DungeonGuideHud.Open((RectTransform)transform, _font, _art, codex,
+                () => Destroy(_guide), () => { Destroy(_guide); OpenCampaign(true); });
         }
 
         private void BeginFight()
         {
+            if (!_run.CanManage || !_run.HasPlacedRooms) return;
             _run.AutomateMaintenance(_automation);
-            if (!_run.CanManage) return;
             _profile.RecordRound(_run.Round);
             Persist();
             if (!_run.TryStartCombat(out var definition))
@@ -224,12 +260,10 @@ namespace PokerDungeon.Presentation.Dungeon
             }
             _definition = definition;
             _combat = _run.ActiveCombat;
-            _growthHud.Close();
             _campaignHud.Close();
-            _manageButton.gameObject.SetActive(false);
-            _pauseAutomation.gameObject.SetActive(_automation.StartNextRound);
-            _hud?.Destroy();
-            _hud = new DungeonHud((RectTransform)transform, _font, _definition, _art);
+            CreateBoard(_definition);
+            _hud.ShowEncounter(-1);
+            _growthHud.Open(clearFeedback: true);
             _tokens.Clear();
             StartCoroutine(Play());
         }
@@ -238,73 +272,132 @@ namespace PokerDungeon.Presentation.Dungeon
         {
             while (!_combat.IsFinished)
             {
-                if (_combat.Step > 0)
-                {
-                    yield return new WaitForSecondsRealtime(_resultSeconds / _automation.Speed);
-                    yield return MoveHeroes();
-                }
-
+                if (_combat.Step > 0) yield return MoveHeroes();
+                _hud.BeginStep();
+                var goldBefore = _combat.Gold;
+                var shownGold = 0L;
                 _combat.TryAdvance(_combat.Step);
-                if (_sound) _audio?.Play(_combat);
-                foreach (var hero in _combat.Heroes)
+                var hitCore = false;
+                for (var i = 0; i < _combat.Events.Count; i++)
                 {
-                    if (!_tokens.TryGetValue(hero.Id, out var token))
+                    var item = _combat.Events[i];
+                    switch (item.Kind)
                     {
-                        token = _hud.AddHero(hero.Id);
-                        _tokens.Add(hero.Id, token);
+                        case CombatEventKind.HeroSpawned:
+                            _tokens.Add(item.HeroId, _hud.AddHero(_combat.Heroes[item.HeroId - 1]));
+                            break;
+                        case CombatEventKind.CardRevealed:
+                            _hud.Reveal(item);
+                            _growthHud.RevealSlot(_definition.RoomSlots[item.RoomIndex], item);
+                            _growthHud.ShowSuits(_combat, _definition);
+                            if (!item.RewardOnly)
+                                yield return new WaitForSecondsRealtime(_resultSeconds * 0.45f / _automation.Speed);
+                            break;
+                        case CombatEventKind.RoomAttacked:
+                        case CombatEventKind.Explosion:
+                        case CombatEventKind.ZoneAttacked:
+                            _hud.ShowHit(item);
+                            if (_sound) _audio?.Play(item.Kind);
+                            yield return AnimateImpact(item);
+                            break;
+                        case CombatEventKind.PeriodicDamage:
+                            _hud.ShowHit(item);
+                            if (i + 1 == _combat.Events.Count || _combat.Events[i + 1].Kind != CombatEventKind.PeriodicDamage)
+                                yield return new WaitForSecondsRealtime(_resultSeconds * 0.4f / _automation.Speed);
+                            break;
+                        case CombatEventKind.CoreHit:
+                            hitCore = true;
+                            _tokens[item.HeroId].gameObject.SetActive(false);
+                            break;
+                        case CombatEventKind.HeroKilled:
+                            _tokens[item.HeroId].gameObject.SetActive(false);
+                            break;
+                        case CombatEventKind.GoldGranted:
+                            shownGold += item.Amount;
+                            _hud.RecordReward(item.Amount, Math.Max(0, _run.Gold - (_combat.Gold - goldBefore - shownGold)));
+                            break;
                     }
-                    token.gameObject.SetActive(hero.Outcome == HeroOutcome.Active && !_combat.IsDefeated);
                 }
 
-                HeroEncounter focused = null;
-                if (_combat.Events.Count > 0)
-                {
-                    focused = _combat.Heroes[_combat.Events[0].HeroId - 1];
-                }
-                _hud.Show(_combat, _definition, focused, _run.Gold, _run.MaxCoreHealth, _run.Round, _profile.BestRound);
+                _hud.Show(_combat, _run.Gold, _run.MaxCoreHealth, _run.Round, _profile.BestRound);
+                _growthHud.ShowSuits(_combat, _definition);
+                if (_sound && hitCore)
+                    _audio?.Play(_combat.IsDefeated ? CombatEventKind.Defeated : CombatEventKind.CoreHit);
             }
+            yield return new WaitForSecondsRealtime(_resultSeconds / _automation.Speed);
+            var killed = _combat.Heroes.Count(hero => hero.Outcome == HeroOutcome.Killed);
+            var escaped = _combat.Heroes.Count(hero => hero.Outcome == HeroOutcome.Escaped);
+            var round = _run.Round;
             _run.TrySettleCombat();
+            var bonusStones = _run.CollectGrandChampionBonus(_profile, _prestigeRules);
+            var bonus = bonusStones > 0 ? $" · 초월석 +{bonusStones:N0}" : "";
+            _growthHud.ShowRecent($"{round}라운드 · 처치 {killed} · 돌파 {escaped}\n획득 골드 {_combat.Gold:N0}{bonus}");
             _run.AutomateRelic(_automation);
             _run.TrySettlePrestige(_profile, _prestigeRules, out _lastPrestigeReward);
             Persist();
-            _manageText.text = _combat.IsDefeated ? "초월 정산" : "정비 · 상점";
-            _manageButton.gameObject.SetActive(true);
+            if (!_combat.IsDefeated) RefreshPlanningBoard();
+            _hud.ShowProfile(_profile.Stones);
+            _prestigeButton.gameObject.SetActive(_combat.IsDefeated);
+            if (_combat.IsDefeated)
+            {
+                _growthHud.Close();
+                PauseAutomation();
+                _prestigeHud.Open(_lastPrestigeReward, _run.Rules.MaxSlots - _baseSlots);
+                yield break;
+            }
+            _growthHud.Open();
             if (_run.RelicChoices.Count != 0 || _run.HasMerchant)
             {
                 PauseAutomation();
                 OpenCampaign(false);
             }
-            else if (_automation.StartNextRound && _run.CanManage)
+            else if (_automation.StartNextRound && _run.CanManage && _run.HasPlacedRooms)
             {
                 yield return new WaitForSecondsRealtime(0.8f / _automation.Speed);
                 if (_automation.StartNextRound && _run.CanManage)
                     BeginFight();
-            }
-            else
-            {
-                _pauseAutomation.gameObject.SetActive(false);
             }
         }
 
         private IEnumerator MoveHeroes()
         {
             var elapsed = 0f;
+            var nextRoom = _combat.RoomIndex + 1;
             while (elapsed < _travelSeconds)
             {
                 elapsed += Time.unscaledDeltaTime * _automation.Speed;
                 var progress = Mathf.SmoothStep(0f, 1f, elapsed / _travelSeconds);
+                if (progress >= 0.5f) _hud.ShowEncounter(nextRoom);
                 foreach (var hero in _combat.Heroes)
                 {
                     if (hero.Outcome == HeroOutcome.Active)
                     {
-                        var from = _hud.GetPosition(hero.RoomIndex);
-                        var to = _hud.GetPosition(hero.RoomIndex + 1);
-                        _tokens[hero.Id].anchoredPosition = new Vector2(
-                            Mathf.Lerp(from, to, progress), DungeonHud.GetHeroLane(hero.Id));
+                        var from = _hud.GetHeroPosition(hero.Id, _combat.RoomIndex);
+                        var to = _hud.GetHeroPosition(hero.Id, nextRoom);
+                        var door = new Vector2(390 + (to.x - 142) * 0.6f, to.y);
+                        _tokens[hero.Id].anchoredPosition = _combat.RoomIndex < 0
+                            ? Vector2.Lerp(from, to, progress)
+                            : progress < 0.5f ? Vector2.Lerp(from, door, progress * 2)
+                            : Vector2.Lerp(door, to, (progress - 0.5f) * 2);
                     }
                 }
                 yield return null;
             }
+        }
+
+        private IEnumerator AnimateImpact(CombatEvent item)
+        {
+            var elapsed = 0f;
+            while (elapsed < _resultSeconds)
+            {
+                var strength = 1 - elapsed / _resultSeconds;
+                _hud.AnimateImpact(item.Kind, strength);
+                _growthHud.AnimateSlot(strength);
+                yield return null;
+                elapsed += Time.unscaledDeltaTime * _automation.Speed;
+            }
+            _hud.AnimateImpact(item.Kind, 0);
+            _growthHud.AnimateSlot(0);
         }
 
         private static TMP_FontAsset LoadKoreanFont()

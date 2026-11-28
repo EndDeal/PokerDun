@@ -1,0 +1,13 @@
+{
+    "name": "PokerDungeon.PlayModeTests",
+    "rootNamespace": "PokerDungeon.Tests.PlayMode",
+    "references": [
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "PokerDungeon.Application",
+        "PokerDungeon.Presentation"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

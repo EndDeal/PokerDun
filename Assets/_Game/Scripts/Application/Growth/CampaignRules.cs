@@ -102,22 +102,23 @@ namespace PokerDungeon.Application.Growth
                 var grandIndex = round / 25 - 1;
                 var boss = new HeroDefinition(
                     Scale(source.Health, isGrand ? ChampionHealthStep * 2L : ChampionHealthStep, isGrand ? grandIndex : cycle),
-                    Scale(source.CoreDamage, CoreDamageStep, cycle),
+                    (int)Math.Min(int.MaxValue, Scale(source.CoreDamage, CoreDamageStep, cycle)),
                     Scale(source.BaseGold, GoldStep * 5L, cycle),
                     true, source.DamageTaken, source.ChampionName, isGrand);
                 return (boss, 1, null);
             }
             var hero = new HeroDefinition(Scale(NormalStartingHealth == 0 ? normal.Health : NormalStartingHealth, HealthStep, round - 1),
-                Scale(normal.CoreDamage, CoreDamageStep, cycle), Scale(normal.BaseGold, GoldStep, round - 1));
-            var count = Scale(baseCount, 1, cycle);
+                (int)Math.Min(int.MaxValue, Scale(normal.CoreDamage, CoreDamageStep, cycle)),
+                Scale(normal.BaseGold, GoldStep, round - 1));
+            var count = (int)Math.Min(int.MaxValue, Scale(baseCount, 1, cycle));
             var cycleRound = (round - 1) % 5 + 1;
             var elite = count > 1 && cycleRound >= 3 && EliteHealthMultiplier > 1
-                ? new HeroDefinition(CombatMath.RoundAmount(Math.Min(int.MaxValue, hero.Health * EliteHealthMultiplier)),
+                ? new HeroDefinition(CombatMath.RoundAmount(hero.Health * EliteHealthMultiplier),
                     hero.CoreDamage, hero.BaseGold) : null;
             return (hero, count, elite);
         }
 
-        private static int Scale(int baseValue, long step, int count) =>
-            (int)Math.Min(int.MaxValue, baseValue + step * count);
+        private static long Scale(long baseValue, long step, int count) =>
+            Math.Min(long.MaxValue - baseValue, step * count) + baseValue;
     }
 }

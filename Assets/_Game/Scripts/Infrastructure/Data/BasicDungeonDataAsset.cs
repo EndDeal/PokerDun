@@ -85,6 +85,7 @@ namespace PokerDungeon.Infrastructure.Data
         [SerializeField] private int _prestigeAttackStep = 1;
         [SerializeField] private float _prestigeSuitStep = 0.1f;
         [SerializeField] private float _prestigeHandStep = 0.1f;
+        [SerializeField] private int _automationUnlockPrice = 20;
 
         public DungeonDefinition LoadDefinition()
         {
@@ -123,7 +124,7 @@ namespace PokerDungeon.Infrastructure.Data
 
         public PrestigeRules LoadPrestigeRules() => new PrestigeRules(_roundsPerStone, _championStoneReward,
             _killsPerStone, _prestigeBasePrice, _prestigePriceStep, _prestigeGoldStep, _prestigeAttackStep,
-            (decimal)_prestigeSuitStep, (decimal)_prestigeHandStep, _grandChampionStoneReward);
+            (decimal)_prestigeSuitStep, (decimal)_prestigeHandStep, _grandChampionStoneReward, _automationUnlockPrice);
 
         public DungeonRun CreateRun(DungeonDefinition definition, PrestigeBonuses permanent = default)
         {

@@ -4,18 +4,19 @@ namespace PokerDungeon.Application.Growth
 {
     public enum PermanentUpgrade
     {
-        StartingGold, RoomAttack, SuitBonus, StartingSlot, HandBonus
+        StartingGold, RoomAttack, SuitBonus, StartingSlot, HandBonus, Automation
     }
 
     public readonly struct PrestigeBonuses
     {
-        public PrestigeBonuses(int gold, int attack, decimal suits, int slots, decimal hand)
+        public PrestigeBonuses(int gold, int attack, decimal suits, int slots, decimal hand, bool automationUnlocked = false)
         {
             Gold = gold;
             Attack = attack;
             Suits = suits;
             Slots = slots;
             Hand = hand;
+            AutomationUnlocked = automationUnlocked;
         }
 
         public int Gold { get; }
@@ -23,15 +24,17 @@ namespace PokerDungeon.Application.Growth
         public decimal Suits { get; }
         public int Slots { get; }
         public decimal Hand { get; }
+        public bool AutomationUnlocked { get; }
     }
 
     public sealed class PrestigeRules
     {
         public PrestigeRules(int roundsPerStone, int championReward, int killsPerStone, int basePrice, int priceStep,
-            int goldStep, int attackStep, decimal suitStep, decimal handStep, int grandChampionReward = 0)
+            int goldStep, int attackStep, decimal suitStep, decimal handStep, int grandChampionReward = 0,
+            int automationUnlockPrice = 20)
         {
             if (roundsPerStone <= 0 || championReward < 0 || grandChampionReward < 0 || killsPerStone <= 0 || basePrice <= 0 ||
-                priceStep <= 0 || goldStep <= 0 || attackStep <= 0 || suitStep <= 0 || handStep <= 0)
+                priceStep <= 0 || goldStep <= 0 || attackStep <= 0 || suitStep <= 0 || handStep <= 0 || automationUnlockPrice <= 0)
             {
                 throw new ArgumentException("Invalid prestige reward or upgrade data.");
             }
@@ -45,6 +48,7 @@ namespace PokerDungeon.Application.Growth
             AttackStep = attackStep;
             SuitStep = suitStep;
             HandStep = handStep;
+            AutomationUnlockPrice = automationUnlockPrice;
         }
 
         private int RoundsPerStone { get; }
@@ -57,6 +61,7 @@ namespace PokerDungeon.Application.Growth
         public int AttackStep { get; }
         public decimal SuitStep { get; }
         public decimal HandStep { get; }
+        public int AutomationUnlockPrice { get; }
 
         public long Reward(int round, int champions, int kills, int grandChampions = 0) =>
             round / RoundsPerStone + (long)champions * ChampionReward + GrandChampionBonus(grandChampions) +
@@ -75,19 +80,23 @@ namespace PokerDungeon.Application.Growth
         {
             var upgradeCount = Enum.GetValues(typeof(PermanentUpgrade)).Length;
             if (stones < 0 || bestRound < 0 || completedRuns < 0 ||
-                (levels != null && (levels.Length != upgradeCount || Array.Exists(levels, value => value < 0))))
+                (levels != null && ((levels.Length != upgradeCount && levels.Length != (int)PermanentUpgrade.Automation) ||
+                    Array.Exists(levels, value => value < 0) ||
+                    (levels.Length == upgradeCount && levels[(int)PermanentUpgrade.Automation] > 1))))
             {
                 throw new ArgumentException("Invalid permanent progress.");
             }
             Stones = stones;
             BestRound = bestRound;
             CompletedRuns = completedRuns;
-            _levels = levels == null ? new int[upgradeCount] : (int[])levels.Clone();
+            _levels = new int[upgradeCount];
+            if (levels != null) Array.Copy(levels, _levels, levels.Length);
         }
 
         public long Stones { get; private set; }
         public int BestRound { get; private set; }
         public int CompletedRuns { get; private set; }
+        public bool AutomationUnlocked => GetLevel(PermanentUpgrade.Automation) != 0;
         public int GetLevel(PermanentUpgrade upgrade) => _levels[(int)upgrade];
         public int[] CopyLevels() => (int[])_levels.Clone();
 
@@ -113,14 +122,15 @@ namespace PokerDungeon.Application.Growth
             if (index < 0 || index >= _levels.Length)
                 return false;
             var level = _levels[index];
+            var price = upgrade == PermanentUpgrade.Automation ? rules.AutomationUnlockPrice : rules.Price(level);
             if ((upgrade == PermanentUpgrade.StartingSlot && level >= slotCapacity) ||
-                level == int.MaxValue || Stones < rules.Price(level))
+                (upgrade == PermanentUpgrade.Automation && level != 0) || level == int.MaxValue || Stones < price)
                 return false;
             if ((upgrade == PermanentUpgrade.StartingGold && (long)rules.GoldStep * (level + 1) > int.MaxValue) ||
                 (upgrade == PermanentUpgrade.RoomAttack && (long)rules.AttackStep * (level + 1) > int.MaxValue))
                 return false;
 
-            Stones -= rules.Price(level);
+            Stones -= price;
             _levels[index]++;
             return true;
         }
@@ -129,6 +139,6 @@ namespace PokerDungeon.Application.Growth
             checked(GetLevel(PermanentUpgrade.StartingGold) * rules.GoldStep),
             checked(GetLevel(PermanentUpgrade.RoomAttack) * rules.AttackStep),
             GetLevel(PermanentUpgrade.SuitBonus) * rules.SuitStep, GetLevel(PermanentUpgrade.StartingSlot),
-            GetLevel(PermanentUpgrade.HandBonus) * rules.HandStep);
+            GetLevel(PermanentUpgrade.HandBonus) * rules.HandStep, AutomationUnlocked);
     }
 }

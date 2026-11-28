@@ -19,6 +19,9 @@ namespace PokerDungeon.Application.Growth
         public int HeroesDefeated;
         public int DrawCount;
         public int BattleNumber;
+        public int NextRound;
+        public WaveCheckpoint[] PendingWaves;
+        public BossRewardCheckpoint[] PendingBossRewards;
         public int LastRoomId;
         public int AutomatedRound;
         public string CloverWeightBonus;
@@ -37,6 +40,20 @@ namespace PokerDungeon.Application.Growth
         public bool MerchantPromotionUsed;
         public OfferSnapshot MerchantRoom;
         public string MerchantRelic;
+    }
+
+    [Serializable]
+    public sealed class WaveCheckpoint
+    {
+        public int Round;
+        public int BattleNumber;
+    }
+
+    [Serializable]
+    public sealed class BossRewardCheckpoint
+    {
+        public int MinimumRarity;
+        public string Luck;
     }
 
     [Serializable]
@@ -77,7 +94,11 @@ namespace PokerDungeon.Application.Growth
             {
                 Gold = _bankedGold, CoreHealth = CoreHealth, Round = Round, ChampionsDefeated = ChampionsDefeated,
                 GrandChampionsDefeated = GrandChampionsDefeated, GrandChampionBonusesCredited = _grandChampionBonusesCredited,
-                HeroesDefeated = HeroesDefeated, DrawCount = DrawCount, BattleNumber = _battleNumber - (ActiveCombat == null ? 0 : 1),
+                HeroesDefeated = HeroesDefeated, DrawCount = DrawCount, BattleNumber = _battleNumber,
+                NextRound = _waves.Count == 0 ? 0 : NextRound,
+                PendingWaves = _waves.Select(wave => new WaveCheckpoint { Round = wave.Round, BattleNumber = wave.BattleNumber }).ToArray(),
+                PendingBossRewards = _pendingBossRewards.Select(reward =>
+                    new BossRewardCheckpoint { MinimumRarity = (int)reward.Rarity, Luck = Encode(reward.Luck) }).ToArray(),
                 LastRoomId = _lastRoomId, AutomatedRound = _automatedRound,
                 CloverWeightBonus = Encode(CloverWeightBonus),
                 PrestigeSettled = _prestigeSettled, ShopRandom = RandomState(_shopRandom),
@@ -115,8 +136,22 @@ namespace PokerDungeon.Application.Growth
             var multipliers = save.HandMultipliers.Select(Decode).ToArray();
             if (multipliers.Any(value => value <= 0)) throw new ArgumentException("Saved hand multipliers are invalid.");
             var cloverBonus = string.IsNullOrEmpty(save.CloverWeightBonus) ? 0 : Decode(save.CloverWeightBonus);
-            if (cloverBonus < 0 || cloverBonus > save.Slots.Length)
+            if (cloverBonus < 0 || cloverBonus > int.MaxValue)
                 throw new ArgumentException("Saved clover weight bonus is invalid.");
+            var waves = save.PendingWaves ?? Array.Empty<WaveCheckpoint>();
+            if ((waves.Length == 0 && save.NextRound != 0) ||
+                (waves.Length > 0 && (save.CoreHealth == 0 || waves[0]?.Round != save.Round || save.NextRound <= save.Round)) ||
+                waves.Any(wave => wave == null || wave.Round < save.Round || wave.Round >= save.NextRound ||
+                    wave.BattleNumber < 0 || wave.BattleNumber >= save.BattleNumber) ||
+                waves.Zip(waves.Skip(1), (first, second) => first.Round >= second.Round || first.BattleNumber >= second.BattleNumber).Any(invalid => invalid))
+                throw new ArgumentException("Saved wave checkpoints are invalid.");
+            var rewards = save.PendingBossRewards ?? Array.Empty<BossRewardCheckpoint>();
+            if (rewards.Any(reward => reward == null || !Enum.IsDefined(typeof(RoomRarity), reward.MinimumRarity)) ||
+                (rewards.Length != 0 && (_campaign == null || save.CoreHealth == 0 || !save.HasMerchant && (save.RelicChoices?.Length ?? 0) == 0)))
+                throw new ArgumentException("Saved boss rewards are invalid.");
+            var rewardLuck = rewards.Select(reward => Decode(reward.Luck)).ToArray();
+            if (rewardLuck.Any(luck => luck < 0 || luck > int.MaxValue))
+                throw new ArgumentException("Saved boss reward luck is invalid.");
 
             _rooms.Clear();
             _rooms.AddRange(rooms);
@@ -142,6 +177,7 @@ namespace PokerDungeon.Application.Growth
             HeroesDefeated = save.HeroesDefeated;
             DrawCount = save.DrawCount;
             _battleNumber = save.BattleNumber;
+            _nextRound = save.NextRound;
             _lastRoomId = Math.Max(save.LastRoomId, highestId);
             _automatedRound = save.AutomatedRound;
             CloverWeightBonus = cloverBonus;
@@ -153,6 +189,11 @@ namespace PokerDungeon.Application.Growth
             RestoreRandom(_reforgeRandom, save.ReforgeRandom);
             RestoreRandom(_relicRandom, save.RelicRandom);
             if (CoreHealth > 0) BuildDefinition();
+            foreach (var wave in waves)
+                _waves.Add(new DungeonWave(wave.Round, wave.BattleNumber,
+                    _createCombat(BuildDefinition(round: wave.Round), wave.BattleNumber)));
+            for (var i = 0; i < rewards.Length; i++)
+                _pendingBossRewards.Enqueue(((RoomRarity)rewards[i].MinimumRarity, rewardLuck[i]));
         }
 
         public DungeonDefinition InspectLayout() => BuildDefinition();

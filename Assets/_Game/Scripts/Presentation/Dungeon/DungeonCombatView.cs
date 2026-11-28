@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using PokerDungeon.Application.Combat;
 using PokerDungeon.Application.Growth;
+using PokerDungeon.Domain.Combat;
 using PokerDungeon.Infrastructure.Data;
 using TMPro;
 using UnityEngine;
@@ -22,7 +23,7 @@ namespace PokerDungeon.Presentation.Dungeon
         [SerializeField, Min(0f)] private float _resultSeconds = 0.45f;
 
         private readonly Dictionary<int, RectTransform> _tokens = new Dictionary<int, RectTransform>();
-        private DungeonCombat _combat;
+        private DungeonWave _focusedWave;
         private DungeonDefinition _definition;
         private DungeonRun _run;
         private DungeonHud _hud;
@@ -99,6 +100,8 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void StartNewRun(GameSaveData save = null)
         {
+            StopAllCoroutines();
+            _focusedWave = null;
             _prestigeHud.Close();
             _growthHud?.Destroy();
             _campaignHud?.Destroy();
@@ -121,6 +124,12 @@ namespace PokerDungeon.Presentation.Dungeon
             }, OnCampaignChanged);
             RefreshPlanningBoard();
             _prestigeButton.gameObject.SetActive(_run.CoreHealth == 0);
+            if (_run.ActiveWaves.Count > 0)
+            {
+                foreach (var wave in _run.ActiveWaves) _run.TryAdvanceWave(wave);
+                FocusWave(_run.ActiveWaves[0]);
+                StartCoroutine(Play());
+            }
             if (_run.RelicChoices.Count != 0 || _run.HasMerchant) OpenCampaign(false);
             else if (_run.CoreHealth == 0) _prestigeHud.Open(_lastPrestigeReward, _run.Rules.MaxSlots - _baseSlots);
             else _growthHud.Open();
@@ -160,6 +169,7 @@ namespace PokerDungeon.Presentation.Dungeon
         private void OnManagementChanged()
         {
             if (_run.ActiveCombat == null) RefreshPlanningBoard();
+            else _hud.ShowResources(_run.CoreHealth, _run.MaxCoreHealth, _run.Gold);
             _campaignHud.RefreshMerchant();
             Persist();
         }
@@ -172,7 +182,7 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void RestartEmptyRun()
         {
-            if (!_run.CanManage || _run.Rooms.Count != 0 || _run.Gold >= _run.CurrentDrawPrice) return;
+            if (!_run.CanManage || _run.ActiveCombat != null || _run.Rooms.Count != 0 || _run.SpendableGold >= _run.CurrentDrawPrice) return;
             PauseAutomation();
             StartNewRun();
             Persist();
@@ -250,46 +260,66 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void BeginFight()
         {
-            if (!_run.CanManage || !_run.HasPlacedRooms) return;
+            if (!_run.CanStartCombat) return;
             _run.AutomateMaintenance(_automation);
-            _profile.RecordRound(_run.Round);
-            Persist();
-            if (!_run.TryStartCombat(out var definition))
-            {
-                return;
-            }
-            _definition = definition;
-            _combat = _run.ActiveCombat;
+            if (!_run.TryStartCombat(out _)) return;
+            var wave = _run.ActiveWaves[_run.ActiveWaves.Count - 1];
+            _run.TryAdvanceWave(wave);
+            _profile.RecordRound(wave.Round);
             _campaignHud.Close();
-            CreateBoard(_definition);
-            _hud.ShowEncounter(-1);
+            var startPlayback = _focusedWave == null;
+            if (startPlayback) FocusWave(wave);
+            else _growthHud.Open();
+            if (_run.RelicChoices.Count != 0 || _run.HasMerchant) OpenCampaign(false);
+            Persist();
+            if (startPlayback) StartCoroutine(Play());
+        }
+
+        private void FocusWave(DungeonWave wave)
+        {
+            _focusedWave = wave;
+            var battle = wave.Combat;
+            CreateBoard(battle.Definition);
+            _hud.ShowEncounter(battle.RoomIndex);
             _growthHud.Open(clearFeedback: true);
+            _growthHud.FocusCombat(battle);
             _tokens.Clear();
-            StartCoroutine(Play());
+            foreach (var hero in battle.Heroes)
+            {
+                var token = _hud.AddHero(hero, showCurrentHealth: true);
+                token.anchoredPosition = _hud.GetHeroPosition(hero.Id, battle.RoomIndex);
+                token.gameObject.SetActive(hero.Outcome == HeroOutcome.Active);
+                _tokens.Add(hero.Id, token);
+            }
+            _hud.Show(battle, _run.Gold, _run.CoreHealth, _run.MaxCoreHealth, wave.Round, _profile.BestRound);
         }
 
         private IEnumerator Play()
         {
-            while (!_combat.IsFinished)
+            while (_run.ActiveWaves.Count > 0)
             {
-                if (_combat.Step > 0) yield return MoveHeroes();
+                var wave = _focusedWave;
+                var combat = wave.Combat;
+                var moving = _run.ActiveWaves.ToArray();
+                yield return MoveHeroes(wave);
                 _hud.BeginStep();
-                var goldBefore = _combat.Gold;
+                var goldBefore = combat.Gold;
                 var shownGold = 0L;
-                _combat.TryAdvance(_combat.Step);
+                foreach (var item in moving) _run.TryAdvanceWave(item);
+                var layout = combat.Definition;
+                _hud.UseLayout(layout);
+                if (!combat.Events.Any(item => item.Kind == CombatEventKind.CardRevealed && !item.RewardOnly))
+                    _growthHud.Open();
                 var hitCore = false;
-                for (var i = 0; i < _combat.Events.Count; i++)
+                for (var i = 0; i < combat.Events.Count; i++)
                 {
-                    var item = _combat.Events[i];
+                    var item = combat.Events[i];
                     switch (item.Kind)
                     {
-                        case CombatEventKind.HeroSpawned:
-                            _tokens.Add(item.HeroId, _hud.AddHero(_combat.Heroes[item.HeroId - 1]));
-                            break;
                         case CombatEventKind.CardRevealed:
                             _hud.Reveal(item);
-                            _growthHud.RevealSlot(_definition.RoomSlots[item.RoomIndex], item);
-                            _growthHud.ShowSuits(_combat, _definition);
+                            _growthHud.RevealSlot(layout.RoomSlots[item.RoomIndex], item);
+                            _growthHud.ShowSuits(combat, layout);
                             if (!item.RewardOnly)
                                 yield return new WaitForSecondsRealtime(_resultSeconds * 0.45f / _automation.Speed);
                             break;
@@ -302,7 +332,7 @@ namespace PokerDungeon.Presentation.Dungeon
                             break;
                         case CombatEventKind.PeriodicDamage:
                             _hud.ShowHit(item);
-                            if (i + 1 == _combat.Events.Count || _combat.Events[i + 1].Kind != CombatEventKind.PeriodicDamage)
+                            if (i + 1 == combat.Events.Count || combat.Events[i + 1].Kind != CombatEventKind.PeriodicDamage)
                                 yield return new WaitForSecondsRealtime(_resultSeconds * 0.4f / _automation.Speed);
                             break;
                         case CombatEventKind.CoreHit:
@@ -314,68 +344,98 @@ namespace PokerDungeon.Presentation.Dungeon
                             break;
                         case CombatEventKind.GoldGranted:
                             shownGold += item.Amount;
-                            _hud.RecordReward(item.Amount, Math.Max(0, _run.Gold - (_combat.Gold - goldBefore - shownGold)));
+                            _hud.RecordReward(item.Amount, Math.Max(0, _run.Gold - (combat.Gold - goldBefore - shownGold)));
                             break;
                     }
                 }
 
-                _hud.Show(_combat, _run.Gold, _run.MaxCoreHealth, _run.Round, _profile.BestRound);
-                _growthHud.ShowSuits(_combat, _definition);
+                _hud.Show(combat, _run.Gold, hitCore ? Math.Min(combat.CoreHealth, _run.CoreHealth) : _run.CoreHealth,
+                    _run.MaxCoreHealth, wave.Round, _profile.BestRound);
+                _growthHud.ShowSuits(combat, layout);
                 if (_sound && hitCore)
-                    _audio?.Play(_combat.IsDefeated ? CombatEventKind.Defeated : CombatEventKind.CoreHit);
+                    _audio?.Play(combat.IsDefeated ? CombatEventKind.Defeated : CombatEventKind.CoreHit);
+                if (combat.IsFinished) yield return new WaitForSecondsRealtime(_resultSeconds / _automation.Speed);
+                foreach (var item in moving)
+                {
+                    if (!item.Combat.IsFinished) continue;
+                    CompleteWave(item);
+                    if (_run.CoreHealth == 0) yield break;
+                }
+                if (!combat.IsFinished) continue;
+                _focusedWave = null;
+                if (_run.ActiveWaves.Count > 0) FocusWave(_run.ActiveWaves[0]);
+                else RefreshPlanningBoard();
             }
-            yield return new WaitForSecondsRealtime(_resultSeconds / _automation.Speed);
-            var killed = _combat.Heroes.Count(hero => hero.Outcome == HeroOutcome.Killed);
-            var escaped = _combat.Heroes.Count(hero => hero.Outcome == HeroOutcome.Escaped);
-            var round = _run.Round;
-            _run.TrySettleCombat();
+            if (_run.AutomationUnlocked && _automation.StartNextRound && _run.CanStartCombat)
+                yield return StartAutomaticWave();
+        }
+
+        private void CompleteWave(DungeonWave wave)
+        {
+            var hadReward = _run.RelicChoices.Count > 0 || _run.HasMerchant;
+            if (!_run.TrySettleCombat(wave)) return;
+            var combat = wave.Combat;
+            var killed = combat.Heroes.Count(hero => hero.Outcome == HeroOutcome.Killed);
+            var escaped = combat.Heroes.Count(hero => hero.Outcome == HeroOutcome.Escaped);
             var bonusStones = _run.CollectGrandChampionBonus(_profile, _prestigeRules);
-            var bonus = bonusStones > 0 ? $" · 초월석 +{bonusStones:N0}" : "";
-            _growthHud.ShowRecent($"{round}라운드 · 처치 {killed} · 돌파 {escaped}\n획득 골드 {_combat.Gold:N0}{bonus}");
+            var bonus = bonusStones > 0 ? $" · 초월석 +{CombatMath.FormatCompact(bonusStones)}" : "";
+            _growthHud.ShowRecent($"{wave.Round}라운드 · 처치 {killed} · 돌파 {escaped}\n획득 골드 {CombatMath.FormatCompact(combat.Gold)}{bonus}");
             _run.AutomateRelic(_automation);
             _run.TrySettlePrestige(_profile, _prestigeRules, out _lastPrestigeReward);
             Persist();
-            if (!_combat.IsDefeated) RefreshPlanningBoard();
             _hud.ShowProfile(_profile.Stones);
-            _prestigeButton.gameObject.SetActive(_combat.IsDefeated);
-            if (_combat.IsDefeated)
+            _prestigeButton.gameObject.SetActive(_run.CoreHealth == 0);
+            if (_run.CoreHealth == 0)
             {
+                _focusedWave = null;
+                _campaignHud.Close();
                 _growthHud.Close();
                 PauseAutomation();
                 _prestigeHud.Open(_lastPrestigeReward, _run.Rules.MaxSlots - _baseSlots);
-                yield break;
+                return;
             }
+            _hud.ShowResources(_run.CoreHealth, _run.MaxCoreHealth, _run.Gold);
             _growthHud.Open();
-            if (_run.RelicChoices.Count != 0 || _run.HasMerchant)
+            if (!hadReward && (_run.RelicChoices.Count != 0 || _run.HasMerchant))
             {
                 PauseAutomation();
                 OpenCampaign(false);
             }
-            else if (_automation.StartNextRound && _run.CanManage && _run.HasPlacedRooms)
+            else
             {
-                yield return new WaitForSecondsRealtime(0.8f / _automation.Speed);
-                if (_automation.StartNextRound && _run.CanManage)
-                    BeginFight();
+                _campaignHud.RefreshMerchant();
             }
         }
 
-        private IEnumerator MoveHeroes()
+        private IEnumerator StartAutomaticWave()
         {
+            yield return new WaitForSecondsRealtime(0.8f / _automation.Speed);
+            if (_run.ActiveWaves.Count == 0 && _run.AutomationUnlocked && _automation.StartNextRound && _run.CanStartCombat)
+                BeginFight();
+        }
+
+        private IEnumerator MoveHeroes(DungeonWave wave)
+        {
+            var combat = wave.Combat;
             var elapsed = 0f;
-            var nextRoom = _combat.RoomIndex + 1;
+            var moved = false;
             while (elapsed < _travelSeconds)
             {
                 elapsed += Time.unscaledDeltaTime * _automation.Speed;
                 var progress = Mathf.SmoothStep(0f, 1f, elapsed / _travelSeconds);
-                if (progress >= 0.5f) _hud.ShowEncounter(nextRoom);
-                foreach (var hero in _combat.Heroes)
+                if (!moved && progress >= 0.5f)
+                {
+                    _hud.PreviewDestination(_run.GetNextCombatSlot(wave));
+                    moved = true;
+                }
+                foreach (var hero in combat.Heroes)
                 {
                     if (hero.Outcome == HeroOutcome.Active)
                     {
-                        var from = _hud.GetHeroPosition(hero.Id, _combat.RoomIndex);
-                        var to = _hud.GetHeroPosition(hero.Id, nextRoom);
+                        var from = _hud.GetHeroPosition(hero.Id, combat.RoomIndex);
+                        var to = _hud.GetHeroPosition(hero.Id, 0);
                         var door = new Vector2(390 + (to.x - 142) * 0.6f, to.y);
-                        _tokens[hero.Id].anchoredPosition = _combat.RoomIndex < 0
+                        _tokens[hero.Id].anchoredPosition = combat.RoomIndex < 0
                             ? Vector2.Lerp(from, to, progress)
                             : progress < 0.5f ? Vector2.Lerp(from, door, progress * 2)
                             : Vector2.Lerp(door, to, (progress - 0.5f) * 2);

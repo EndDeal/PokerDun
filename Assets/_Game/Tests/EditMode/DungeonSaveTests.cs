@@ -76,5 +76,32 @@ namespace PokerDungeon.Tests.EditMode
                     if (File.Exists(path + suffix)) File.Delete(path + suffix);
             }
         }
+
+        [Test]
+        public void LegacySaveWithoutNewV04FieldsRestoresSafely()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<BasicDungeonDataAsset>(
+                "Assets/_Game/Data/ScriptableObjects/BasicDungeonData.asset");
+            var definition = data.LoadDefinition();
+            var run = data.CreateRun(definition);
+            Assert.That(run.TryDrawRoom(out var room), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPlace(room.Id, 0), Is.EqualTo(GrowthResult.Success));
+            var json = JsonUtility.ToJson(new GameSaveData
+            {
+                Run = run.Capture(), Stones = 2, BestRound = 4,
+                UpgradeLevels = new int[5], Options = new SavedOptions { Sound = true, Speed = 1 }
+            });
+            var legacyJson = json
+                .Replace($"\"DrawCount\":{run.DrawCount},", "")
+                .Replace($"\"GrandChampionsDefeated\":{run.GrandChampionsDefeated},", "");
+            var save = JsonUtility.FromJson<GameSaveData>(legacyJson);
+            var restored = data.CreateRun(definition);
+            restored.Restore(save.Run);
+            Assert.That(restored.Gold, Is.EqualTo(run.Gold));
+            Assert.That(restored.GetRoomAt(0)?.Id, Is.EqualTo(room.Id));
+            Assert.That(restored.DrawCount, Is.Zero);
+            Assert.That(restored.GrandChampionsDefeated, Is.Zero);
+            Assert.That(restored.CurrentDrawPrice, Is.EqualTo(10));
+        }
     }
 }

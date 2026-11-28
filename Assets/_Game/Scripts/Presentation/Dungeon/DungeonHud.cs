@@ -3,6 +3,7 @@ using System.Linq;
 using PokerDungeon.Application.Combat;
 using PokerDungeon.Application.Growth;
 using PokerDungeon.Domain.Cards;
+using PokerDungeon.Domain.Combat;
 using PokerDungeon.Domain.Poker;
 using System.Collections.Generic;
 using TMPro;
@@ -29,7 +30,8 @@ namespace PokerDungeon.Presentation.Dungeon
         private readonly GameObject _background;
         private readonly DungeonArt _art;
         private readonly TMP_FontAsset _font;
-        private readonly RoomInstance[] _rooms;
+        private readonly Func<int, RoomInstance> _getRoom;
+        private RoomInstance[] _roomVisuals;
         private readonly RectTransform _arena;
         private readonly Image _roomArtwork;
         private readonly Image _flash;
@@ -39,7 +41,7 @@ namespace PokerDungeon.Presentation.Dungeon
         private readonly TMP_Text _encounterRoom;
         private readonly Dictionary<int, Image> _heroHealth = new Dictionary<int, Image>();
         private readonly Dictionary<int, TMP_Text> _heroHits = new Dictionary<int, TMP_Text>();
-        private readonly Dictionary<int, int> _displayedHealth = new Dictionary<int, int>();
+        private readonly Dictionary<int, long> _displayedHealth = new Dictionary<int, long>();
         private readonly TMP_Text _core;
         private readonly TMP_Text _gold;
         private readonly TMP_Text _round;
@@ -48,16 +50,16 @@ namespace PokerDungeon.Presentation.Dungeon
         private readonly TMP_Text _roomResult;
         private readonly TMP_Text _zoneResult;
         private readonly Image _coreHealth;
-        private readonly IReadOnlyList<int> _roomSlots;
+        private DungeonDefinition _layout;
         private readonly int _heroCount;
         private readonly string _championName;
         private readonly bool _isGrandChampion;
-        private readonly Dictionary<int, int> _maximumHealth = new Dictionary<int, int>();
-        private long _maxWaveHealth;
+        private readonly Dictionary<int, long> _maximumHealth = new Dictionary<int, long>();
+        private decimal _maxWaveHealth;
         private readonly TMP_Text _impact;
         private readonly TMP_Text _progress;
         private int _visualRoom = -2;
-        private long _periodicDamage;
+        private decimal _periodicDamage;
         private long _reward;
 
         public DungeonHud(RectTransform canvas, TMP_FontAsset font, DungeonDefinition definition, DungeonArt art,
@@ -65,13 +67,14 @@ namespace PokerDungeon.Presentation.Dungeon
         {
             _font = font;
             _art = art;
-            _roomSlots = definition.RoomSlots;
+            _layout = definition;
             _heroCount = definition.HeroCount;
             _isGrandChampion = definition.Hero.IsGrandChampion;
             if (definition.Hero.IsChampion)
                 _championName = _isGrandChampion || definition.Hero.ChampionName == "영웅"
                     ? definition.Hero.ChampionName : $"영웅 · {definition.Hero.ChampionName}";
-            _rooms = Enumerable.Range(0, definition.SlotCount).Select(getRoom).ToArray();
+            _getRoom = getRoom;
+            _roomVisuals = Enumerable.Range(0, definition.SlotCount).Select(getRoom).ToArray();
 
             var background = Block(canvas, "Background", 0, 0, 0, 0, new Color32(13, 24, 25, 255));
             background.rectTransform.anchorMin = Vector2.zero;
@@ -123,29 +126,53 @@ namespace PokerDungeon.Presentation.Dungeon
         {
             if (_visualRoom == roomIndex) return;
             _visualRoom = roomIndex;
-            if (roomIndex >= 0 && roomIndex < _roomSlots.Count)
-                ShowSlotPreview(_roomSlots[roomIndex]);
+            if (roomIndex >= 0 && roomIndex < _layout.RoomSlots.Count)
+            {
+                var slot = _layout.RoomSlots[roomIndex];
+                var definition = _layout.Rooms[roomIndex];
+                var room = _roomVisuals[slot];
+                ShowRoom(slot, room?.Id.ToString() == definition.Id ? room.Name : "교전 중인 방", definition.Effect.Kind);
+            }
             else
             {
-                var core = roomIndex >= _roomSlots.Count;
+                var core = roomIndex >= _layout.RoomSlots.Count;
                 _roomName.text = core ? "던전 코어" : "던전 입구";
                 _encounterRoom.text = "";
                 _revealedCard.text = "";
                 _roomArtwork.enabled = core;
                 _roomArtwork.sprite = core ? _art.Core : null;
-                ShowMap(core ? (_rooms.Length - 1) / DungeonDefinition.CompleteZoneSize : 0, core ? 6 : 0);
+                ShowMap(core ? (_layout.SlotCount - 1) / DungeonDefinition.CompleteZoneSize : 0, core ? 6 : 0);
             }
+        }
+
+        public void UseLayout(DungeonDefinition layout)
+        {
+            if (ReferenceEquals(_layout, layout)) return;
+            _layout = layout;
+            _roomVisuals = Enumerable.Range(0, layout.SlotCount).Select(_getRoom).ToArray();
+            _visualRoom = -2;
+        }
+
+        public void PreviewDestination(int slot)
+        {
+            if (slot >= 0) ShowSlotPreview(slot);
+            else ShowEncounter(_layout.RoomSlots.Count);
         }
 
         public void ShowSlotPreview(int slot)
         {
-            var room = _rooms[slot];
+            var room = _getRoom(slot);
+            ShowRoom(slot, room?.Name ?? "빈 슬롯", room?.Effect.Kind);
+        }
+
+        private void ShowRoom(int slot, string name, RoomEffectKind? effect)
+        {
             var zone = slot / DungeonDefinition.CompleteZoneSize;
             var position = slot % DungeonDefinition.CompleteZoneSize + 1;
-            _roomName.text = room?.Name ?? "빈 슬롯";
+            _roomName.text = name;
             _encounterRoom.text = $"{zone + 1}구역 · 방 {position}";
-            _roomArtwork.enabled = room != null;
-            _roomArtwork.sprite = room == null ? null : _art.Room(room.Effect.Kind);
+            _roomArtwork.enabled = effect.HasValue;
+            _roomArtwork.sprite = effect.HasValue ? _art.Room(effect.Value) : null;
             _revealedCard.text = "";
             ShowMap(zone, position);
         }
@@ -173,7 +200,7 @@ namespace PokerDungeon.Presentation.Dungeon
             return new Vector2(x + column * 55, 11 - row * 38);
         }
 
-        public RectTransform AddHero(HeroEncounter hero)
+        public RectTransform AddHero(HeroEncounter hero, bool showCurrentHealth = false)
         {
             var id = hero.Id;
             var position = GetHeroPosition(id, -1);
@@ -185,13 +212,16 @@ namespace PokerDungeon.Presentation.Dungeon
             var track = Block(token.rectTransform, "Hero health track", 0, -height / 2f + 6, width - 8, 5, Panel);
             var bar = Block(track.rectTransform, "Hero health", 0, 0, 0, 4, Gold);
             bar.rectTransform.anchorMin = new Vector2(0, 0.5f);
-            bar.rectTransform.anchorMax = new Vector2(1, 0.5f);
+            bar.rectTransform.anchorMax = new Vector2(showCurrentHealth ? (float)hero.Health / hero.MaxHealth : 1, 0.5f);
             bar.rectTransform.pivot = new Vector2(0, 0.5f);
             _heroHealth.Add(id, bar);
-            _heroHits.Add(id, Label(token.rectTransform, "", 0, height / 2f + 1, width + 9, 27, 19, Red));
+            var hitLabel = Label(token.rectTransform, "", 0, height / 2f + 12, 120, 30, 22, Red);
+            hitLabel.fontStyle = FontStyles.Bold;
+            hitLabel.overflowMode = TextOverflowModes.Overflow;
+            _heroHits.Add(id, hitLabel);
             if (hero.IsElite)
-                Label(token.rectTransform, "정예", 0, -31, 51, 18, 15, Red);
-            _displayedHealth.Add(id, hero.MaxHealth);
+                Label(token.rectTransform, "정예", 0, -height / 2f - 10, 51, 18, 15, Red);
+            _displayedHealth.Add(id, showCurrentHealth ? hero.Health : hero.MaxHealth);
             _maximumHealth.Add(id, hero.MaxHealth);
             _maxWaveHealth += hero.MaxHealth;
             return token.rectTransform;
@@ -219,34 +249,38 @@ namespace PokerDungeon.Presentation.Dungeon
             if (item.RewardOnly) return;
             ShowEncounter(item.RoomIndex);
             _revealedCard.text = FormatCard(item.Card);
-            _status.text = $"방 {_roomSlots[item.RoomIndex] % 5 + 1} · 카드 공개";
+            _status.text = $"방 {_layout.RoomSlots[item.RoomIndex] % 5 + 1} · 카드 공개";
         }
 
-        public void ShowProfile(long stones) => _progress.text = $"초월석 {stones:N0}";
+        public void ShowProfile(long stones) => _progress.text = $"초월석 {CombatMath.FormatCompact(stones)}";
 
         public void ShowHit(CombatEvent item)
         {
             foreach (var hit in item.Hits)
             {
                 _heroHealth[hit.HeroId].rectTransform.anchorMax = new Vector2((float)hit.Health / _maximumHealth[hit.HeroId], 0.5f);
-                _heroHits[hit.HeroId].text = $"−{hit.Damage}";
+                var label = _heroHits[hit.HeroId];
+                label.text = $"−{CombatMath.FormatCompact(hit.Damage)}";
+                label.color = item.Kind == CombatEventKind.ZoneAttacked ? Paper : item.Kind == CombatEventKind.Explosion ? Gold : Red;
+                var parentHeight = ((RectTransform)label.transform.parent).rect.height;
+                label.rectTransform.anchoredPosition = new Vector2(0, parentHeight / 2f + 12);
                 _displayedHealth[hit.HeroId] = hit.Health;
             }
-            ShowHeroHealth(_displayedHealth.Values.Count(health => health > 0), _displayedHealth.Values.Sum(health => (long)health));
+            ShowHeroHealth(_displayedHealth.Values.Count(health => health > 0), _displayedHealth.Values.Sum(health => (decimal)health));
             switch (item.Kind)
             {
                 case CombatEventKind.RoomAttacked:
-                    _roomResult.text = $"광역 피해 {item.Hits.Sum(hit => (long)hit.Damage)} · {item.Hits.Count}명";
-                    _status.text = $"방 {_roomSlots[item.RoomIndex] % 5 + 1} · 광역 타격";
+                    _roomResult.text = $"광역 피해 {CombatMath.FormatCompact(item.Hits.Sum(hit => (decimal)hit.Damage))} · {item.Hits.Count}명";
+                    _status.text = $"방 {_layout.RoomSlots[item.RoomIndex] % 5 + 1} · 광역 타격";
                     _impact.text = "광역 타격";
                     break;
                 case CombatEventKind.Explosion:
-                    _roomResult.text += $"   폭발 {item.Hits.Sum(hit => (long)hit.Damage)}";
+                    _roomResult.text += $"   폭발 {CombatMath.FormatCompact(item.Hits.Sum(hit => (decimal)hit.Damage))}";
                     _status.text = $"폭발 · 생존 {item.Hits.Count}명";
                     _impact.text = "연쇄 폭발";
                     break;
                 case CombatEventKind.ZoneAttacked:
-                    _zoneResult.text = $"{HandName(item.Hand.Value)} · 구역 피해 {item.Amount} · {item.Hits.Count}명";
+                    _zoneResult.text = $"{HandName(item.Hand.Value)} · 구역 피해 {CombatMath.FormatCompact(item.Amount)} · {item.Hits.Count}명";
                     _status.text = "구역 족보 공격";
                     _impact.text = HandName(item.Hand.Value);
                     break;
@@ -262,24 +296,31 @@ namespace PokerDungeon.Presentation.Dungeon
             _flash.color = new Color(flash.r, flash.g, flash.b, strength * 0.20f);
             _impact.rectTransform.anchoredPosition = new Vector2(135, 111 + 10 * (1 - strength));
             _impact.color = new Color(flash.r, flash.g, flash.b, strength);
+            foreach (var label in _heroHits.Values)
+            {
+                if (string.IsNullOrEmpty(label.text)) continue;
+                var parentHeight = ((RectTransform)label.transform.parent).rect.height;
+                label.rectTransform.anchoredPosition = new Vector2(0, parentHeight / 2f + 12 + 12 * (1 - strength));
+                label.color = new Color(flash.r, flash.g, flash.b, Mathf.Clamp01(strength * 1.4f));
+            }
         }
 
-        public void RecordReward(int gold, long total)
+        public void RecordReward(long gold, long total)
         {
             _reward += gold;
-            _gold.text = $"골드 {total:N0}";
-            _status.text = $"처치 +{_reward} 골드";
+            _gold.text = $"골드 {CombatMath.FormatCompact(total)}";
+            _status.text = $"처치 +{CombatMath.FormatCompact(_reward)} 골드";
         }
 
-        public void Show(DungeonCombat combat, long bankedGold,
+        public void Show(DungeonCombat combat, long gold, int coreHealth,
             int maxCoreHealth, int round, int bestRound)
         {
-            ShowIdle(combat.CoreHealth, maxCoreHealth, bankedGold,
+            ShowIdle(coreHealth, maxCoreHealth, gold,
                 round, bestRound);
             _round.text = $"{round}라운드 · 최고 {bestRound}" +
                 (_championName != null ? $" · {_championName}" : "");
             var active = 0;
-            var health = 0L;
+            var health = 0m;
             var coreDamage = 0L;
             foreach (var hero in combat.Heroes)
             {
@@ -290,27 +331,32 @@ namespace PokerDungeon.Presentation.Dungeon
             foreach (var result in combat.Events)
                 if (result.Kind == CombatEventKind.CoreHit) coreDamage += result.Amount;
             ShowHeroHealth(active, health);
-            _status.text = combat.IsDefeated ? "패배 · 코어 붕괴"
+            _status.text = coreHealth == 0 ? "패배 · 코어 붕괴"
                 : coreDamage > 0 ? "코어 도달" : combat.IsFinished ? "전투 종료" : "전투 중";
-            if (_reward > 0) _status.text += $"   ·   처치 +{_reward} 골드";
-            _status.color = combat.IsDefeated ? Red : Gold;
-            if (coreDamage > 0) _roomResult.text = $"코어 피해 {coreDamage}";
-            if (_periodicDamage > 0) _roomResult.text += $"   ·   지속 피해 {_periodicDamage}";
+            if (_reward > 0) _status.text += $"   ·   처치 +{CombatMath.FormatCompact(_reward)} 골드";
+            _status.color = coreHealth == 0 ? Red : Gold;
+            if (coreDamage > 0) _roomResult.text = $"코어 피해 {CombatMath.FormatCompact(coreDamage)}";
+            if (_periodicDamage > 0) _roomResult.text += $"   ·   지속 피해 {CombatMath.FormatCompact(_periodicDamage)}";
         }
 
-        private void ShowHeroHealth(int active, long health)
+        private void ShowHeroHealth(int active, decimal health)
         {
             var name = _championName ?? $"병사 무리 {active}/{_heroCount}";
-            _hero.text = $"{name}   ·   체력 {health} / {_maxWaveHealth}";
+            _hero.text = $"{name}   ·   체력 {CombatMath.FormatCompact(health)} / {CombatMath.FormatCompact(_maxWaveHealth)}";
         }
 
         public void ShowIdle(int coreHealth, int maxCoreHealth, long gold, int round, int bestRound)
         {
-            _core.text = $"코어 {coreHealth} / {maxCoreHealth}";
-            _coreHealth.rectTransform.anchorMax = new Vector2((float)coreHealth / maxCoreHealth, 0.5f);
-            _gold.text = $"골드 {gold:N0}";
+            ShowResources(coreHealth, maxCoreHealth, gold);
             _round.text = $"{round}라운드 · 최고 {bestRound}";
             _status.text = "정비 중";
+        }
+
+        public void ShowResources(int coreHealth, int maxCoreHealth, long gold)
+        {
+            _core.text = $"코어 {coreHealth} / {maxCoreHealth}";
+            _coreHealth.rectTransform.anchorMax = new Vector2((float)coreHealth / maxCoreHealth, 0.5f);
+            _gold.text = $"골드 {CombatMath.FormatCompact(gold)}";
         }
 
         internal static string FormatCard(CardData card)

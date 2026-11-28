@@ -32,9 +32,12 @@ namespace PokerDungeon.Tests.EditMode
                 new RoomDefinition("heart2", 10, 1, "9H"),
                 new RoomDefinition("last", 10, 1, "KD")
             };
-            var ticks = Play(rooms).Where(item => item.Kind == CombatEventKind.PeriodicDamage).ToArray();
+            var all = Play(rooms);
+            var ticks = all.Where(item => item.Kind == CombatEventKind.PeriodicDamage).ToArray();
             Assert.That(ticks.Select(item => item.RoomIndex), Is.EqualTo(new[] { 1, 2, 3 }));
             Assert.That(ticks.Select(item => item.Amount), Is.EqualTo(new[] { 6, 6, 7 }));
+            var room1Events = all.Where(item => item.RoomIndex == 1).Select(item => item.Kind).ToArray();
+            Assert.That(room1Events, Is.EqualTo(new[] { CombatEventKind.CardRevealed, CombatEventKind.PeriodicDamage, CombatEventKind.RoomAttacked }));
         }
 
         [Test]

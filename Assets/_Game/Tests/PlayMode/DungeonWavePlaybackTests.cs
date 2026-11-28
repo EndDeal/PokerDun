@@ -171,6 +171,45 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator StartsASecondWaveWhileTheFirstRunsAndOnlyLocksOccupiedZones()
+        {
+            if (!UnityEngine.Application.isBatchMode)
+                Assert.Ignore("Run with -batchmode to isolate the dungeon from the player's save.");
+
+            yield return SceneManager.LoadSceneAsync("Assets/_Game/Scenes/Dungeon.unity");
+            yield return Until(() => GameObject.Find("Draw Room") != null);
+            var view = UnityEngine.Object.FindFirstObjectByType<DungeonCombatView>();
+            var run = GetRun(view);
+            var state = run.Capture();
+            state.Gold = 100;
+            state.LastRoomId = 4;
+            state.Slots = new[] { 1, 2, 0, 0, 0, 3, 4 };
+            state.Rooms = new[]
+            {
+                new RoomSnapshot { Id = 1, Name = "가시의 방", FixedCard = "2D", BaseAttack = 1, EffectAmount = "0" },
+                new RoomSnapshot { Id = 2, Name = "가시의 방", FixedCard = "3D", BaseAttack = 1, EffectAmount = "0" },
+                new RoomSnapshot { Id = 3, Name = "가시의 방", FixedCard = "4D", BaseAttack = 1, EffectAmount = "0" },
+                new RoomSnapshot { Id = 4, Name = "가시의 방", FixedCard = "5D", BaseAttack = 1, EffectAmount = "0" }
+            };
+            RestoreScene(view, run, state);
+            Assert.That(GameObject.Find("Auto Round").GetComponent<Button>().interactable, Is.False);
+            Click("Start Battle");
+            yield return Until(() => run.IsZoneOccupied(0));
+            Click("Room 1");
+            Assert.That(GameObject.Find("Promote Room").GetComponent<Button>().interactable, Is.False);
+            Click("Next Zone");
+            Click("Room 6");
+            Click("Promote Room");
+            Assert.That(run.GetRoomAt(5).Rarity, Is.EqualTo(RoomRarity.Uncommon));
+            Click("Start Battle");
+            Assert.That(run.ActiveWaves.Select(wave => wave.Round), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(TextOf("Start Battle"), Does.Contain("진행 중 2"));
+            yield return Until(() => run.IsZoneOccupied(0) && run.IsZoneOccupied(1));
+            Assert.That(GameObject.Find("Promote Room").GetComponent<Button>().interactable, Is.False);
+            Capture(GameObject.Find("Dungeon HUD").GetComponentInParent<Canvas>(), "Dungeon-v04-parallel-waves.png");
+        }
+
+        [UnityTest]
         public IEnumerator Round25ShowsTheSoloGrandChampionAndKeepsPreparationAccessibleAroundTheMerchant()
         {
             if (!UnityEngine.Application.isBatchMode)
@@ -206,6 +245,8 @@ namespace PokerDungeon.Tests.PlayMode
                 .Any(label => label.text == "초월석 5"), Is.True);
 
             Click("Select Relic 1");
+            // The merchant replaces the reward UI, so let the new graphics render before sending input.
+            yield return null;
             Assert.That(run.OwnedRelics.Count, Is.EqualTo(1));
             Assert.That(run.CloverWeightBonus, Is.EqualTo(0.10m));
             var frame = (RectTransform)GameObject.Find("Merchant Center Frame").transform;
@@ -213,29 +254,28 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(frame.position, Is.EqualTo(preview.position));
             Assert.That(frame.rect.size, Is.EqualTo(preview.rect.size));
             var canvas = frame.GetComponentInParent<Canvas>();
-            Capture(canvas, "Dungeon-v04-merchant-expanded.png");
-            AssertRaycastReaches("Collapse Merchant");
+            var collapse = AssertRaycastReaches("Collapse Merchant");
             AssertRaycastReaches("Draw Room");
             AssertRaycastReaches("Room 2");
+            Capture(canvas, "Dungeon-v04-merchant-expanded.png");
 
             var offer = run.MerchantRoom;
-            Click("Collapse Merchant");
+            ClickFromRaycast(collapse);
             yield return null;
             Assert.That(GameObject.Find("Merchant Center Frame"), Is.Null);
             Assert.That(GameObject.Find("Build Panel"), Is.Not.Null);
-            AssertRaycastReaches("Expand Merchant");
+            var expand = AssertRaycastReaches("Expand Merchant");
             AssertRaycastReaches("Draw Room");
             Capture(canvas, "Dungeon-v04-merchant-collapsed.png");
             Click("Draw Room");
             Assert.That(run.DrawCount, Is.EqualTo(1));
             Assert.That(run.Gold, Is.EqualTo(156));
-            Click("Expand Merchant");
+            ClickFromRaycast(expand);
             yield return null;
             Assert.That(run.MerchantRoom, Is.SameAs(offer));
             Assert.That(GameObject.Find("Merchant Board").GetComponentsInChildren<TMP_Text>()
                 .Any(label => label.text.Contains("골드 156")), Is.True);
-            AssertRaycastReaches("Buy Merchant Room");
-            Click("Buy Merchant Room");
+            ClickFromRaycast(AssertRaycastReaches("Buy Merchant Room"));
             Assert.That(run.MerchantRoom, Is.Null);
             Assert.That(run.HandCount, Is.EqualTo(2));
             Click("Leave Merchant");
@@ -257,19 +297,30 @@ namespace PokerDungeon.Tests.PlayMode
 
         private static string TextOf(string name) => GameObject.Find(name).GetComponentInChildren<TMP_Text>().text;
 
-        private static void AssertRaycastReaches(string name)
+        private static PointerEventData AssertRaycastReaches(string name)
         {
-            Canvas.ForceUpdateCanvases();
-            var target = GameObject.Find(name).transform;
+            var targetObject = GameObject.Find(name);
+            Assert.That(targetObject, Is.Not.Null, name);
+            var target = targetObject.transform;
             var data = new PointerEventData(EventSystem.current)
             {
-                position = RectTransformUtility.WorldToScreenPoint(null, target.position)
+                position = RectTransformUtility.WorldToScreenPoint(null, target.position),
+                button = PointerEventData.InputButton.Left
             };
             var hits = new System.Collections.Generic.List<RaycastResult>();
             EventSystem.current.RaycastAll(data, hits);
             Assert.That(hits.Count, Is.GreaterThan(0), name);
             var hit = hits[0].gameObject.transform;
             Assert.That(hit == target || hit.IsChildOf(target), Is.True, $"{name} hit {hit.name}");
+            data.pointerCurrentRaycast = hits[0];
+            return data;
+        }
+
+        private static void ClickFromRaycast(PointerEventData data)
+        {
+            var hit = data.pointerCurrentRaycast.gameObject;
+            var clicked = ExecuteEvents.ExecuteHierarchy(hit, data, ExecuteEvents.pointerClickHandler);
+            Assert.That(clicked, Is.Not.Null, hit.name);
         }
 
         private static void Click(string name)

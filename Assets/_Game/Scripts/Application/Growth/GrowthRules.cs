@@ -57,6 +57,7 @@ namespace PokerDungeon.Application.Growth
 
     public sealed class GrowthRules
     {
+        public const int MaximumDungeonSlots = 50;
         private readonly int[] _rarityBounds;
 
         public GrowthRules(IReadOnlyList<RarityRule> rarities, IReadOnlyList<ShopRoom> shopRooms,
@@ -72,7 +73,8 @@ namespace PokerDungeon.Application.Growth
             }
             if (drawPrice <= 0 || drawPriceStep < 0 || merchantRarityPrice < 0 ||
                 reforgeBasePrice <= 0 || reforgePriceStep <= 0 || handBasePrice <= 0 || handPriceStep <= 0 ||
-                handUpgradeBonus <= 0 || startingGold < 0 || maxSlots < 5 || expansionBasePrice <= 0 || expansionPriceStep < 0 ||
+                handUpgradeBonus <= 0 || startingGold < 0 || maxSlots < 5 || maxSlots > MaximumDungeonSlots ||
+                expansionBasePrice <= 0 || expansionPriceStep < 0 ||
                 weightedRoomBonus < 0)
             {
                 throw new ArgumentException("Growth data has an invalid price, bonus or shop slot count.");

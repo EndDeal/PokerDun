@@ -1,5 +1,6 @@
 using System;
 using PokerDungeon.Application.Growth;
+using PokerDungeon.Domain.Combat;
 using TMPro;
 using UnityEngine;
 
@@ -10,7 +11,7 @@ namespace PokerDungeon.Presentation.Dungeon
         private static readonly Color Ink = new Color32(229, 236, 230, 255);
         private static readonly Color Gold = new Color32(242, 192, 105, 255);
         private static readonly Color Panel = new Color32(28, 47, 46, 255);
-        private static readonly string[] Names = { "시작 골드", "기본 방 공격력", "문양 효과", "시작 슬롯", "영구 족보 배율" };
+        private static readonly string[] Names = { "시작 골드", "기본 방 공격력", "문양 효과", "시작 슬롯", "영구 족보 배율", "자동화" };
         private readonly RectTransform _root;
         private readonly TMP_FontAsset _font;
         private readonly PrestigeProgress _profile;
@@ -56,19 +57,22 @@ namespace PokerDungeon.Presentation.Dungeon
             }
             _board = DungeonHud.Rect(_root, "Prestige Board", 0, 0, 1640, 860);
             Label("코어 붕괴 · 초월", 0, 327, 980, 60, Ink);
-            Label($"이번 런 +{_reward:N0} 초월석    ·    보유 {_profile.Stones:N0}    ·    최고 {_profile.BestRound}라운드",
+            Label($"이번 런 +{CombatMath.FormatCompact(_reward)} 초월석    ·    보유 {CombatMath.FormatCompact(_profile.Stones)}    ·    최고 {_profile.BestRound}라운드",
                 0, 242, 1350, 32, Gold);
             for (var index = 0; index < Names.Length; index++)
             {
                 var upgrade = (PermanentUpgrade)index;
                 var level = _profile.GetLevel(upgrade);
-                var price = _rules.Price(level);
-                var y = 140 - 81 * index;
-                DungeonHud.Block(_board, Names[index] + " Panel", 0, y, 1120, 70, Panel);
+                var price = upgrade == PermanentUpgrade.Automation ? _rules.AutomationUnlockPrice : _rules.Price(level);
+                var y = 145 - 68 * index;
+                DungeonHud.Block(_board, Names[index] + " Panel", 0, y, 1120, 60, Panel);
                 Label(Names[index], -350, y, 350, 28, Ink);
                 Label($"{Describe(upgrade)}   ·   Lv. {level}", -7, y, 410, 26, Ink);
-                var atLimit = upgrade == PermanentUpgrade.StartingSlot && level >= _slotCapacity;
-                GrowthHud.CreateButton(_board, _font, $"Prestige Upgrade {index}", atLimit ? "최대 슬롯" : $"{price:N0} 초월석",
+                var atLimit = upgrade == PermanentUpgrade.StartingSlot && level >= _slotCapacity ||
+                    upgrade == PermanentUpgrade.Automation && _profile.AutomationUnlocked;
+                var priceLabel = $"{CombatMath.FormatCompact(price)} 초월석";
+                if (atLimit) priceLabel = upgrade == PermanentUpgrade.Automation ? "해금 완료" : "최대 슬롯";
+                GrowthHud.CreateButton(_board, _font, $"Prestige Upgrade {index}", priceLabel,
                     387, y, 240, 48, () => Upgrade(upgrade), !atLimit && _profile.Stones >= price, out _);
             }
             GrowthHud.CreateButton(_board, _font, "Start New Run", "새 런 시작", 0, -288, 310, 64, _newRun, true, out _, true);
@@ -80,6 +84,7 @@ namespace PokerDungeon.Presentation.Dungeon
             PermanentUpgrade.RoomAttack => $"+{_rules.AttackStep} 공격력",
             PermanentUpgrade.SuitBonus => $"+{_rules.SuitStep:P0} 문양 효과",
             PermanentUpgrade.StartingSlot => "+1 시작 슬롯",
+            PermanentUpgrade.Automation => "자동 라운드·승급·재부여·유물",
             _ => $"+{_rules.HandStep:P0} 족보 피해"
         };
 

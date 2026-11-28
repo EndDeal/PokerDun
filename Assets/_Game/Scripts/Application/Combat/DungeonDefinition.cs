@@ -123,7 +123,7 @@ namespace PokerDungeon.Application.Combat
         public decimal GetHandMultiplier(PokerHand hand) => _handMultipliers[(int)hand];
         internal ZoneLayout GetZone(int roomIndex) => _roomZones[roomIndex];
 
-        internal int GetZoneDamage(ZoneLayout zone, PokerHand hand, ZoneSuitCounts suits, decimal curse, HeroDefinition target) =>
+        internal long GetZoneDamage(ZoneLayout zone, PokerHand hand, ZoneSuitCounts suits, decimal curse, HeroDefinition target) =>
             CombatMath.AttackDamage(zone.HandDamage[(int)hand] * target.DamageTaken,
                 SuitEffects.GetZoneSpadeMultiplier(suits.Spades), SuitEffects.GetWeaknessMultiplier(suits.Hearts) + curse);
 
@@ -383,7 +383,7 @@ namespace PokerDungeon.Application.Combat
 
     public sealed class HeroDefinition
     {
-        public HeroDefinition(int health, int coreDamage, int baseGold, bool isChampion = false, decimal damageTaken = 1m,
+        public HeroDefinition(long health, int coreDamage, long baseGold, bool isChampion = false, decimal damageTaken = 1m,
             string championName = "성기사", bool isGrandChampion = false)
         {
             if (health <= 0 || coreDamage <= 0 || baseGold < 0 || damageTaken <= 0 || damageTaken > 1)
@@ -399,9 +399,9 @@ namespace PokerDungeon.Application.Combat
             IsGrandChampion = isChampion && isGrandChampion;
         }
 
-        public int Health { get; }
+        public long Health { get; }
         public int CoreDamage { get; }
-        public int BaseGold { get; }
+        public long BaseGold { get; }
         public bool IsChampion { get; }
         public bool IsGrandChampion { get; }
         public decimal DamageTaken { get; }

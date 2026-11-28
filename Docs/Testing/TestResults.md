@@ -162,3 +162,68 @@ Windows의 Unity 6000.6.11f1에서 테스트 복사본과 `Assets/_Game` 파일 
 | 25라운드 밸런스 | 시드 고정 자동 시나리오에서 첫 카드 3장 이후 지출을 멈춘 런은 4라운드에 코어가 붕괴했다. 정비에 투자한 런은 코어 40과 골드 2,265로 25라운드를 통과했다. |
 
 최종 로그와 XML은 `Logs/PokerDungeon-v0.4-BossMerchant/`의 `EditMode-Final.*`과 `PlayMode-Final.*`에 있다. 같은 폴더의 1920 × 1080 용사 전투, 보부상 펼침·접힘 화면을 확인했다. 외부 플레이테스트와 최종 전용 픽셀 에셋 확인은 후속 범위다.
+
+## 2026-11-28 · 보부상 접기 레이캐스트 회귀 검증
+
+Windows의 Unity 6000.6.11f1에서 프로젝트 복사본을 배치 모드로 실행했다. 유물 선택 직후 같은 프레임에 새 보부상 버튼을 검사하면 `Collapse Merchant`를 가리키는 레이캐스트가 0건이었다. 화면 캡처를 끄고 실패를 재현한 뒤, UI가 새로 만들어지면 한 프레임을 기다리도록 테스트를 수정했다. 접기·펼치기·구매는 최상위 레이캐스트 결과에 클릭 이벤트를 전달하고, 캡처는 입력 검사 이후 수행한다.
+
+| 검사 | 결과 |
+|---|---|
+| 수정 전 단독 재현 | 화면 캡처 없이 `Collapse Merchant`에서 실패. 레이캐스트 0건, 종료 코드 2. |
+| 전체 Play Mode | Direct3D 11, 화면 캡처 끔. 4개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+| 전체 Edit Mode | 122개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+| 화면 캡처를 켠 보부상 테스트 | 1개 통과, 종료 코드 0. 용사 전투와 보부상 펼침·접힘의 1920 × 1080 이미지를 생성했다. |
+
+재현 및 검증 로그와 테스트 XML은 `Logs/PokerDungeon-v0.4-MerchantRaycast/`의 `PlayMode-Reproduction.*`, `PlayMode-Final.*`, `EditMode-Final.*`, `PlayMode-Merchant-Capture.*`에 있다.
+
+## 2026-11-28 · 구버전 세이브 호환성 검증
+
+`DungeonSaveTests.LegacySaveWithoutNewV04FieldsRestoresSafely`를 추가하고 Unity EditMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 123개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/EditMode-LegacySave.log`, `Logs/EditMode-LegacySave.xml`에 있다.
+
+## 2026-11-28 · `long` 확장 및 `K/M/B/T` 축약 표기 검증
+
+Windows와 Unity 6000.6.11f1에서 EditMode 및 PlayMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 124개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0 (`SupportsLongDamageAboveIntMaxAndFormatsCompactWithTwoDecimals` 포함). |
+| 전체 Play Mode | 4개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/EditMode-LongCompact.*`, `Logs/PlayMode-LongCompact.*`에 있다.
+
+## 2026-11-28 · 적 머리 위 피해량 팝업 검증
+
+`DungeonHud.cs`에서 체력바는 적 아래(`-height / 2 + 6`)에 유지하고, 피해량 팝업(`_heroHits`)을 적 머리 위(`height / 2 + 12`, 볼드·`K/M/B/T` 축약·상승 페이드)에 배치한 뒤 PlayMode 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Play Mode | 4개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/PlayMode-HitPopup.log`, `Logs/PlayMode-HitPopup.xml`에 있다.
+
+## 2026-11-28 · 지속 피해(틱뎀) 선행 발동 검증
+
+`DungeonCombat.EnterNextRoom`에서 지속 피해가 방 공격보다 먼저 발동하도록 수정하고 EditMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 124개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/EditMode-TickOrder.log`, `Logs/EditMode-TickOrder.xml`에 있다.
+
+## 2026-11-28 · 동시 웨이브와 구역 편집
+
+Windows의 Unity 6000.6.11f1에서 `Assets/_Game` 파일 145개의 SHA-256을 대조한 프로젝트 복사본으로 검증했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 131개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. 동시 웨이브의 구역 잠금과 편집 반영, 공유 코어 피해, 보스 보상 대기열과 행운, 구버전 저장·활성 웨이브 복원, 50칸·10구역 상한, 초월석 자동화 해금을 확인했다. |
+| 전체 Play Mode | Direct3D 11에서 5개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. Dungeon 씬에서 1라운드 진행 중 2라운드를 시작하고, 적이 없는 구역에서 승급한 뒤 두 구역이 동시에 점유되면 승급이 잠기는지 확인했다. 기존 25라운드 보부상 레이캐스트도 통과했다. |
+
+로그와 XML, 1920 × 1080 화면은 `Logs/PokerDungeon-v0.4-ParallelWaves-Verified/`에 있다. 전투 화면은 동시에 진행되는 웨이브 수와 선택 구역의 편집 잠금을 표시한다.

@@ -1,5 +1,6 @@
 using System;
 using PokerDungeon.Application.Growth;
+using PokerDungeon.Domain.Combat;
 using TMPro;
 using UnityEngine;
 
@@ -114,20 +115,20 @@ namespace PokerDungeon.Presentation.Dungeon
                 _collapsed = true;
                 Open();
             });
-            Label($"골드 {_run.Gold:N0}   ·   ♣ 행운 +{_run.CloverWeightBonus:P0}", 0, 171, 455, 24, Gold);
+            Label($"골드 {CombatMath.FormatCompact(_run.Gold)}   ·   ♣ 행운 +{_run.CloverWeightBonus:P0}", 0, 171, 455, 24, Gold);
             var room = _run.MerchantRoom;
             var stockRelic = _run.MerchantRelic;
             if (room != null)
             {
-                MerchantOffer(-240, room.Room.Name, $"공격력 {_run.GetRoomAttack(room.Room):0.##} · {GrowthHud.RarityName(room.Room.Rarity)}",
-                    "Buy Merchant Room", $"{room.Price:N0} 골드 · 구매", () => Buy(_run.TryBuyMerchantRoom(room)),
-                    _run.Gold >= room.Price && _run.HandCount < DungeonRun.HandCapacity);
+                MerchantOffer(-240, room.Room.Name, $"공격력 {CombatMath.FormatCompact(_run.GetRoomAttack(room.Room))} · {GrowthHud.RarityName(room.Room.Rarity)}",
+                    "Buy Merchant Room", $"{CombatMath.FormatCompact(room.Price)} 골드 · 구매", () => Buy(_run.TryBuyMerchantRoom(room)),
+                    _run.SpendableGold >= room.Price && _run.HandCount < DungeonRun.HandCapacity);
             }
             if (stockRelic != null)
             {
                 MerchantOffer(240, $"{stockRelic.Name} ({GrowthHud.RarityName(stockRelic.Rarity)})", stockRelic.Description,
-                    "Buy Merchant Relic", $"{stockRelic.Price} 골드 · 구매",
-                    () => Buy(_run.TryBuyMerchantRelic(stockRelic)), _run.Gold >= stockRelic.Price);
+                    "Buy Merchant Relic", $"{CombatMath.FormatCompact(stockRelic.Price)} 골드 · 구매",
+                    () => Buy(_run.TryBuyMerchantRelic(stockRelic)), _run.SpendableGold >= stockRelic.Price);
             }
             if (room == null && stockRelic == null) Label("남은 방과 유물이 없습니다.", 0, 54, 680, 30, Ink);
             if (room != null && _run.HandCount >= DungeonRun.HandCapacity)
@@ -135,6 +136,13 @@ namespace PokerDungeon.Presentation.Dungeon
             RenderServices();
             Label(_feedback, -110, -180, 650, 20, Gold);
             Button("Leave Merchant", "닫기", 397, -178, 140, _returnToGrowth);
+            if (_run.HasPendingBossReward)
+                Button("Next Boss Reward", "다음 보스 보상", -385, -178, 196, () =>
+                {
+                    if (!_run.TryAdvanceBossReward()) return;
+                    _save();
+                    Open();
+                });
         }
 
         private void RenderServices()
@@ -148,10 +156,12 @@ namespace PokerDungeon.Presentation.Dungeon
             var promotion = _run.GetMerchantPromotionPrice(target);
             Button("Merchant Reforge", _run.HasMerchantReforge ? $"문양만 재부여 · {_run.MerchantReforgePrice} 골드" : "문양 재부여 이용 완료",
                 -196, -127, 354, () => Buy(_run.TryMerchantReforge(target.Id)),
-                _run.HasMerchantReforge && target.FixedCardId != null && _run.Gold >= _run.MerchantReforgePrice);
+                _run.HasMerchantReforge && target.FixedCardId != null && _run.CanEditSlot(_run.GetSlot(target.Id)) &&
+                _run.SpendableGold >= _run.MerchantReforgePrice);
             Button("Merchant Promote", _run.HasMerchantPromotion ? $"할인 승급 · {promotion} 골드" : "할인 승급 이용 완료",
                 196, -127, 354, () => Buy(_run.TryMerchantPromote(target.Id)),
-                _run.HasMerchantPromotion && target.Rarity != RoomRarity.Mythic && _run.Gold >= promotion);
+                _run.HasMerchantPromotion && target.Rarity != RoomRarity.Mythic && _run.CanEditSlot(_run.GetSlot(target.Id)) &&
+                _run.SpendableGold >= promotion);
         }
 
         private void ChooseServiceRoom(int delta)

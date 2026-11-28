@@ -231,3 +231,4 @@ MonoBehaviour:
   _prestigeAttackStep: 1
   _prestigeSuitStep: 0.1
   _prestigeHandStep: 0.1
+  _automationUnlockPrice: 20

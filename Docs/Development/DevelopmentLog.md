@@ -120,3 +120,28 @@
 - **전투·저장** · `CampaignRules`가 단독 용사 여부를 전투에 전달한다. `DungeonRun`은 용사 처치 때만 미보유 희귀 이상 유물과 초월석 보너스를 준비한다. 초월석 지급 내역을 런과 프로필에 기록하고, 유물이 모두 소진됐으면 바로 보부상을 연다. 보스 수치와 보너스는 `BasicDungeonData.asset`에 명시했다. [결정 기록](DecisionLog.md)
 - **화면** · Dungeon은 용사를 단독 대보스로 표시한다. 상점이 중앙 전투 뷰를 차지하므로 주변 족보표·슬롯·핸드를 함께 조작할 수 있다. 접으면 방 미리 보기가 돌아오고, 다시 펼치면 정비에 쓴 골드와 원래 재고를 표시한다.
 - **검증** · 뽑기·판매·용사 보상·보부상 조작을 실제 Dungeon 씬에서 검증하고, 25라운드까지 진행하는 시드 기반 밸런스 시나리오를 실행했다. [테스트 결과](../Testing/TestResults.md)
+
+## 2026-11-28 · 보부상 입력 테스트 수정
+
+- 유물 선택으로 상점 UI가 새로 만들어진 뒤 한 프레임을 기다린다. 접기·펼치기·구매를 화면의 레이캐스트 결과에 전달하고, 선택적 화면 캡처는 레이캐스트 검사 뒤에 실행한다. [테스트 결과](../Testing/TestResults.md)
+
+## 2026-11-28 · 잔여 규칙 확정 및 구버전 세이브 검증
+
+- **기획 확정** · 정식 최대 50칸(10구역), 적이 없는 구역의 전투 중 편집 허용·언제든 전투 시작 가능(다중 웨이브 동시 존재), 방 이동 기반 지속 피해 3틱, 확률 패·고정 패 중복 배치 차단, 유물 무제한 보유, 자동화 초월석 해금을 확정했다. [결정 기록](DecisionLog.md) (`DEC-034`)
+- **테스트** · 구버전 세이브 호환성 회귀 테스트(`LegacySaveWithoutNewV04FieldsRestoresSafely`)를 추가해 EditMode 123개 통과를 확인했다. (다중 웨이브 동시 존재·전투 중 비점유 구역 편집은 후속 코드 개편 범위)
+
+## 2026-11-28 · 대규모 수치(`long`) 및 `K/M/B/T` 축약 표기 적용
+
+- **범위** · `CombatMath`, `HeroDefinition`, `HeroEncounter`, `CombatHit`, `CombatEvent`, `DungeonDefinition.GetZoneDamage`, `CampaignRules`의 피해·체력·처치 보상을 `long`으로 확장하고, `CombatMath.FormatCompact`(소수점 2자리 `K/M/B/T`)를 `DungeonHud`, `GrowthHud`, `CampaignHud`, `PrestigeHud`, `DungeonCombatView`에 적용했다.
+- **검증** · EditMode 124개(21억 초과 연산 및 축약 표기 단위 테스트 포함)와 PlayMode 4개 모두 통과했다.
+
+## 2026-11-28 · 지속 피해(틱뎀) 방 진입 직후 선행 발동
+
+- **범위** · `DungeonCombat.EnterNextRoom`에서 방 카드 공개 직후, 해당 방 공격(`RoomAttacked`) 전에 기존 지속 피해(`ApplyTicks`)가 먼저 발동·정산되도록 순서를 조정했다.
+- **검증** · `DungeonContentTests.PeriodicDamageUsesSourceSpadeAndLiveWeaknessForAtMostThreeLaterAttacks`에서 `CardRevealed → PeriodicDamage → RoomAttacked` 순서를 확인하고 EditMode 124개 통과를 확인했다.
+
+## 2026-11-28 · 동시 웨이브와 구역 편집
+
+- `DungeonRun`은 동시에 진행하는 웨이브의 라운드 번호, 코어, 골드와 보스 보상을 관리한다. `DungeonCombat`은 웨이브가 새 구역에 진입할 때 최신 방 배치를 읽고 해당 구역의 카드와 전투 조건을 고정한다.
+- Dungeon 화면에 진행 중인 웨이브 수와 선택 구역의 편집 가능 여부를 표시한다. 자동화는 초월 화면에서 한 번 해금하며 검증 비용은 20초월석이다. 기존 5칸 영구 강화 저장도 불러올 수 있다.
+- 진행 중 저장을 불러오면 미완료 웨이브가 입구에서 다시 시작한다. 정산이 끝난 골드와 코어 피해, 웨이브의 라운드와 배치 편집 내역을 보존한다. [테스트 결과](../Testing/TestResults.md)

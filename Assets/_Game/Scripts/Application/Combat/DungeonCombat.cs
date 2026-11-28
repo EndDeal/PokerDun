@@ -9,7 +9,7 @@ namespace PokerDungeon.Application.Combat
 {
     public sealed class DungeonCombat
     {
-        private readonly DungeonDefinition _definition;
+        private DungeonDefinition _definition;
         private readonly CardGenerator _generator;
         private readonly List<HeroEncounter> _heroes = new List<HeroEncounter>();
         private readonly List<CombatEvent> _events = new List<CombatEvent>();
@@ -22,7 +22,6 @@ namespace PokerDungeon.Application.Combat
         public DungeonCombat(DungeonDefinition definition, IRandomSource random)
         {
             _definition = definition ?? throw new ArgumentNullException(nameof(definition));
-            if (definition.Rooms.Count == 0) throw new ArgumentException("Combat needs a placed room.", nameof(definition));
             _generator = new CardGenerator(definition.Cards, random);
             Heroes = _heroes.AsReadOnly();
             Events = _events.AsReadOnly();
@@ -33,6 +32,7 @@ namespace PokerDungeon.Application.Combat
         public IReadOnlyList<HeroEncounter> Heroes { get; }
         public IReadOnlyList<CombatEvent> Events { get; }
         public IReadOnlyList<CardData> ZoneCards { get; }
+        public DungeonDefinition Definition => _definition;
         public ZoneSuitCounts ZoneSuits { get; private set; }
         public int RoomIndex { get; private set; } = -1;
         public int ZoneIndex => _zone?.Index ?? -1;
@@ -46,6 +46,21 @@ namespace PokerDungeon.Application.Combat
         public bool IsGrandChampionRound => _definition.Hero.IsGrandChampion;
         public bool IsDefeated => CoreHealth == 0;
         public bool IsFinished => IsDefeated || (Step > 0 && _activeCount == 0);
+        internal bool NeedsNextZone => Step > 0 && (_zone == null || RoomIndex + 1 >= _zone.EndRoom);
+
+        internal void AdvanceWithLayout(DungeonDefinition nextLayout, int coreHealth)
+        {
+            CoreHealth = coreHealth;
+            if (nextLayout != null)
+            {
+                var floor = (ZoneIndex + 1) * DungeonDefinition.CompleteZoneSize;
+                var next = 0;
+                while (next < nextLayout.RoomSlots.Count && nextLayout.RoomSlots[next] < floor) next++;
+                _definition = nextLayout;
+                RoomIndex = next - 1;
+            }
+            TryAdvance(Step);
+        }
 
         public bool TryAdvance(int expectedStep)
         {
@@ -93,6 +108,13 @@ namespace PokerDungeon.Application.Combat
             ZoneSuits = ZoneSuits.WithCard(card.Suit);
             PublishCard(RoomIndex, card);
 
+            foreach (var hero in _heroes)
+                if (hero.Outcome == HeroOutcome.Active) hero.RoomIndex = RoomIndex;
+
+            ApplyTicks();
+            SettleKills();
+            if (_activeCount == 0) return;
+
             var room = _definition.Rooms[RoomIndex];
             var rules = _definition.SuitEffects;
             var baseDamage = room.EffectiveAttack;
@@ -102,7 +124,6 @@ namespace PokerDungeon.Application.Combat
             {
                 if (hero.Outcome != HeroOutcome.Active) continue;
 
-                hero.RoomIndex = RoomIndex;
                 if (room.Effect.Kind == RoomEffectKind.Curse) hero.Curse += room.Effect.Amount;
                 roomHits.Add(hero.TakeHit(CombatMath.AttackDamage(baseDamage * hero.Definition.DamageTaken, spade, GetWeakness(hero))));
             }
@@ -121,10 +142,6 @@ namespace PokerDungeon.Application.Combat
                 SettleKills();
                 if (_activeCount == 0) return;
             }
-
-            ApplyTicks();
-            SettleKills();
-            if (_activeCount == 0) return;
 
             if (room.Effect.Kind == RoomEffectKind.Burn || room.Effect.Kind == RoomEffectKind.Poison)
             {
@@ -243,6 +260,7 @@ namespace PokerDungeon.Application.Combat
                 var hero = _heroes[_events[i].HeroId - 1];
                 var gold = CombatMath.KillReward(hero.Definition.BaseGold, diamonds,
                     _definition.SuitEffects.DiamondBonus, _definition.GoldMultiplier);
+                gold = Math.Min(long.MaxValue - Gold, gold);
                 Gold += gold;
                 _events.Add(new CombatEvent(CombatEventKind.GoldGranted, hero.Id, RoomIndex, amount: gold));
             }
@@ -266,8 +284,8 @@ namespace PokerDungeon.Application.Combat
             foreach (var hero in _heroes)
             {
                 if (hero.Outcome != HeroOutcome.Active) continue;
-                var damage = CombatMath.RoundAmount(hero.Definition.CoreDamage * _definition.CoreDamageFactor);
-                CoreHealth = CombatMath.RemainingHealth(CoreHealth, damage);
+                var damage = (int)Math.Min(int.MaxValue, CombatMath.RoundAmount(hero.Definition.CoreDamage * _definition.CoreDamageFactor));
+                CoreHealth = (int)CombatMath.RemainingHealth(CoreHealth, damage);
                 hero.Outcome = HeroOutcome.Escaped;
                 _activeCount--;
                 _events.Add(new CombatEvent(CombatEventKind.CoreHit, hero.Id, amount: damage));

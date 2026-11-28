@@ -16,8 +16,8 @@ namespace PokerDungeon.Application.Combat
         }
 
         public int Id { get; }
-        public int Health { get; internal set; }
-        public int MaxHealth => Definition.Health;
+        public long Health { get; internal set; }
+        public long MaxHealth => Definition.Health;
         public bool IsElite { get; }
         internal HeroDefinition Definition { get; }
         public int RoomIndex { get; internal set; } = -1;
@@ -25,7 +25,7 @@ namespace PokerDungeon.Application.Combat
         public decimal Curse { get; internal set; }
         internal List<DamageOverTime> Ticks { get; } = new List<DamageOverTime>();
 
-        internal CombatHit TakeHit(int damage)
+        internal CombatHit TakeHit(long damage)
         {
             Health = CombatMath.RemainingHealth(Health, damage);
             return new CombatHit(Id, damage, Health);
@@ -70,7 +70,7 @@ namespace PokerDungeon.Application.Combat
 
     public readonly struct CombatHit
     {
-        internal CombatHit(int heroId, int damage, int health)
+        internal CombatHit(int heroId, long damage, long health)
         {
             HeroId = heroId;
             Damage = damage;
@@ -78,14 +78,14 @@ namespace PokerDungeon.Application.Combat
         }
 
         public int HeroId { get; }
-        public int Damage { get; }
-        public int Health { get; }
+        public long Damage { get; }
+        public long Health { get; }
     }
 
     public readonly struct CombatEvent
     {
         internal CombatEvent(CombatEventKind kind, int heroId = 0, int roomIndex = -1,
-            CardData card = default, int amount = 0, PokerHand? hand = null, RoomEffectKind effect = default,
+            CardData card = default, long amount = 0, PokerHand? hand = null, RoomEffectKind effect = default,
             IReadOnlyList<CombatHit> hits = null, bool rewardOnly = false)
         {
             Kind = kind;
@@ -103,7 +103,7 @@ namespace PokerDungeon.Application.Combat
         public int HeroId { get; }
         public int RoomIndex { get; }
         public CardData Card { get; }
-        public int Amount { get; }
+        public long Amount { get; }
         public PokerHand? Hand { get; }
         public RoomEffectKind Effect { get; }
         public IReadOnlyList<CombatHit> Hits { get; }

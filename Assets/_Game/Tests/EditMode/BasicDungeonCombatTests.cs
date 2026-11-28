@@ -186,7 +186,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(combat.Events.Select(e => e.Kind),
                 Is.EqualTo(new[] { CombatEventKind.CardRevealed, CombatEventKind.RoomAttacked }));
             Assert.That(combat.Events[1].Hits.Select(hit => (hit.HeroId, hit.Health)),
-                Is.EqualTo(new[] { (1, 140), (2, 140) }));
+                Is.EqualTo(new[] { (1, 140L), (2, 140L) }));
             Assert.That(combat.Heroes.Select(hero => hero.RoomIndex), Is.EqualTo(new[] { 0, 0 }));
             Assert.That(random.Calls, Is.EqualTo(1));
             Assert.That(combat.TryAdvance(2), Is.True);
@@ -289,6 +289,22 @@ namespace PokerDungeon.Tests.EditMode
                 new RoomDefinition("draw", 10, 1m, "test-pool", pool),
                 new RoomDefinition("fixed", 10, 1m, "AS")
             }));
+        }
+
+        [Test]
+        public void SupportsLongDamageAboveIntMaxAndFormatsCompactWithTwoDecimals()
+        {
+            Assert.That(CombatMath.FormatCompact(999L), Is.EqualTo("999"));
+            Assert.That(CombatMath.FormatCompact(1_000L), Is.EqualTo("1K"));
+            Assert.That(CombatMath.FormatCompact(1_254L), Is.EqualTo("1.25K"));
+            Assert.That(CombatMath.FormatCompact(2_345_678L), Is.EqualTo("2.35M"));
+            Assert.That(CombatMath.FormatCompact(3_100_000_000L), Is.EqualTo("3.1B"));
+            Assert.That(CombatMath.FormatCompact(1_500_000_000_000L), Is.EqualTo("1.5T"));
+            Assert.That(CombatMath.FormatCompact(12.345m), Is.EqualTo("12.35"));
+
+            var huge = CombatMath.AttackDamage(3_000_000_000m, 1.5m, 1m);
+            Assert.That(huge, Is.EqualTo(4_500_000_000L));
+            Assert.That(CombatMath.RemainingHealth(5_000_000_000L, huge), Is.EqualTo(500_000_000L));
         }
 
         private DungeonCombat CreateCombat(RoomDefinition[] rooms = null, int heroHealth = 90, int coreHealth = 40,

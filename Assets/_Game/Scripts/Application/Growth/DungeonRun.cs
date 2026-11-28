@@ -23,7 +23,7 @@ namespace PokerDungeon.Application.Growth
     {
         public const int HandCapacity = 5;
         private readonly DungeonDefinition _template;
-        private readonly Func<DungeonDefinition, int, DungeonCombat> _createCombat;
+        private readonly Func<DungeonDefinition, int, int?, DungeonCombat> _createCombat;
         private readonly IRandomSource _shopRandom;
         private readonly CardReforge _reforge;
         private readonly IRandomSource _reforgeRandom;
@@ -40,6 +40,7 @@ namespace PokerDungeon.Application.Growth
         private readonly decimal[] _handMultipliers;
         private readonly int[] _handLevels;
         private int _battleNumber;
+        private int? _runSeed;
         private int _nextRound;
         private bool _prestigeSettled;
         private int _automatedRound;
@@ -50,12 +51,13 @@ namespace PokerDungeon.Application.Growth
         private int _grandChampionBonusesCredited;
 
         public DungeonRun(DungeonDefinition template, GrowthRules rules, IReadOnlyList<RoomInstance> startingRooms,
-            Func<DungeonDefinition, int, DungeonCombat> createCombat, IRandomSource shopRandom, IRandomSource reforgeRandom,
-            CampaignRules campaign = null, IRandomSource relicRandom = null, PrestigeBonuses permanent = default)
+            Func<DungeonDefinition, int, int?, DungeonCombat> createCombat, IRandomSource shopRandom, IRandomSource reforgeRandom,
+            CampaignRules campaign = null, IRandomSource relicRandom = null, PrestigeBonuses permanent = default, int? runSeed = null)
         {
             _template = template ?? throw new ArgumentNullException(nameof(template));
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             _createCombat = createCombat ?? throw new ArgumentNullException(nameof(createCombat));
+            _runSeed = runSeed;
             _shopRandom = shopRandom ?? throw new ArgumentNullException(nameof(shopRandom));
             _reforge = new CardReforge(template.Cards, reforgeRandom);
             _reforgeRandom = reforgeRandom;
@@ -152,7 +154,7 @@ namespace PokerDungeon.Application.Growth
             }
             var round = NextRound;
             definition = BuildDefinition(round: round);
-            _waves.Add(new DungeonWave(round, _battleNumber, _createCombat(definition, _battleNumber)));
+            _waves.Add(new DungeonWave(round, _battleNumber, _createCombat(definition, _battleNumber, _runSeed)));
             _battleNumber++;
             _nextRound = round + 1;
             CloverWeightBonus = 0;
@@ -327,7 +329,7 @@ namespace PokerDungeon.Application.Growth
 
         private void OpenMerchant()
         {
-            var room = _campaign.MerchantRoom;
+            var room = _campaign.MerchantRoom ?? Rules.ShopRooms[_relicRandom.NextInt(Rules.ShopRooms.Count)];
             var card = room.Pool == null ? _template.Cards.Cards[_relicRandom.NextInt(_template.Cards.Count)].CardId : null;
             var rarity = Rules.DrawRarity(_relicRandom, CloverWeightBonus, _campaign.MerchantRarity);
             var price = room.BasePrice + (long)(rarity - _campaign.MerchantRarity) * Rules.MerchantRarityPrice;

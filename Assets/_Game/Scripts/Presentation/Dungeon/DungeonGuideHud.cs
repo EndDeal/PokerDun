@@ -28,14 +28,15 @@ namespace PokerDungeon.Presentation.Dungeon
             Write(codex ? "방 도감" : "던전 도움말", -12, 245, 876, 42, Ink);
             if (codex)
             {
-                var names = new[] { "가시의 방", "화염의 방", "독거미 둥지", "리치의 서재", "복제의 방", "폭발의 방" };
+                var kinds = new[] { RoomEffectKind.Direct, RoomEffectKind.Burn, RoomEffectKind.Poison, RoomEffectKind.Curse, RoomEffectKind.Explosion };
+                var names = new[] { "가시의 방", "화염의 방", "독거미 둥지", "리치의 서재", "폭발의 방" };
                 var rules = new[] { "즉시 피해", "화상 피해 · 이후 최대 3틱", "중독 피해 · 이후 최대 3틱",
-                    "저주 · 구역 내 받는 피해 증가", "이전에 공개한 카드 한 장 복제", "기본 타격 후 살아 있는 적 수만큼 폭발 피해 증가" };
+                    "저주 · 구역 내 받는 피해 증가", "기본 타격 후 살아 있는 적 수만큼 폭발 피해 증가" };
                 for (var i = 0; i < names.Length; i++)
                 {
                     var y = 162 - i * 64;
                     var icon = DungeonHud.Block(panel, $"Room icon {i + 1}", -409, y, 44, 44, Color.white);
-                    icon.sprite = art.Room((RoomEffectKind)i);
+                    icon.sprite = art.Room(kinds[i]);
                     Write(names[i], -245, y, 235, 25, Gold);
                     Write(rules[i], 196, y, 580, 23, Muted);
                 }

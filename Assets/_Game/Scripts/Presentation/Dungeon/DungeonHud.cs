@@ -104,13 +104,13 @@ namespace PokerDungeon.Presentation.Dungeon
                 Block(_arena, "Stone pillar", column * 111, 63, 5, 172, new Color32(37, 51, 62, 255));
             Block(_arena, "Floor edge", 0, -73, 1012, 5, Line);
             Block(_arena, "Floor", 0, -113, 1012, 75, new Color32(22, 32, 41, 255));
-            Block(_arena, "Room pedestal", -291, -46, 200, 18, new Color32(55, 70, 79, 255));
-            _roomArtwork = Block(_arena, "Room artwork", -291, 40, 150, 150, Color.white);
+            Block(_arena, "Room pedestal", 270, -46, 200, 18, new Color32(55, 70, 79, 255));
+            _roomArtwork = Block(_arena, "Room artwork", 270, 40, 150, 150, Color.white);
             _roomArtwork.preserveAspect = true;
-            _flash = Block(_arena, "Impact flash", 64, 30, 670, 178, Color.clear);
+            _flash = Block(_arena, "Impact flash", -120, 30, 560, 178, Color.clear);
             _roomName = Label(_arena, "", -247, 174, 465, 42, 28, Ink, TextAlignmentOptions.MidlineLeft);
             _encounterRoom = Label(_arena, "", 237, 173, 456, 42, 22, Muted, TextAlignmentOptions.MidlineRight);
-            _revealedCard = Label(_arena, "", -287, -86, 208, 55, 33, Gold);
+            _revealedCard = Label(_arena, "", 270, -86, 208, 55, 33, Gold);
             _revealedCard.gameObject.name = "Room revealed card";
 
             Block(_arena, "Combat summary", 0, -170, 1012, 73, Panel);
@@ -118,7 +118,7 @@ namespace PokerDungeon.Presentation.Dungeon
             _status = Label(_arena, "", 233, -154, 488, 34, 21, Gold, TextAlignmentOptions.MidlineRight);
             _roomResult = Label(_arena, "", -224, -191, 522, 31, 18, Muted, TextAlignmentOptions.MidlineLeft);
             _zoneResult = Label(_arena, "", 233, -191, 488, 31, 18, Muted, TextAlignmentOptions.MidlineRight);
-            _impact = Label(_arena, "", 135, 111, 435, 51, 34, Gold);
+            _impact = Label(_arena, "", -120, 111, 435, 51, 34, Gold);
             _impact.fontStyle = FontStyles.Bold;
         }
 
@@ -181,7 +181,7 @@ namespace PokerDungeon.Presentation.Dungeon
         {
             var labels = new[] { "입구", "방1", "방2", "방3", "방4", "방5", "코어" };
             labels[node] = $"<color=#F2C069>● {labels[node]}</color>";
-            _minimap.text = $"{zone + 1}구역    {string.Join("  —  ", labels)}";
+            _minimap.text = $"{zone + 1}구역    {string.Join("  →  ", labels)}";
         }
 
         public void Destroy()
@@ -196,7 +196,7 @@ namespace PokerDungeon.Presentation.Dungeon
             var row = (id - 1) / columns;
             var rowSize = Mathf.Min(columns, _heroCount - row * columns);
             var column = (id - 1) % columns - (rowSize - 1) * 0.5f;
-            var x = roomIndex < 0 ? 314 : 142;
+            var x = roomIndex < 0 ? -410 : -120;
             return new Vector2(x + column * 55, 11 - row * 38);
         }
 
@@ -294,7 +294,7 @@ namespace PokerDungeon.Presentation.Dungeon
         {
             var flash = kind == CombatEventKind.ZoneAttacked ? Paper : kind == CombatEventKind.Explosion ? Gold : Red;
             _flash.color = new Color(flash.r, flash.g, flash.b, strength * 0.20f);
-            _impact.rectTransform.anchoredPosition = new Vector2(135, 111 + 10 * (1 - strength));
+            _impact.rectTransform.anchoredPosition = new Vector2(-120, 111 + 10 * (1 - strength));
             _impact.color = new Color(flash.r, flash.g, flash.b, strength);
             foreach (var label in _heroHits.Values)
             {
@@ -390,9 +390,6 @@ namespace PokerDungeon.Presentation.Dungeon
             PokerHand.FourOfAKind => "포카드",
             PokerHand.StraightFlush => "스트레이트 플러시",
             PokerHand.RoyalFlush => "로열 플러시",
-            PokerHand.FiveOfAKind => "파이브카드",
-            PokerHand.FlushHouse => "플러시 하우스",
-            PokerHand.FlushFive => "플러시 파이브",
             _ => hand.ToString()
         };
 

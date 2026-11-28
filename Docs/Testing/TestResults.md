@@ -227,3 +227,55 @@ Windows의 Unity 6000.6.11f1에서 `Assets/_Game` 파일 145개의 SHA-256을 �
 | 전체 Play Mode | Direct3D 11에서 5개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. Dungeon 씬에서 1라운드 진행 중 2라운드를 시작하고, 적이 없는 구역에서 승급한 뒤 두 구역이 동시에 점유되면 승급이 잠기는지 확인했다. 기존 25라운드 보부상 레이캐스트도 통과했다. |
 
 로그와 XML, 1920 × 1080 화면은 `Logs/PokerDungeon-v0.4-ParallelWaves-Verified/`에 있다. 전투 화면은 동시에 진행되는 웨이브 수와 선택 구역의 편집 잠금을 표시한다.
+
+## 2026-11-28 · `복제의 방` 및 특수 족보 3종 제거 검증
+
+열린 원본 Unity 에디터를 보존하기 위해 격리된 프로젝트 복사본에서 EditMode 및 PlayMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 127개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+| 전체 Play Mode | 5개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/EditMode-NoClone.*`, `Logs/PlayMode-NoClone.*`에 있다.
+
+## 2026-11-28 · 런별 랜덤 시드 검증
+
+`BasicDungeonDataAsset` / `DungeonCombatView`에 런별 랜덤 시드 주입을 반영하고 격리된 복사본에서 EditMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 127개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/EditMode-RandomSeed.log`, `Logs/EditMode-RandomSeed.xml`에 있다.
+
+## 2026-11-28 · ESC 메뉴 · 좌→우 진군 · 적 위치 표시 검증
+
+`DungeonCombatView`, `DungeonHud`, `GrowthHud`, `DungeonWavePlaybackTests` 수정 후 격리된 복사본에서 PlayMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Play Mode | 5개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/PlayMode-MarchUI.log`, `Logs/PlayMode-MarchUI.xml`에 있다.
+
+## 2026-11-28 · 표준 족보, 구버전 저장과 ESC 메뉴
+
+Windows의 Unity 6000.6.11f1에서 `Assets/_Game` 파일 145개를 SHA-256으로 대조한 복사본으로 검증했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 130개 통과, 0개 실패, 0개 건너뜀. 구버전 복제 방과 진열 변환, 표준 족보 강화, 진행 웨이브의 런 시드, 보부상의 공용 방 목록과 고급 희귀도 하한을 확인했다. |
+| 전체 Play Mode | Direct3D 11에서 6개 통과, 0개 실패, 0개 건너뜀. ESC 입력으로 전투가 멈추고 재시작 취소 후 재개되는지, 확인 후 새 런이 시작되는지 확인했다. 기존 이동·광역 타격·동시 웨이브와 25라운드 보부상 흐름도 통과했다. |
+
+두 실행 모두 종료 코드 0이다. 로그와 XML은 `Logs/PokerDungeon-v0.4-StandardPoker-Release/`에 있다.
+
+## 2026-11-28 · 보부상 공용 방 목록(고급 이상) 검증
+
+보부상 진열이 공용 상점 방 풀에서 고급(`Uncommon`) 이상 등급으로 추첨되도록 수정한 뒤 격리된 복사본에서 EditMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 129개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/EditMode-MerchantPool.log`, `Logs/EditMode-MerchantPool.xml`에 있다.

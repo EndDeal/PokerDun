@@ -9,6 +9,8 @@ using PokerDungeon.Presentation.Dungeon;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -42,7 +44,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return Until(() => labels.Any(label => label.text == "방 1 · 카드 공개"));
             Assert.That(bars.All(bar => bar.anchorMax.x == 1), Is.True);
             var atFirstRoom = heroes.Select(hero => hero.anchoredPosition).ToArray();
-            Assert.That(atFirstRoom[1].x, Is.EqualTo(142f).Within(0.1f));
+            Assert.That(atFirstRoom[1].x, Is.EqualTo(-120f).Within(0.1f));
 
             yield return Until(() => bars[0].anchorMax.x < 1);
             Assert.That(bars.All(bar => bar.anchorMax.x == bars[0].anchorMax.x), Is.True);
@@ -56,7 +58,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(heroes.Select(hero => hero.anchoredPosition), Is.EqualTo(atFirstRoom));
             Capture(board.GetComponentInParent<Canvas>(), "Dungeon-v04-impact.png");
             yield return Until(() => labels.Any(label => label.text == "방 2 · 카드 공개"));
-            Assert.That(heroes[1].anchoredPosition.x, Is.EqualTo(142f).Within(0.1f));
+            Assert.That(heroes[1].anchoredPosition.x, Is.EqualTo(-120f).Within(0.1f));
             Assert.That(board.Find("Progress Map").GetComponent<TMP_Text>().text, Does.Contain("● 방2"));
             Assert.That(bars.All(bar => bar.anchorMax.x < 1), Is.True);
 
@@ -119,6 +121,74 @@ namespace PokerDungeon.Tests.PlayMode
             Click("Codex");
             Assert.That(GameObject.Find("Codex Screen"), Is.Not.Null);
             Click("Close Guide");
+        }
+
+        [UnityTest]
+        public IEnumerator EscapePausesCombatAndRestartRequiresConfirmation()
+        {
+            if (!UnityEngine.Application.isBatchMode)
+                Assert.Ignore("Run with -batchmode to isolate the dungeon from the player's save.");
+
+            yield return SceneManager.LoadSceneAsync("Assets/_Game/Scenes/Dungeon.unity");
+            yield return Until(() => GameObject.Find("Draw Room") != null);
+            var view = UnityEngine.Object.FindFirstObjectByType<DungeonCombatView>();
+            var original = GetRun(view);
+            Click("Draw Room");
+            Click("Place Room");
+            Click("Start Battle");
+            var inputSettings = InputSystem.settings;
+            var editorInputBehavior = inputSettings.editorInputBehaviorInPlayMode;
+            var backgroundBehavior = inputSettings.backgroundBehavior;
+            inputSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            inputSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                PressEscape(keyboard);
+                Assert.That(GameObject.Find("Settings Panel"), Is.Not.Null);
+                yield return null;
+                var step = original.ActiveCombat.Step;
+                var hero = (RectTransform)GameObject.Find("Hero 1").transform;
+                var position = hero.anchoredPosition;
+                yield return new WaitForSecondsRealtime(0.85f);
+                Assert.That(original.ActiveCombat.Step, Is.EqualTo(step));
+                Assert.That(hero.anchoredPosition, Is.EqualTo(position));
+
+                ClickFromRaycast(AssertRaycastReaches("Restart Run"));
+                Assert.That(GameObject.Find("Restart Confirmation"), Is.Not.Null);
+                Assert.That(GetRun(view), Is.SameAs(original));
+                Click("Cancel Restart");
+                Assert.That(GameObject.Find("Restart Confirmation"), Is.Null);
+                Assert.That(GetRun(view), Is.SameAs(original));
+                PressEscape(keyboard);
+                Assert.That(GameObject.Find("Settings Overlay"), Is.Null);
+                yield return Until(() => original.ActiveCombat == null || original.ActiveCombat.Step > step);
+
+                Click("Settings");
+                Click("Restart Run");
+                Click("Confirm Restart");
+                var fresh = GetRun(view);
+                Assert.That(fresh, Is.Not.SameAs(original));
+                Assert.That(fresh.ActiveWaves, Is.Empty);
+                Assert.That(fresh.Rooms, Is.Empty);
+                Assert.That(fresh.Round, Is.EqualTo(1));
+                Assert.That(fresh.Gold, Is.EqualTo(36));
+                Assert.That(GameObject.Find("Settings Overlay"), Is.Null);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                inputSettings.backgroundBehavior = backgroundBehavior;
+                inputSettings.editorInputBehaviorInPlayMode = editorInputBehavior;
+            }
+        }
+
+        private static void PressEscape(Keyboard keyboard)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            InputSystem.Update();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            InputSystem.Update();
         }
 
         [UnityTest]

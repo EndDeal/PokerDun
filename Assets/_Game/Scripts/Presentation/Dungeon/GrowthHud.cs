@@ -242,7 +242,16 @@ namespace PokerDungeon.Presentation.Dungeon
                 var slot = _zone * DungeonDefinition.CompleteZoneSize + i;
                 var x = (i - 2) * 190;
                 var open = slot < _run.SlotCount;
-                Label(open ? $"방 {i + 1}" : $"방 {i + 1} · 잠김", x, -146, 161, 28, 18, Muted);
+                var enemyCount = _run.ActiveWaves.Sum(wave =>
+                {
+                    var battle = wave.Combat;
+                    if (battle.IsFinished || battle.RoomIndex < 0 || battle.RoomIndex >= battle.Definition.RoomSlots.Count)
+                        return 0;
+                    return battle.Definition.RoomSlots[battle.RoomIndex] == slot
+                        ? battle.Heroes.Count(hero => hero.Outcome == HeroOutcome.Active) : 0;
+                });
+                var slotLabel = !open ? $"방 {i + 1} · 잠김" : enemyCount > 0 ? $"방 {i + 1} · 적 {enemyCount}명" : $"방 {i + 1}";
+                Label(slotLabel, x, -146, 161, 28, 18, enemyCount > 0 ? Gold : Muted);
                 var room = open ? _run.GetRoomAt(slot) : null;
                 var tile = new RoomCardView(_board, _font, _art, _cards, $"Room {slot + 1}",
                     room, x, -223, 155, 121, open ? () => SelectSlot(slot) : null);
@@ -563,7 +572,6 @@ namespace PokerDungeon.Presentation.Dungeon
             PokerDungeon.Domain.Combat.RoomEffectKind.Burn => "화상 · 3틱",
             PokerDungeon.Domain.Combat.RoomEffectKind.Poison => "중독 · 3틱",
             PokerDungeon.Domain.Combat.RoomEffectKind.Curse => "구역 저주",
-            PokerDungeon.Domain.Combat.RoomEffectKind.Clone => "직전 카드 복제",
             PokerDungeon.Domain.Combat.RoomEffectKind.Explosion => "생존자 수 비례 폭발",
             _ => "즉시 타격"
         };

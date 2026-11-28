@@ -24,6 +24,25 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
+        public void MerchantWithoutAnExclusiveRoomDrawsFromTheSharedPoolAtItsMinimumRarity()
+        {
+            var campaign = new CampaignRules(0, 0, 0, new HeroDefinition(20, 20, 30, true), 0,
+                Array.Empty<RelicDefinition>(), merchantRoom: null, merchantRarity: RoomRarity.Uncommon);
+            var run = MakeRun(new[] { new RoomDefinition("first", 30, 1, "AS") }, campaign: campaign,
+                rarityWeights: new[] { 50, 50, 0, 0, 0, 0 });
+            var state = run.Capture();
+            state.Round = 5;
+            run.Restore(state);
+            Assert.That(run.TryStartCombat(out _), Is.True);
+            Finish(run.ActiveCombat);
+            Assert.That(run.TrySettleCombat(), Is.True);
+            Assert.That(run.HasMerchant, Is.True);
+            Assert.That(run.MerchantRoom.Room.Name, Is.EqualTo(run.Rules.ShopRooms[0].Name));
+            Assert.That(run.MerchantRoom.Room.Rarity, Is.EqualTo(RoomRarity.Uncommon));
+            Assert.That(run.MerchantRoom.Price, Is.EqualTo(run.Rules.ShopRooms[0].BasePrice));
+        }
+
+        [Test]
         public void AutomationSpendsAtMostOncePerRoundAndRespectsTarget()
         {
             var run = MakeRun(startingGold: 100, heroHealth: 20,
@@ -807,7 +826,7 @@ namespace PokerDungeon.Tests.EditMode
             var starting = rooms.Select((room, i) => new RoomInstance(i + 1, "가시의 방", RoomRarity.Common, room, room.Effect)).ToArray();
             var aceIndex = Array.FindIndex(_cards.Cards.ToArray(), card => card.CardId == "AS");
             return new DungeonRun(definition, rules, starting,
-                (next, _) => new DungeonCombat(next, new FixedRandom(0)), shopRandom ?? new FixedRandom(aceIndex), new FixedRandom(0),
+                (next, _, _) => new DungeonCombat(next, new FixedRandom(0)), shopRandom ?? new FixedRandom(aceIndex), new FixedRandom(0),
                 campaign, campaign == null ? null : relicRandom ?? new FixedRandom(0), permanent);
         }
 

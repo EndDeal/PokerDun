@@ -145,13 +145,12 @@ namespace PokerDungeon.Application.Combat
                 cards.Clear();
                 excluded.Clear();
                 excluded.UnionWith(zone.ReservedCards);
-                var copied = false;
                 var suits = default(ZoneSuitCounts);
                 var curse = 0m;
                 var damage = 0L;
                 foreach (var room in zone.Rooms)
                 {
-                    var card = DungeonCombat.DrawZoneCard(room, cards, generator, excluded, ref copied);
+                    var card = DungeonCombat.DrawZoneCard(room, generator, excluded);
                     cards.Add(card);
                     suits = suits.WithCard(card.Suit);
                     if (room.Effect.Kind == RoomEffectKind.Curse) curse += room.Effect.Amount;
@@ -160,7 +159,7 @@ namespace PokerDungeon.Application.Combat
                 }
                 if (zone.IsComplete)
                 {
-                    var hand = PokerEvaluator.Evaluate(cards, copied);
+                    var hand = PokerEvaluator.Evaluate(cards);
                     counts[(int)hand]++;
                     var handDamage = GetZoneDamage(zone, hand, suits, curse, Hero);
                     handDamageTotal += handDamage;

@@ -69,9 +69,7 @@ namespace PokerDungeon.Infrastructure.Data
         [SerializeField] private float _grandChampionDamageTaken = 0.75f;
         [SerializeField] private RoomRarity _grandChampionRelicRarity = RoomRarity.Rare;
         [SerializeField] private RelicRow[] _relics = Array.Empty<RelicRow>();
-        [SerializeField] private ShopRoomRow _merchantRoom = new ShopRoomRow
-            { Name = "보부상의 수정 방", BaseAttack = 18, BasePrice = 32 };
-        [SerializeField] private RoomRarity _merchantRarity = RoomRarity.Rare;
+        [SerializeField] private RoomRarity _merchantRarity = RoomRarity.Uncommon;
         [SerializeField] private int _merchantReforgePrice = 10;
         [SerializeField] private int _merchantPromotionDiscount = 50;
         [Header("초월 검증 설정")]
@@ -116,9 +114,9 @@ namespace PokerDungeon.Infrastructure.Data
             }
         }
 
-        public DungeonCombat CreateCombat(DungeonDefinition definition, int battleNumber = 0)
+        public DungeonCombat CreateCombat(DungeonDefinition definition, int battleNumber = 0, int? runSeed = null)
         {
-            var seed = unchecked(_seed + battleNumber * 7919);
+            var seed = unchecked((runSeed ?? _seed) + battleNumber * 7919);
             return new DungeonCombat(definition, new SeededRandomSource(seed));
         }
 
@@ -126,21 +124,24 @@ namespace PokerDungeon.Infrastructure.Data
             _killsPerStone, _prestigeBasePrice, _prestigePriceStep, _prestigeGoldStep, _prestigeAttackStep,
             (decimal)_prestigeSuitStep, (decimal)_prestigeHandStep, _grandChampionStoneReward, _automationUnlockPrice);
 
-        public DungeonRun CreateRun(DungeonDefinition definition, PrestigeBonuses permanent = default)
+        public DungeonRun CreateRun(DungeonDefinition definition, PrestigeBonuses permanent = default, int? runSeed = null)
         {
+            var effectiveSeed = runSeed ?? _seed;
             var poker = _pokerData.Load();
             var growth = LoadGrowthRules(poker);
             var campaign = new CampaignRules(_roundHealthStep, _roundGoldStep, _cycleCoreDamageStep,
                 new HeroDefinition(_championHealth, _championCoreDamage, _championGold, true, (decimal)_championDamageTaken),
                 _championHealthStep, Array.ConvertAll(_relics, row => new RelicDefinition(row.Id, row.Name, row.Description,
-                    row.Effect, (decimal)row.Value, row.Price, row.Rarity)), LoadShopRoom(poker, _merchantRoom), _merchantRarity,
+                    row.Effect, (decimal)row.Value, row.Price, row.Rarity)), null, _merchantRarity,
                 new HeroDefinition(_berserkerHealth, _berserkerCoreDamage, _championGold, true, 1m, "광전사"),
                 _firstWaveHealth, _merchantReforgePrice, _merchantPromotionDiscount, (decimal)_eliteHealthMultiplier,
                 new HeroDefinition(_grandChampionHealth, _grandChampionCoreDamage, _grandChampionGold, true,
                     (decimal)_grandChampionDamageTaken, "용사"),
                 _grandChampionRelicRarity);
-            return new DungeonRun(definition, growth, Array.Empty<RoomInstance>(), CreateCombat, new SnapshotRandomSource(_seed ^ ShopSeedSalt),
-                new SnapshotRandomSource(_seed ^ ReforgeSeedSalt), campaign, new SnapshotRandomSource(_seed ^ RelicSeedSalt), permanent);
+            return new DungeonRun(definition, growth, Array.Empty<RoomInstance>(), CreateCombat,
+                new SnapshotRandomSource(effectiveSeed ^ ShopSeedSalt),
+                new SnapshotRandomSource(effectiveSeed ^ ReforgeSeedSalt), campaign,
+                new SnapshotRandomSource(effectiveSeed ^ RelicSeedSalt), permanent, runSeed);
         }
 
         private GrowthRules LoadGrowthRules(PokerData poker)

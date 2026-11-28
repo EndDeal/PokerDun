@@ -3,6 +3,7 @@
     "rootNamespace": "PokerDungeon.Tests.PlayMode",
     "references": [
         "Unity.TextMeshPro",
+        "Unity.InputSystem",
         "UnityEngine.UI",
         "PokerDungeon.Application",
         "PokerDungeon.Presentation"

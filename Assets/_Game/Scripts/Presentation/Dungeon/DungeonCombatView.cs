@@ -10,6 +10,7 @@ using PokerDungeon.Infrastructure.Data;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
@@ -31,7 +32,10 @@ namespace PokerDungeon.Presentation.Dungeon
         private GrowthHud _growthHud;
         private CampaignHud _campaignHud;
         private Button _prestigeButton;
+        private GameObject _settingsOverlay;
         private RectTransform _settings;
+        private RectTransform _restartConfirmation;
+        private InputAction _escapeMenu;
         private GameObject _guide;
         private PrestigeRules _prestigeRules;
         private PrestigeProgress _profile;
@@ -71,32 +75,95 @@ namespace PokerDungeon.Presentation.Dungeon
                 }
                 _controls = DungeonHud.Rect((RectTransform)transform, "Dungeon Controls", 0, 0, 1920, 1080);
                 GrowthHud.CreateButton(_controls, _font, "Settings", "설정", 850, 459, 100, 44,
-                    () => _settings.gameObject.SetActive(!_settings.gameObject.activeSelf), true, out _);
+                    ToggleSettings, true, out _);
                 GrowthHud.CreateButton(_controls, _font, "Codex", "도감", 733, 459, 100, 44,
                     () => OpenGuide(true), true, out _);
                 GrowthHud.CreateButton(_controls, _font, "Battle Speed", $"{_automation.Speed}×", 616, 459, 100, 44,
                     ChangeSpeed, true, out _speedText);
-                _settings = DungeonHud.Block(_controls, "Settings Panel", 730, 375, 351, 109,
-                    new Color32(25, 44, 46, 255)).rectTransform;
-                GrowthHud.CreateButton(_settings, _font, "Sound", SoundLabel(), 0, 25, 317, 40, ToggleSound, true, out _soundText);
-                GrowthHud.CreateButton(_settings, _font, "Help", "도움말", -79, -23, 148, 40, () => OpenGuide(false), true, out _);
-                GrowthHud.CreateButton(_settings, _font, "Automation", "자동화", 79, -23, 148, 40, () =>
-                {
-                    _settings.gameObject.SetActive(false);
-                    _growthHud.ToggleAutomation();
-                }, true, out _);
-                _settings.gameObject.SetActive(false);
+                CreateSettingsMenu();
                 _prestigeButton = GrowthHud.CreateButton(_controls, _font, "Prestige", "초월 정산", 730, 350, 160, 40,
                     () => _prestigeHud.Open(_lastPrestigeReward, _run.Rules.MaxSlots - _baseSlots), true, out _);
                 _prestigeHud = new PrestigeHud((RectTransform)transform, _font, _profile, _prestigeRules,
-                    () => StartNewRun(), Persist);
+                    StartFreshRun, Persist);
                 StartNewRun(save);
+                _escapeMenu = new InputAction("Dungeon menu", InputActionType.Button, "<Keyboard>/escape");
+                _escapeMenu.performed += OnEscape;
+                _escapeMenu.Enable();
             }
             catch (Exception exception)
             {
                 Debug.LogException(exception, this);
             }
         }
+
+        private void CreateSettingsMenu()
+        {
+            var backdrop = DungeonHud.Block((RectTransform)transform, "Settings Overlay", 0, 0, 0, 0,
+                new Color32(9, 15, 16, 208));
+            backdrop.raycastTarget = true;
+            backdrop.rectTransform.anchorMin = Vector2.zero;
+            backdrop.rectTransform.anchorMax = Vector2.one;
+            _settingsOverlay = backdrop.gameObject;
+            var panelColor = new Color32(25, 44, 46, 255);
+            var titleColor = new Color32(242, 192, 105, 255);
+            _settings = DungeonHud.Block(backdrop.rectTransform, "Settings Panel", 0, 0, 420, 390, panelColor).rectTransform;
+            DungeonHud.CreateLabel(_settings, _font, "메뉴 · 설정", 0, 152, 340, 44, 28, titleColor,
+                TextAlignmentOptions.Center);
+            GrowthHud.CreateButton(_settings, _font, "Sound", SoundLabel(), 0, 92, 320, 44, ToggleSound, true, out _soundText);
+            GrowthHud.CreateButton(_settings, _font, "Automation", "자동화 설정", 0, 36, 320, 44, () =>
+            {
+                CloseSettings();
+                _growthHud.ToggleAutomation();
+            }, true, out _);
+            GrowthHud.CreateButton(_settings, _font, "Help", "도움말", 0, -20, 320, 44, () => OpenGuide(false), true, out _);
+            GrowthHud.CreateButton(_settings, _font, "Restart Run", "새 런 시작", 0, -76, 320, 44,
+                () => ShowSettings(confirmRestart: true), true, out _);
+            GrowthHud.CreateButton(_settings, _font, "Resume", "계속하기 (ESC)", 0, -138, 320, 44,
+                CloseSettings, true, out _, highlight: true);
+            _restartConfirmation = DungeonHud.Block(backdrop.rectTransform, "Restart Confirmation", 0, 0, 640, 260,
+                panelColor).rectTransform;
+            DungeonHud.CreateLabel(_restartConfirmation, _font, "새 런을 시작할까요?", 0, 74, 540, 46, 28, titleColor,
+                TextAlignmentOptions.Center);
+            DungeonHud.CreateLabel(_restartConfirmation, _font,
+                "현재 런이 초기화됩니다. 기존 초월석과 영구 강화는 유지됩니다.", 0, 12, 610, 40, 19, Color.white,
+                TextAlignmentOptions.Center);
+            GrowthHud.CreateButton(_restartConfirmation, _font, "Cancel Restart", "취소", -140, -72, 240, 48,
+                () => ShowSettings(confirmRestart: false), true, out _, highlight: true);
+            GrowthHud.CreateButton(_restartConfirmation, _font, "Confirm Restart", "새 런 시작", 140, -72, 240, 48,
+                StartFreshRun, true, out _);
+            CloseSettings();
+        }
+
+        private bool IsSettingsOpen => _settingsOverlay != null && _settingsOverlay.activeSelf;
+
+        private void ToggleSettings()
+        {
+            if (!IsSettingsOpen) ShowSettings(confirmRestart: false);
+            else if (_restartConfirmation.gameObject.activeSelf) ShowSettings(confirmRestart: false);
+            else CloseSettings();
+        }
+
+        private void ShowSettings(bool confirmRestart)
+        {
+            _settingsOverlay.transform.SetAsLastSibling();
+            _settings.gameObject.SetActive(!confirmRestart);
+            _restartConfirmation.gameObject.SetActive(confirmRestart);
+            _settingsOverlay.SetActive(true);
+        }
+
+        private void CloseSettings() => _settingsOverlay.SetActive(false);
+
+        private void StartFreshRun()
+        {
+            CloseSettings();
+            PauseAutomation();
+            _automation.PromoteRoom = 0;
+            _automation.ReforgeRoom = 0;
+            StartNewRun();
+            Persist();
+        }
+
+        private int? NewRunSeed() => UnityEngine.Application.isBatchMode ? (int?)null : Guid.NewGuid().GetHashCode();
 
         private void StartNewRun(GameSaveData save = null)
         {
@@ -107,7 +174,7 @@ namespace PokerDungeon.Presentation.Dungeon
             _campaignHud?.Destroy();
             _definition = _data.LoadDefinition();
             _baseSlots = _definition.SlotCount;
-            _run = _data.CreateRun(_definition, _profile.GetBonuses(_prestigeRules));
+            _run = _data.CreateRun(_definition, _profile.GetBonuses(_prestigeRules), save?.Run == null ? NewRunSeed() : null);
             TryRestore(save);
             if (_run.CollectGrandChampionBonus(_profile, _prestigeRules) > 0) Persist();
             _growthHud = new GrowthHud((RectTransform)transform, _font, _art, _run, _definition.Cards,
@@ -148,7 +215,7 @@ namespace PokerDungeon.Presentation.Dungeon
                                               exception is InvalidOperationException || exception is OverflowException)
             {
                 Debug.LogWarning("던전 저장 데이터를 검증할 수 없어 새 런을 시작합니다.");
-                _run = _data.CreateRun(_definition, _profile.GetBonuses(_prestigeRules));
+                _run = _data.CreateRun(_definition, _profile.GetBonuses(_prestigeRules), NewRunSeed());
             }
         }
 
@@ -183,9 +250,7 @@ namespace PokerDungeon.Presentation.Dungeon
         private void RestartEmptyRun()
         {
             if (!_run.CanManage || _run.ActiveCombat != null || _run.Rooms.Count != 0 || _run.SpendableGold >= _run.CurrentDrawPrice) return;
-            PauseAutomation();
-            StartNewRun();
-            Persist();
+            StartFreshRun();
         }
 
         private void LoadOptions(SavedOptions options)
@@ -223,6 +288,20 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void OnApplicationQuit() => Persist();
 
+        private void OnEnable() => _escapeMenu?.Enable();
+        private void OnDisable() => _escapeMenu?.Disable();
+
+        private void OnEscape(InputAction.CallbackContext context)
+        {
+            if (_guide != null)
+            {
+                Destroy(_guide);
+                _guide = null;
+                return;
+            }
+            if (_settings != null) ToggleSettings();
+        }
+
         private void ChangeSpeed()
         {
             _automation.Speed = _automation.Speed == 4 ? 1 : _automation.Speed * 2;
@@ -252,7 +331,7 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void OpenGuide(bool codex)
         {
-            _settings.gameObject.SetActive(false);
+            CloseSettings();
             if (_guide != null) Destroy(_guide);
             _guide = DungeonGuideHud.Open((RectTransform)transform, _font, _art, codex,
                 () => Destroy(_guide), () => { Destroy(_guide); OpenCampaign(true); });
@@ -321,7 +400,7 @@ namespace PokerDungeon.Presentation.Dungeon
                             _growthHud.RevealSlot(layout.RoomSlots[item.RoomIndex], item);
                             _growthHud.ShowSuits(combat, layout);
                             if (!item.RewardOnly)
-                                yield return new WaitForSecondsRealtime(_resultSeconds * 0.45f / _automation.Speed);
+                                yield return WaitDuringPlay(_resultSeconds * 0.45f);
                             break;
                         case CombatEventKind.RoomAttacked:
                         case CombatEventKind.Explosion:
@@ -333,7 +412,7 @@ namespace PokerDungeon.Presentation.Dungeon
                         case CombatEventKind.PeriodicDamage:
                             _hud.ShowHit(item);
                             if (i + 1 == combat.Events.Count || combat.Events[i + 1].Kind != CombatEventKind.PeriodicDamage)
-                                yield return new WaitForSecondsRealtime(_resultSeconds * 0.4f / _automation.Speed);
+                                yield return WaitDuringPlay(_resultSeconds * 0.4f);
                             break;
                         case CombatEventKind.CoreHit:
                             hitCore = true;
@@ -354,7 +433,7 @@ namespace PokerDungeon.Presentation.Dungeon
                 _growthHud.ShowSuits(combat, layout);
                 if (_sound && hitCore)
                     _audio?.Play(combat.IsDefeated ? CombatEventKind.Defeated : CombatEventKind.CoreHit);
-                if (combat.IsFinished) yield return new WaitForSecondsRealtime(_resultSeconds / _automation.Speed);
+                if (combat.IsFinished) yield return WaitDuringPlay(_resultSeconds);
                 foreach (var item in moving)
                 {
                     if (!item.Combat.IsFinished) continue;
@@ -409,9 +488,19 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private IEnumerator StartAutomaticWave()
         {
-            yield return new WaitForSecondsRealtime(0.8f / _automation.Speed);
+            yield return WaitDuringPlay(0.8f);
             if (_run.ActiveWaves.Count == 0 && _run.AutomationUnlocked && _automation.StartNextRound && _run.CanStartCombat)
                 BeginFight();
+        }
+
+        private IEnumerator WaitDuringPlay(float seconds)
+        {
+            var elapsed = 0f;
+            while (elapsed < seconds || IsSettingsOpen)
+            {
+                yield return null;
+                if (!IsSettingsOpen) elapsed += Time.unscaledDeltaTime * _automation.Speed;
+            }
         }
 
         private IEnumerator MoveHeroes(DungeonWave wave)
@@ -421,6 +510,11 @@ namespace PokerDungeon.Presentation.Dungeon
             var moved = false;
             while (elapsed < _travelSeconds)
             {
+                if (IsSettingsOpen)
+                {
+                    yield return null;
+                    continue;
+                }
                 elapsed += Time.unscaledDeltaTime * _automation.Speed;
                 var progress = Mathf.SmoothStep(0f, 1f, elapsed / _travelSeconds);
                 if (!moved && progress >= 0.5f)
@@ -434,15 +528,17 @@ namespace PokerDungeon.Presentation.Dungeon
                     {
                         var from = _hud.GetHeroPosition(hero.Id, combat.RoomIndex);
                         var to = _hud.GetHeroPosition(hero.Id, 0);
-                        var door = new Vector2(390 + (to.x - 142) * 0.6f, to.y);
+                        var enterFromLeft = _hud.GetHeroPosition(hero.Id, -1);
+                        var exitRight = new Vector2(430 + (to.x + 120) * 0.6f, to.y);
                         _tokens[hero.Id].anchoredPosition = combat.RoomIndex < 0
                             ? Vector2.Lerp(from, to, progress)
-                            : progress < 0.5f ? Vector2.Lerp(from, door, progress * 2)
-                            : Vector2.Lerp(door, to, (progress - 0.5f) * 2);
+                            : progress < 0.5f ? Vector2.Lerp(from, exitRight, progress * 2)
+                            : Vector2.Lerp(enterFromLeft, to, (progress - 0.5f) * 2);
                     }
                 }
                 yield return null;
             }
+            while (IsSettingsOpen) yield return null;
         }
 
         private IEnumerator AnimateImpact(CombatEvent item)
@@ -454,7 +550,7 @@ namespace PokerDungeon.Presentation.Dungeon
                 _hud.AnimateImpact(item.Kind, strength);
                 _growthHud.AnimateSlot(strength);
                 yield return null;
-                elapsed += Time.unscaledDeltaTime * _automation.Speed;
+                if (!IsSettingsOpen) elapsed += Time.unscaledDeltaTime * _automation.Speed;
             }
             _hud.AnimateImpact(item.Kind, 0);
             _growthHud.AnimateSlot(0);
@@ -474,6 +570,7 @@ namespace PokerDungeon.Presentation.Dungeon
 
         private void OnDestroy()
         {
+            _escapeMenu?.Dispose();
             _audio?.Destroy();
             _art?.Destroy();
             if (_font == null)

@@ -212,13 +212,7 @@ MonoBehaviour:
     Value: 0.15
     Price: 42
     Rarity: 3
-  _merchantRoom:
-    Name: 복제의 방
-    BaseAttack: 18
-    BasePrice: 32
-    PoolId: ''
-    Effect: 4
-  _merchantRarity: 2
+  _merchantRarity: 1
   _merchantReforgePrice: 10
   _merchantPromotionDiscount: 50
   _roundsPerStone: 3

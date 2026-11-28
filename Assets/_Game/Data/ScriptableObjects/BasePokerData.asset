@@ -201,9 +201,3 @@ MonoBehaviour:
     BaseMultiplier: 30
   - Hand: 9
     BaseMultiplier: 50
-  - Hand: 10
-    BaseMultiplier: 65
-  - Hand: 11
-    BaseMultiplier: 80
-  - Hand: 12
-    BaseMultiplier: 100

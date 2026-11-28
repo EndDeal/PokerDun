@@ -145,3 +145,27 @@
 - `DungeonRun`은 동시에 진행하는 웨이브의 라운드 번호, 코어, 골드와 보스 보상을 관리한다. `DungeonCombat`은 웨이브가 새 구역에 진입할 때 최신 방 배치를 읽고 해당 구역의 카드와 전투 조건을 고정한다.
 - Dungeon 화면에 진행 중인 웨이브 수와 선택 구역의 편집 가능 여부를 표시한다. 자동화는 초월 화면에서 한 번 해금하며 검증 비용은 20초월석이다. 기존 5칸 영구 강화 저장도 불러올 수 있다.
 - 진행 중 저장을 불러오면 미완료 웨이브가 입구에서 다시 시작한다. 정산이 끝난 골드와 코어 피해, 웨이브의 라운드와 배치 편집 내역을 보존한다. [테스트 결과](../Testing/TestResults.md)
+
+## 2026-11-28 · `복제의 방` 및 특수 족보 3종 제거
+
+- **범위** · `복제의 방`(`RoomEffectKind.Clone`)과 특수 족보 3종(`파이브카드`, `플러시 하우스`, `플러시 파이브`)을 제거해 표준 포커 족보 10종만 유지했다. `BasicDungeonData.asset`의 보부상 방(`_merchantRoom`)은 `폭발의 방`(`Effect: 5`)으로 교체했다.
+- **주요 파일** · `GDD_Main.md`, `DecisionLog.md`(`DEC-035`), `PokerHand.cs`, `PokerEvaluator.cs`, `RoomEffect.cs`, `DungeonCombat.cs`, `DungeonDefinition.cs`, `DungeonHud.cs`, `GrowthHud.cs`, `DungeonGuideHud.cs`, `BasePokerData.asset`, `BasicDungeonData.asset`, `DungeonContentTests.cs`.
+- **검증** · 열린 원본 에디터 보존을 위해 격리된 복사본(`C:\Temp\pd-verify`, 실행 후 삭제)에서 EditMode 127개와 PlayMode 5개 모두 통과했다.
+
+## 2026-11-28 · 런별 랜덤 시드 주입 수정
+
+- **원인** · `BasicDungeonDataAsset.CreateRun`이 매 새 런마다 고정된 `_seed = 42`를 사용해 첫 뽑기·전투·유물이 항상 동일하게 나왔다.
+- **수정** · `BasicDungeonDataAsset.CreateRun` / `CreateCombat`에 선택적 `runSeed` 매개변수를 추가하고, `DungeonCombatView.StartNewRun`에서 실제 플레이(비배치모드) 시 매 런 새로운 시드(`Environment.TickCount ^ Guid.NewGuid().GetHashCode()`)를 주입하도록 수정했다.
+- **검증** · `BasicDungeonDataTests.NewRunStartsWithFiveEmptySlotsAndThreeDrawsOfGold`에 다른 시드(`99999`)로 뽑은 카드가 달라짐을 추가 검증하고, 격리된 복사본에서 EditMode 127개 통과를 확인했다.
+
+## 2026-11-28 · ESC 메뉴(새 런 시작)·좌→우 진군 연출·적 위치 표시
+
+- **범위** · `DungeonCombatView.cs`에 `ESC` 키 및 `[설정]` 중앙 메뉴 모달(`음향`, `자동화 설정`, `도움말`, `새 런 시작`, `계속하기`)을 추가하고, 적이 왼쪽(`-410`)에서 입장해 `-120`에서 방(오른쪽 `+270`)의 공격을 받은 뒤 오른쪽(`+430`)으로 진군하도록 연출을 개편했다. `GrowthHud.RenderSlots`에는 각 구역 슬롯 헤더에 현재 교전 중인 적 수(`방 N · 적 M명`) 표시를 추가했다.
+- **검증** · 격리된 프로젝트 복사본에서 PlayMode 5개 전체 통과를 확인했다.
+
+## 2026-11-28 · 표준 족보 저장 호환성 및 ESC 메뉴 보완
+
+- 13개 족보가 저장된 런에서 표준 10종의 강화 레벨과 배율을 복원한다. 보유 중이거나 보부상에 남아 있는 복제 방은 기존 카드와 투자액을 유지한 채 폭발 방으로 전환한다.
+- 런 시드를 체크포인트에 저장해 이어하기에서도 같은 웨이브의 카드 추첨을 재현한다. 시드 필드가 없는 기존 런은 에셋 기본 시드를 사용한다.
+- ESC 메뉴가 열리면 전투와 자동 라운드가 일시 정지한다. 새 런을 시작하기 전에 확인 화면을 띄우며 취소하면 현재 런을 계속할 수 있다. [테스트 결과](../Testing/TestResults.md)
+- 보부상 방 진열은 공용 방 목록에서 선택하고 고급 희귀도를 최저 등급으로 적용한다. [DEC-036](DecisionLog.md)

@@ -53,7 +53,7 @@ namespace PokerDungeon.Application.Growth
                 !Enum.IsDefined(typeof(RoomRarity), grandChampionRelicRarity) ||
                 relics == null || relics.Any(relic => relic == null) ||
                 relics.Select(relic => relic.Id).Distinct(StringComparer.Ordinal).Count() != relics.Count ||
-                merchantRoom == null || !Enum.IsDefined(typeof(RoomRarity), merchantRarity) || normalStartingHealth < 0 ||
+                !Enum.IsDefined(typeof(RoomRarity), merchantRarity) || normalStartingHealth < 0 ||
                 merchantReforgePrice <= 0 || merchantPromotionDiscount < 1 || merchantPromotionDiscount > 99 ||
                 eliteHealthMultiplier < 1)
             {

@@ -19,6 +19,8 @@ namespace PokerDungeon.Application.Growth
         public int HeroesDefeated;
         public int DrawCount;
         public int BattleNumber;
+        public bool HasRunSeed;
+        public int RunSeed;
         public int NextRound;
         public WaveCheckpoint[] PendingWaves;
         public BossRewardCheckpoint[] PendingBossRewards;
@@ -88,6 +90,9 @@ namespace PokerDungeon.Application.Growth
 
     public sealed partial class DungeonRun
     {
+        private const int LegacyHandCount = 13;
+        private const int LegacyCloneEffect = 4;
+
         public DungeonRunSnapshot Capture()
         {
             return new DungeonRunSnapshot
@@ -95,6 +100,7 @@ namespace PokerDungeon.Application.Growth
                 Gold = _bankedGold, CoreHealth = CoreHealth, Round = Round, ChampionsDefeated = ChampionsDefeated,
                 GrandChampionsDefeated = GrandChampionsDefeated, GrandChampionBonusesCredited = _grandChampionBonusesCredited,
                 HeroesDefeated = HeroesDefeated, DrawCount = DrawCount, BattleNumber = _battleNumber,
+                HasRunSeed = _runSeed.HasValue, RunSeed = _runSeed.GetValueOrDefault(),
                 NextRound = _waves.Count == 0 ? 0 : NextRound,
                 PendingWaves = _waves.Select(wave => new WaveCheckpoint { Round = wave.Round, BattleNumber = wave.BattleNumber }).ToArray(),
                 PendingBossRewards = _pendingBossRewards.Select(reward =>
@@ -121,7 +127,8 @@ namespace PokerDungeon.Application.Growth
                 save.HeroesDefeated < 0 || save.DrawCount < 0 ||
                 save.Slots == null || save.Slots.Length < _template.SlotCount || save.Slots.Length > Rules.MaxSlots ||
                 save.Rooms == null || save.LastRoomId < 0 ||
-                save.HandLevels?.Length != _handLevels.Length || save.HandMultipliers?.Length != _handMultipliers.Length)
+                save.HandLevels == null || save.HandMultipliers?.Length != save.HandLevels.Length ||
+                (save.HandLevels.Length != _handLevels.Length && save.HandLevels.Length != LegacyHandCount))
                 throw new ArgumentException("Saved dungeon dimensions or progress are invalid.");
 
             var rooms = save.Rooms.Select(LoadRoom).ToArray();
@@ -131,9 +138,9 @@ namespace PokerDungeon.Application.Growth
                 (save.LastRoomId != 0 && save.LastRoomId < highestId) ||
                 save.Slots.Any(id => id != 0 && !ids.Contains(id)) ||
                 save.Slots.Where(id => id > 0).Distinct().Count() != save.Slots.Count(id => id > 0) ||
-                save.HandLevels.Any(level => level < 0))
+                save.HandLevels.Take(_handLevels.Length).Any(level => level < 0))
                 throw new ArgumentException("Saved rooms or hand levels are invalid.");
-            var multipliers = save.HandMultipliers.Select(Decode).ToArray();
+            var multipliers = save.HandMultipliers.Take(_handMultipliers.Length).Select(Decode).ToArray();
             if (multipliers.Any(value => value <= 0)) throw new ArgumentException("Saved hand multipliers are invalid.");
             var cloverBonus = string.IsNullOrEmpty(save.CloverWeightBonus) ? 0 : Decode(save.CloverWeightBonus);
             if (cloverBonus < 0 || cloverBonus > int.MaxValue)
@@ -177,6 +184,7 @@ namespace PokerDungeon.Application.Growth
             HeroesDefeated = save.HeroesDefeated;
             DrawCount = save.DrawCount;
             _battleNumber = save.BattleNumber;
+            _runSeed = save.HasRunSeed ? save.RunSeed : (int?)null;
             _nextRound = save.NextRound;
             _lastRoomId = Math.Max(save.LastRoomId, highestId);
             _automatedRound = save.AutomatedRound;
@@ -191,7 +199,7 @@ namespace PokerDungeon.Application.Growth
             if (CoreHealth > 0) BuildDefinition();
             foreach (var wave in waves)
                 _waves.Add(new DungeonWave(wave.Round, wave.BattleNumber,
-                    _createCombat(BuildDefinition(round: wave.Round), wave.BattleNumber)));
+                    _createCombat(BuildDefinition(round: wave.Round), wave.BattleNumber, _runSeed)));
             for (var i = 0; i < rewards.Length; i++)
                 _pendingBossRewards.Enqueue(((RoomRarity)rewards[i].MinimumRarity, rewardLuck[i]));
         }
@@ -230,9 +238,20 @@ namespace PokerDungeon.Application.Growth
             var pool = hasPool ? new WeightedCardPool(_template.Cards,
                 room.Pool.Select(card => new CardPoolEntry(card.Id, card.Weight)).ToArray()) : null;
             var fixedCard = hasPool ? null : _template.Cards.GetCard(room.FixedCard).CardId;
-            return new RoomInstance(room.Id, room.Name, (RoomRarity)room.Rarity, room.BaseAttack, fixedCard,
-                hasPool ? room.PoolId : null, pool, room.ReforgeCount,
-                new RoomEffect((RoomEffectKind)room.Effect, Decode(room.EffectAmount)), room.InvestedGold);
+            var name = room.Name;
+            RoomEffect effect;
+            if (room.Effect == LegacyCloneEffect)
+            {
+                var explosion = Rules.ShopRooms.FirstOrDefault(template => template.Effect.Kind == RoomEffectKind.Explosion);
+                name = explosion?.Name ?? "폭발의 방";
+                effect = explosion?.Effect ?? new RoomEffect(RoomEffectKind.Explosion, 0.15m);
+            }
+            else
+            {
+                effect = new RoomEffect((RoomEffectKind)room.Effect, Decode(room.EffectAmount));
+            }
+            return new RoomInstance(room.Id, name, (RoomRarity)room.Rarity, room.BaseAttack, fixedCard,
+                hasPool ? room.PoolId : null, pool, room.ReforgeCount, effect, room.InvestedGold);
         }
 
         private RelicDefinition LoadRelic(string id) =>

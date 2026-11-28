@@ -2,7 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using PokerDungeon.Application.Combat;
 using PokerDungeon.Application.Growth;
+using PokerDungeon.Domain.Combat;
 using PokerDungeon.Domain.Poker;
 using PokerDungeon.Infrastructure.Data;
 using UnityEditor;
@@ -102,6 +104,86 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(restored.DrawCount, Is.Zero);
             Assert.That(restored.GrandChampionsDefeated, Is.Zero);
             Assert.That(restored.CurrentDrawPrice, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void OlderCloneAndSpecialHandSaveKeepsOwnedRoomsOffersAndStandardUpgrades()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<BasicDungeonDataAsset>(
+                "Assets/_Game/Data/ScriptableObjects/BasicDungeonData.asset");
+            var definition = data.LoadDefinition();
+            var save = data.CreateRun(definition).Capture();
+            save.Gold = 90;
+            save.Round = 11;
+            save.LastRoomId = 1;
+            save.Slots[0] = 1;
+            save.Rooms = new[]
+            {
+                new RoomSnapshot { Id = 1, Name = "복제의 방", BaseAttack = 18, FixedCard = "AS",
+                    Rarity = (int)RoomRarity.Rare, Effect = 4, EffectAmount = "0", InvestedGold = 32 }
+            };
+            save.HandLevels[(int)PokerHand.HighCard] = 2;
+            save.HandMultipliers[(int)PokerHand.HighCard] = "1.44";
+            save.HandLevels = save.HandLevels.Concat(new[] { 7, 8, 9 }).ToArray();
+            save.HandMultipliers = save.HandMultipliers.Concat(new[] { "65", "80", "100" }).ToArray();
+            save.HasMerchant = true;
+            save.MerchantRoom = new OfferSnapshot
+            {
+                Price = 32, Room = new RoomSnapshot { Name = "복제의 방", BaseAttack = 18, FixedCard = "KD",
+                    Rarity = (int)RoomRarity.Rare, Effect = 4, EffectAmount = "0" }
+            };
+            var restored = data.CreateRun(definition);
+            restored.Restore(JsonUtility.FromJson<DungeonRunSnapshot>(JsonUtility.ToJson(save)));
+            var room = restored.GetRoomAt(0);
+            Assert.That((room.Id, room.Name, room.FixedCardId, room.Rarity, room.InvestedGold, room.Effect.Kind, room.Effect.Amount),
+                Is.EqualTo((1, "폭발의 방", "AS", RoomRarity.Rare, 32L, RoomEffectKind.Explosion, 0.15m)));
+            Assert.That(restored.MerchantRoom.Room.Effect.Kind, Is.EqualTo(RoomEffectKind.Explosion));
+            Assert.That(restored.MerchantRoom.Price, Is.EqualTo(32));
+            Assert.That(restored.Gold, Is.EqualTo(90));
+            Assert.That(restored.Round, Is.EqualTo(11));
+            Assert.That(restored.GetHandLevel(PokerHand.HighCard), Is.EqualTo(2));
+            Assert.That(restored.GetHandMultiplier(PokerHand.HighCard), Is.EqualTo(1.44m));
+            Assert.That(restored.Capture().HandLevels, Has.Length.EqualTo(10));
+            Assert.That(restored.TryStartCombat(out _), Is.True);
+            AdvanceToFirstReveal(restored);
+            Assert.That(restored.ActiveCombat.Events.Any(item => item.Kind == CombatEventKind.Explosion), Is.True);
+        }
+
+        [Test]
+        public void RestoringPendingWaveUsesTheSavedRunSeedEvenWhenTheNewInstanceHasAnotherSeed()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<BasicDungeonDataAsset>(
+                "Assets/_Game/Data/ScriptableObjects/BasicDungeonData.asset");
+            var definition = data.LoadDefinition();
+            var run = data.CreateRun(definition, runSeed: 0);
+            Assert.That(run.TryDrawRoom(out var room), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.TryPlace(room.Id, 0), Is.EqualTo(GrowthResult.Success));
+            var layout = run.Capture();
+            layout.Rooms[0].FixedCard = null;
+            layout.Rooms[0].PoolId = "seed-test";
+            layout.Rooms[0].Pool = definition.Cards.Cards.Take(4)
+                .Select(card => new PoolCardSnapshot { Id = card.CardId, Weight = 1 }).ToArray();
+            run = data.CreateRun(definition, runSeed: 0);
+            run.Restore(layout);
+            Assert.That(run.TryStartCombat(out _), Is.True);
+            var saved = JsonUtility.FromJson<DungeonRunSnapshot>(JsonUtility.ToJson(run.Capture()));
+            Assert.That(saved.HasRunSeed, Is.True);
+            Assert.That(saved.RunSeed, Is.Zero);
+            var expected = AdvanceToFirstReveal(run);
+
+            var restored = data.CreateRun(definition, runSeed: 8000);
+            restored.Restore(saved);
+            Assert.That(restored.ActiveWaves.Single().Round, Is.EqualTo(1));
+            Assert.That(restored.Capture().RunSeed, Is.Zero);
+            Assert.That(AdvanceToFirstReveal(restored), Is.EqualTo(expected));
+        }
+
+        private static string AdvanceToFirstReveal(DungeonRun run)
+        {
+            var wave = run.ActiveWaves.Single();
+            Assert.That(run.TryAdvanceWave(wave), Is.True);
+            Assert.That(run.TryAdvanceWave(wave), Is.True);
+            return wave.Combat.Events.Single(item => item.Kind == CombatEventKind.CardRevealed).Card.CardId;
         }
     }
 }

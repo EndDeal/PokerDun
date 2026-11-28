@@ -8,7 +8,7 @@ namespace PokerDungeon.Domain.Poker
     {
         private const int HandSize = 5;
 
-        public static PokerHand Evaluate(IReadOnlyList<CardData> cards, bool allowCopies = false)
+        public static PokerHand Evaluate(IReadOnlyList<CardData> cards)
         {
             if (cards == null)
             {
@@ -32,7 +32,7 @@ namespace PokerDungeon.Domain.Poker
                     throw new ArgumentException("The hand contains an uninitialized card.", nameof(cards));
                 }
 
-                if (!faces.Add((card.Rank, card.Suit)) && !allowCopies)
+                if (!faces.Add((card.Rank, card.Suit)))
                 {
                     // A standard hand must contain five distinct card faces.
                     throw new ArgumentException($"The hand contains duplicate rank and suit at card '{card.CardId}'.", nameof(cards));
@@ -46,7 +46,6 @@ namespace PokerDungeon.Domain.Poker
             var pairCount = 0;
             var hasThree = false;
             var hasFour = false;
-            var hasFive = false;
             var lowestRank = (int)CardRank.King;
             var highestRank = (int)CardRank.Ace;
 
@@ -64,10 +63,7 @@ namespace PokerDungeon.Domain.Poker
                 pairCount += count == 2 ? 1 : 0;
                 hasThree |= count == 3;
                 hasFour |= count == 4;
-                hasFive |= count == 5;
             }
-            if (hasFive) return flush ? PokerHand.FlushFive : PokerHand.FiveOfAKind;
-            if (flush && hasThree && pairCount == 1) return PokerHand.FlushHouse;
 
             var aceHigh = distinctRanks == HandSize
                 && rankCounts[(int)CardRank.Ace] == 1

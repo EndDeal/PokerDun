@@ -16,7 +16,6 @@ namespace PokerDungeon.Application.Combat
         private readonly List<CardData> _zoneCards = new List<CardData>(DungeonDefinition.CompleteZoneSize);
         private readonly HashSet<string> _excludedCards = new HashSet<string>(StringComparer.Ordinal);
         private DungeonDefinition.ZoneLayout _zone;
-        private bool _hasCopiedCards;
         private int _activeCount;
 
         public DungeonCombat(DungeonDefinition definition, IRandomSource random)
@@ -98,7 +97,6 @@ namespace PokerDungeon.Application.Combat
             {
                 _zone = nextZone;
                 _zoneCards.Clear();
-                _hasCopiedCards = false;
                 _excludedCards.Clear();
                 _excludedCards.UnionWith(_zone.ReservedCards);
                 ClearEffects();
@@ -182,7 +180,7 @@ namespace PokerDungeon.Application.Combat
 
         private void ResolveZoneAttack()
         {
-            var hand = PokerEvaluator.Evaluate(_zoneCards, _hasCopiedCards);
+            var hand = PokerEvaluator.Evaluate(_zoneCards);
             var hits = new List<CombatHit>(_activeCount);
             foreach (var hero in _heroes)
             {
@@ -197,19 +195,13 @@ namespace PokerDungeon.Application.Combat
             var index = roomIndex - _zone.StartRoom;
             if (index < _zoneCards.Count) return _zoneCards[index];
 
-            var card = DrawZoneCard(_definition.Rooms[roomIndex], _zoneCards, _generator, _excludedCards, ref _hasCopiedCards);
+            var card = DrawZoneCard(_definition.Rooms[roomIndex], _generator, _excludedCards);
             _zoneCards.Add(card);
             return card;
         }
 
-        internal static CardData DrawZoneCard(RoomDefinition room, IReadOnlyList<CardData> priorCards,
-            CardGenerator generator, ISet<string> excludedCards, ref bool hasCopiedCards)
+        internal static CardData DrawZoneCard(RoomDefinition room, CardGenerator generator, ISet<string> excludedCards)
         {
-            if (room.Effect.Kind == RoomEffectKind.Clone && priorCards.Count > 0)
-            {
-                hasCopiedCards = true;
-                return priorCards[priorCards.Count - 1];
-            }
             if (room.FixedCardId != null) return generator.GenerateFixed(room.FixedCardId);
             if (generator.TryGenerateWeighted(room.Pool, excludedCards, out var card))
             {

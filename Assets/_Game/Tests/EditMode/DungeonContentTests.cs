@@ -40,27 +40,6 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(room1Events, Is.EqualTo(new[] { CombatEventKind.CardRevealed, CombatEventKind.PeriodicDamage, CombatEventKind.RoomAttacked }));
         }
 
-        [Test]
-        public void CopyRoomsEnableSpecialHandsInActualCombat()
-        {
-            var cards = new[] { "AS", "2H", "3D", "4C", "5D" };
-            var rooms = cards.Select((card, index) => new RoomDefinition($"room-{index}", 10, 1, card,
-                index == 0 ? default : new RoomEffect(RoomEffectKind.Clone, 0))).ToArray();
-            var result = Play(rooms).Single(item => item.Kind == CombatEventKind.ZoneAttacked);
-            Assert.That(result.Hand, Is.EqualTo(PokerHand.FlushFive));
-            Assert.That(result.Amount, Is.EqualTo(7500));
-        }
-
-        [TestCase("AS AS AH AD AC", PokerHand.FiveOfAKind)]
-        [TestCase("AS AS AS 2S 2S", PokerHand.FlushHouse)]
-        [TestCase("AS AS AS AS AS", PokerHand.FlushFive)]
-        public void SpecialHandsRequireExplicitCopyPermission(string ids, PokerHand expected)
-        {
-            var cards = ids.Split(' ').Select(_data.Cards.GetCard).ToArray();
-            Assert.Throws<System.ArgumentException>(() => PokerEvaluator.Evaluate(cards));
-            Assert.That(PokerEvaluator.Evaluate(cards, allowCopies: true), Is.EqualTo(expected));
-        }
-
         private List<CombatEvent> Play(RoomDefinition[] rooms)
         {
             var definition = new DungeonDefinition(rooms, _data.Cards, hand => (decimal)_data.GetBaseMultiplier(hand),

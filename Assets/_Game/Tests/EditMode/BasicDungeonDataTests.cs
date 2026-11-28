@@ -26,6 +26,10 @@ namespace PokerDungeon.Tests.EditMode
             }
             Assert.That(run.Gold, Is.Zero);
             Assert.That(run.CurrentDrawPrice, Is.EqualTo(16));
+
+            var otherRun = asset.CreateRun(asset.LoadDefinition(), runSeed: 99999);
+            Assert.That(otherRun.TryDrawRoom(out var otherRoom), Is.EqualTo(GrowthResult.Success));
+            Assert.That(otherRoom.FixedCardId, Is.Not.EqualTo(run.Rooms[0].FixedCardId));
             Assert.That(run.TryStartCombat(out var dungeon), Is.True);
             Assert.That(dungeon.Rooms.Count, Is.EqualTo(3));
             var attacked = false;

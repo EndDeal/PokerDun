@@ -2,7 +2,7 @@ using System;
 
 namespace PokerDungeon.Domain.Combat
 {
-    public enum RoomEffectKind { Direct, Burn, Poison, Curse, Clone, Explosion }
+    public enum RoomEffectKind { Direct = 0, Burn = 1, Poison = 2, Curse = 3, Explosion = 5 }
 
     public readonly struct RoomEffect
     {

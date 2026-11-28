@@ -135,6 +135,7 @@ namespace PokerDungeon.Presentation.Dungeon
         }
 
         private bool IsSettingsOpen => _settingsOverlay != null && _settingsOverlay.activeSelf;
+        private bool IsCombatPaused => IsSettingsOpen || (_campaignHud != null && _campaignHud.PausesCombat);
 
         private void ToggleSettings()
         {
@@ -183,7 +184,7 @@ namespace PokerDungeon.Presentation.Dungeon
                     if (_run.ActiveCombat == null) _hud.ShowSlotPreview(slot);
                 });
             _controls.SetAsLastSibling();
-            _campaignHud = new CampaignHud((RectTransform)transform, _font, _run, () =>
+            _campaignHud = new CampaignHud((RectTransform)transform, _font, _run, _definition.Cards, () =>
             {
                 _campaignHud.Close();
                 if (_run.ActiveCombat == null) RefreshPlanningBoard();
@@ -377,6 +378,7 @@ namespace PokerDungeon.Presentation.Dungeon
         {
             while (_run.ActiveWaves.Count > 0)
             {
+                while (IsCombatPaused) yield return null;
                 var wave = _focusedWave;
                 var combat = wave.Combat;
                 var moving = _run.ActiveWaves.ToArray();
@@ -496,10 +498,10 @@ namespace PokerDungeon.Presentation.Dungeon
         private IEnumerator WaitDuringPlay(float seconds)
         {
             var elapsed = 0f;
-            while (elapsed < seconds || IsSettingsOpen)
+            while (elapsed < seconds || IsCombatPaused)
             {
                 yield return null;
-                if (!IsSettingsOpen) elapsed += Time.unscaledDeltaTime * _automation.Speed;
+                if (!IsCombatPaused) elapsed += Time.unscaledDeltaTime * _automation.Speed;
             }
         }
 
@@ -510,7 +512,7 @@ namespace PokerDungeon.Presentation.Dungeon
             var moved = false;
             while (elapsed < _travelSeconds)
             {
-                if (IsSettingsOpen)
+                if (IsCombatPaused)
                 {
                     yield return null;
                     continue;
@@ -538,7 +540,7 @@ namespace PokerDungeon.Presentation.Dungeon
                 }
                 yield return null;
             }
-            while (IsSettingsOpen) yield return null;
+            while (IsCombatPaused) yield return null;
         }
 
         private IEnumerator AnimateImpact(CombatEvent item)
@@ -550,7 +552,7 @@ namespace PokerDungeon.Presentation.Dungeon
                 _hud.AnimateImpact(item.Kind, strength);
                 _growthHud.AnimateSlot(strength);
                 yield return null;
-                if (!IsSettingsOpen) elapsed += Time.unscaledDeltaTime * _automation.Speed;
+                if (!IsCombatPaused) elapsed += Time.unscaledDeltaTime * _automation.Speed;
             }
             _hud.AnimateImpact(item.Kind, 0);
             _growthHud.AnimateSlot(0);

@@ -32,8 +32,8 @@ namespace PokerDungeon.Infrastructure.Data
         [SerializeField] private int _seed = 42;
         [Header("성장 검증 설정")]
         [SerializeField] private RarityRow[] _rarities = {
-            new RarityRow(1f, 10, 65), new RarityRow(1.25f, 20, 22), new RarityRow(1.6f, 36, 9),
-            new RarityRow(2.1f, 60, 3), new RarityRow(2.8f, 100, 1), new RarityRow(3.7f, 0, 1)
+            new RarityRow(1f, 10, 65, 5, 6), new RarityRow(1.25f, 20, 22, 14, 10), new RarityRow(1.6f, 36, 9, 28, 16),
+            new RarityRow(2.1f, 60, 3, 52, 24), new RarityRow(2.8f, 100, 1, 90, 36), new RarityRow(3.7f, 0, 1, 150, 50)
         };
         [SerializeField] private ShopRoomRow[] _shopRooms = {
             new ShopRoomRow { Name = "가시의 방", BaseAttack = 10, BasePrice = 12 }
@@ -147,7 +147,7 @@ namespace PokerDungeon.Infrastructure.Data
         private GrowthRules LoadGrowthRules(PokerData poker)
         {
             var tiers = Array.ConvertAll(_rarities,
-                row => new RarityRule((decimal)row.AttackMultiplier, row.PromotionPrice, row.ShopWeight));
+                row => new RarityRule((decimal)row.AttackMultiplier, row.PromotionPrice, row.ShopWeight, row.SalePrice, row.ReforgePrice));
             var offers = Array.ConvertAll(_shopRooms, row => LoadShopRoom(poker, row));
             return new GrowthRules(tiers, offers, _drawPrice, _merchantRarityPrice,
                 _reforgeBasePrice, _reforgePriceStep, _handBasePrice, _handPriceStep, (decimal)_handUpgradeBonus, _startingGold,
@@ -209,16 +209,20 @@ namespace PokerDungeon.Infrastructure.Data
         [Serializable]
         private struct RarityRow
         {
-            public RarityRow(float attackMultiplier, int promotionPrice, int shopWeight)
+            public RarityRow(float attackMultiplier, int promotionPrice, int shopWeight, int salePrice = 0, int reforgePrice = 0)
             {
                 AttackMultiplier = attackMultiplier;
                 PromotionPrice = promotionPrice;
                 ShopWeight = shopWeight;
+                SalePrice = salePrice;
+                ReforgePrice = reforgePrice;
             }
 
             public float AttackMultiplier;
             public int PromotionPrice;
             public int ShopWeight;
+            public int SalePrice;
+            public int ReforgePrice;
         }
 
         [Serializable]

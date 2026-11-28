@@ -140,7 +140,18 @@ namespace PokerDungeon.Application.Growth
         public int GetPromotionPrice(RoomInstance room) => Rules.Rarities[(int)room.Rarity].PromotionPrice;
         public long GetMerchantPromotionPrice(RoomInstance room) =>
             Math.Max(1, (long)GetPromotionPrice(room) * (100 - (_campaign?.MerchantPromotionDiscount ?? 0)) / 100);
-        public long GetReforgePrice(RoomInstance room) => Rules.ReforgeBasePrice + (long)Rules.ReforgePriceStep * room.ReforgeCount;
+        public long GetSalePrice(RoomInstance room)
+        {
+            var raritySalePrice = Rules.Rarities[(int)room.Rarity].SalePrice;
+            return raritySalePrice > 0 ? raritySalePrice : room.SalePrice;
+        }
+
+        public long GetReforgePrice(RoomInstance room)
+        {
+            var rarityReforgePrice = Rules.Rarities[(int)room.Rarity].ReforgePrice;
+            var basePrice = rarityReforgePrice > 0 ? rarityReforgePrice : Rules.ReforgeBasePrice;
+            return basePrice + (long)Rules.ReforgePriceStep * room.ReforgeCount;
+        }
         public decimal GetHandMultiplier(PokerHand hand) => _handMultipliers[(int)hand];
         public int GetHandLevel(PokerHand hand) => _handLevels[(int)hand];
         public long GetHandPrice(PokerHand hand) => Rules.HandBasePrice + (long)Rules.HandPriceStep * GetHandLevel(hand);
@@ -418,7 +429,7 @@ namespace PokerDungeon.Application.Growth
             if (!CanUseRoom(null, slot)) return GrowthResult.InvalidLayout;
             if (slot >= 0) _slots[slot] = 0;
             _rooms.Remove(room);
-            refund = Math.Min(long.MaxValue - Gold, room.SalePrice);
+            refund = Math.Min(long.MaxValue - Gold, GetSalePrice(room));
             _bankedGold += refund;
             return GrowthResult.Success;
         }

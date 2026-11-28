@@ -357,7 +357,7 @@ namespace PokerDungeon.Presentation.Dungeon
             Label(room.Name, 730, 305, 350, 40, 26, Ink);
             Label($"{RarityName(room.Rarity)} · 공격 {CombatMath.FormatCompact(_run.GetRoomAttack(room))}", 730, 259, 350, 35, 23, RarityColor(room.Rarity));
             Label($"{EffectLabel(room.Effect.Kind)} · {(room.Pool == null ? "고정 패" : "확률 패")}", 730, 220, 350, 36, 19, Muted);
-            Label($"누적 투자 {CombatMath.FormatCompact(room.InvestedGold)} G", 730, 179, 350, 36, 21, Gold);
+            Label($"희귀도 판매가 {CombatMath.FormatCompact(_run.GetSalePrice(room))} G", 730, 179, 350, 36, 21, Gold);
             if (room.Pool != null)
             {
                 var candidates = room.Pool.GetEntries().Where(entry => entry.Weight > 0).ToArray();
@@ -378,7 +378,7 @@ namespace PokerDungeon.Presentation.Dungeon
                 canEditRoom && room.Rarity != RoomRarity.Mythic && _run.SpendableGold >= _run.GetPromotionPrice(room));
             Button("Reforge Room", $"카드 재부여 · {CombatMath.FormatCompact(_run.GetReforgePrice(room))} G", 730, -52, 321,
                 () => Apply(_run.TryReforge(room.Id), "카드를 재부여했습니다."), canEditRoom && _run.SpendableGold >= _run.GetReforgePrice(room));
-            Button("Sell Room", $"{(_confirmSale ? "판매 확인" : "판매")} · +{CombatMath.FormatCompact(room.SalePrice)} G", 730, -103, 321,
+            Button("Sell Room", $"{(_confirmSale ? "판매 확인" : "판매")} · +{CombatMath.FormatCompact(_run.GetSalePrice(room))} G", 730, -103, 321,
                 () => Sell(room), _run.CoreHealth > 0, _confirmSale);
             if (slot >= 0)
                 Button("Stow Room", "핸드로 이동", 730, -154, 321,
@@ -501,7 +501,7 @@ namespace PokerDungeon.Presentation.Dungeon
             if (!_confirmSale)
             {
                 _confirmSale = true;
-                _feedback = $"{room.Name} 판매 · 환급 {CombatMath.FormatCompact(room.SalePrice)} 골드";
+                _feedback = $"{room.Name} 판매 · 환급 {CombatMath.FormatCompact(_run.GetSalePrice(room))} 골드";
                 Render();
                 return;
             }

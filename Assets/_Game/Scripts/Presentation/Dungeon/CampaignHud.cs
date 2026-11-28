@@ -1,5 +1,6 @@
 using System;
 using PokerDungeon.Application.Growth;
+using PokerDungeon.Domain.Cards;
 using PokerDungeon.Domain.Combat;
 using TMPro;
 using UnityEngine;
@@ -14,6 +15,7 @@ namespace PokerDungeon.Presentation.Dungeon
         private readonly RectTransform _root;
         private readonly TMP_FontAsset _font;
         private readonly DungeonRun _run;
+        private readonly CardCatalog _cards;
         private readonly Action _returnToGrowth;
         private readonly Action _save;
         private RectTransform _board;
@@ -23,10 +25,11 @@ namespace PokerDungeon.Presentation.Dungeon
         private bool _collapsed;
         private bool _showingMerchant;
 
-        public CampaignHud(RectTransform canvas, TMP_FontAsset font, DungeonRun run, Action returnToGrowth, Action save)
+        public CampaignHud(RectTransform canvas, TMP_FontAsset font, DungeonRun run, CardCatalog cards, Action returnToGrowth, Action save)
         {
             _run = run;
             _font = font;
+            _cards = cards;
             _returnToGrowth = returnToGrowth;
             _save = save;
             _backdrop = DungeonHud.Block(canvas, "Campaign Screen", 0, 0, 0, 0, new Color32(13, 24, 25, 220));
@@ -36,6 +39,8 @@ namespace PokerDungeon.Presentation.Dungeon
             _root.anchorMax = Vector2.one;
             Close();
         }
+
+        public bool PausesCombat => _root.gameObject.activeSelf && (!_showingMerchant || !_collapsed);
 
         public void Close()
         {
@@ -120,9 +125,13 @@ namespace PokerDungeon.Presentation.Dungeon
             var stockRelic = _run.MerchantRelic;
             if (room != null)
             {
-                MerchantOffer(-240, room.Room.Name, $"공격력 {CombatMath.FormatCompact(_run.GetRoomAttack(room.Room))} · {GrowthHud.RarityName(room.Room.Rarity)}",
+                var cardLabel = room.Room.FixedCardId != null
+                    ? $"카드 {DungeonHud.FormatCard(_cards.GetCard(room.Room.FixedCardId))}"
+                    : "확률 " + string.Join(" · ", RoomCardView.FormatPoolPreview(room.Room.Pool));
+                MerchantOffer(-240, room.Room.Name,
+                    $"공격력 {CombatMath.FormatCompact(_run.GetRoomAttack(room.Room))} · {GrowthHud.RarityName(room.Room.Rarity)}",
                     "Buy Merchant Room", $"{CombatMath.FormatCompact(room.Price)} 골드 · 구매", () => Buy(_run.TryBuyMerchantRoom(room)),
-                    _run.SpendableGold >= room.Price && _run.HandCount < DungeonRun.HandCapacity);
+                    _run.SpendableGold >= room.Price && _run.HandCount < DungeonRun.HandCapacity, cardLabel);
             }
             if (stockRelic != null)
             {
@@ -183,11 +192,14 @@ namespace PokerDungeon.Presentation.Dungeon
             else Open();
         }
 
-        private void MerchantOffer(float x, string title, string description, string id, string actionText, Action action, bool enabled)
+        private void MerchantOffer(float x, string title, string description, string id, string actionText,
+            Action action, bool enabled, string cardPreview = null)
         {
             DungeonHud.Block(_board, title + " Panel", x, 64, 446, 160, Panel);
-            Label(title, x, 112, 410, 28, Gold);
-            Label(description, x, 76, 410, 20, Ink);
+            Label(title, x, 118, 410, 28, Gold);
+            Label(description, x, cardPreview == null ? 76 : 84, 410, 20, Ink);
+            if (cardPreview != null)
+                Label(cardPreview, x, 58, 410, 18, Ink).gameObject.name = "Merchant Card Preview";
             Button(id, actionText, x, 24, 288, action, enabled);
         }
 
@@ -199,7 +211,7 @@ namespace PokerDungeon.Presentation.Dungeon
             Button(id, actionText, x, -39, 288, action);
         }
 
-        private void Label(string value, float x, float y, float width, float size, Color color) =>
+        private TMP_Text Label(string value, float x, float y, float width, float size, Color color) =>
             DungeonHud.CreateLabel(_board, _font, value, x, y, width, size * 1.5f, size, color, TextAlignmentOptions.Center);
 
         private void Button(string id, string text, float x, float y, float width, Action action, bool enabled = true) =>

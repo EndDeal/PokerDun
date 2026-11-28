@@ -280,6 +280,66 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator BossRewardAndMerchantPauseTheNextWaveUntilTheOverlayIsClosed()
+        {
+            if (!UnityEngine.Application.isBatchMode)
+                Assert.Ignore("Run with -batchmode to isolate the dungeon from the player's save.");
+
+            yield return SceneManager.LoadSceneAsync("Assets/_Game/Scenes/Dungeon.unity");
+            yield return Until(() => GameObject.Find("Draw Room") != null);
+            var view = UnityEngine.Object.FindAnyObjectByType<DungeonCombatView>();
+            var run = GetRun(view);
+            var state = run.Capture();
+            state.Round = 5;
+            state.LastRoomId = 1;
+            state.Slots[0] = 1;
+            state.Rooms = new[]
+            {
+                new RoomSnapshot
+                {
+                    Id = 1, Name = "가시의 방", BaseAttack = 350, EffectAmount = "0", PoolId = "test-preview",
+                    Pool = new[] { "2D", "3C", "4H", "5S" }
+                        .Select(card => new PoolCardSnapshot { Id = card, Weight = 1 }).ToArray()
+                }
+            };
+            RestoreScene(view, run, state);
+            var cardFace = GameObject.Find("Room 1").transform.Find("Room panel");
+            Assert.That(cardFace.Find("Top Rank").GetComponent<TMP_Text>().text, Is.EqualTo("2♦ 3♣"));
+            Assert.That(cardFace.Find("Bottom Rank").GetComponent<TMP_Text>().text, Is.EqualTo("4♥ 5♠"));
+
+            Click("Start Battle");
+            Click("Start Battle");
+            yield return Until(() => GameObject.Find("Select Relic 1") != null && run.ActiveWaves.Count == 1);
+            var nextWave = run.ActiveWaves.Single();
+            Assert.That(nextWave.Round, Is.EqualTo(6));
+            var entryStep = nextWave.Combat.Step;
+            yield return new WaitForSecondsRealtime(0.8f);
+            Assert.That(nextWave.Combat.Step, Is.EqualTo(entryStep));
+
+            Click("Select Relic 1");
+            yield return null;
+            var stock = run.MerchantRoom.Room;
+            var preview = TextOf("Merchant Card Preview");
+            Assert.That(preview, Does.StartWith(stock.FixedCardId != null ? "카드 " : "확률 "));
+            yield return new WaitForSecondsRealtime(0.8f);
+            Assert.That(nextWave.Combat.Step, Is.EqualTo(entryStep));
+            var hero = (RectTransform)GameObject.Find("Hero 1").transform;
+            var entrance = hero.anchoredPosition;
+            ClickFromRaycast(AssertRaycastReaches("Collapse Merchant"));
+            yield return Until(() => hero.anchoredPosition != entrance);
+            Assert.That(GameObject.Find("Expand Merchant"), Is.Not.Null);
+
+            Click("Codex");
+            Click("Owned Relics");
+            var inventoryStep = nextWave.Combat.Step;
+            yield return new WaitForSecondsRealtime(0.8f);
+            Assert.That(GameObject.Find("Leave Relics"), Is.Not.Null);
+            Assert.That(nextWave.Combat.Step, Is.EqualTo(inventoryStep));
+            Click("Leave Relics");
+            yield return Until(() => nextWave.Combat.Step > inventoryStep);
+        }
+
+        [UnityTest]
         public IEnumerator Round25ShowsTheSoloGrandChampionAndKeepsPreparationAccessibleAroundTheMerchant()
         {
             if (!UnityEngine.Application.isBatchMode)

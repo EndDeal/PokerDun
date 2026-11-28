@@ -54,21 +54,33 @@ MonoBehaviour:
   - AttackMultiplier: 1
     PromotionPrice: 10
     ShopWeight: 65
+    SalePrice: 5
+    ReforgePrice: 6
   - AttackMultiplier: 1.25
     PromotionPrice: 20
     ShopWeight: 22
+    SalePrice: 14
+    ReforgePrice: 10
   - AttackMultiplier: 1.6
     PromotionPrice: 36
     ShopWeight: 9
+    SalePrice: 28
+    ReforgePrice: 16
   - AttackMultiplier: 2.1
     PromotionPrice: 60
     ShopWeight: 3
+    SalePrice: 52
+    ReforgePrice: 24
   - AttackMultiplier: 2.8
     PromotionPrice: 100
     ShopWeight: 1
+    SalePrice: 90
+    ReforgePrice: 36
   - AttackMultiplier: 3.7
     PromotionPrice: 0
     ShopWeight: 1
+    SalePrice: 150
+    ReforgePrice: 50
   _shopRooms:
   - Name: 가시의 방
     BaseAttack: 10
@@ -77,7 +89,7 @@ MonoBehaviour:
   - Name: 화염의 방
     BaseAttack: 14
     BasePrice: 17
-    PoolId: ''
+    PoolId: basic-dungeon
     Effect: 1
     EffectAmount: 0.3
   - Name: 독거미 둥지
@@ -89,13 +101,13 @@ MonoBehaviour:
   - Name: 리치의 서재
     BaseAttack: 13
     BasePrice: 20
-    PoolId: ''
+    PoolId: basic-dungeon
     Effect: 3
     EffectAmount: 0.1
   - Name: 폭발의 방
     BaseAttack: 12
     BasePrice: 18
-    PoolId: ''
+    PoolId: basic-dungeon
     Effect: 5
     EffectAmount: 0.15
   _drawPrice: 10

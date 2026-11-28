@@ -292,3 +292,44 @@ Windows의 Unity 6000.6.11f1에서 `Assets/_Game` 파일 145개를 SHA-256으로
 | Windows x64 | Dungeon 씬을 포함한 독립 실행 빌드 성공. 플레이어를 배치 모드로 8초간 실행하고 시작 예외가 없는지 확인했다. |
 
 로그와 XML은 `Logs/PokerDungeon-v0.4-FullVerification/`에 있다.
+
+## 2026-11-28 · 보부상 카드 정보·일시정지·확률 패 비중 확대 검증
+
+`CampaignHud`, `DungeonCombatView`, `BasicDungeonData.asset`, `BasicDungeonDataTests` 수정 후 격리된 복사본에서 EditMode 및 PlayMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 130개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+| 전체 Play Mode | 6개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/EditMode-Peddler.*`, `Logs/PlayMode-Peddler.*`에 있다.
+
+## 2026-11-28 · 확률 패 카드 후보 미리 보기 검증
+
+`RoomCardView.cs` 수정 후 격리된 복사본에서 PlayMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Play Mode | 6개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+로그와 XML은 `Logs/PlayMode-PoolCard.log`, `Logs/PlayMode-PoolCard.xml`에 있다.
+
+## 2026-11-28 · 희귀도 기반 방 판매가·카드 재부여 비용 검증
+
+`GrowthRules`, `DungeonRun`, `BasicDungeonDataAsset`, `BasicDungeonData.asset`, `GrowthHud`, `DungeonGrowthTests` 수정 후 격리된 복사본(`C:\Temp\pd-rarity-price`)에서 EditMode 및 PlayMode 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 131개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+| 전체 Play Mode | 6개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
+
+## 2026-11-28 · 후보 표시, 보상 창 일시 정지, 희귀도 가격 회귀
+
+Unity 6000.6.11f1에서 `Assets/_Game` 파일 145개의 SHA-256을 대조한 복사본으로 검증했다.
+
+| 검사 | 결과 |
+|---|---|
+| 전체 Edit Mode | 131개 통과. 희귀도 6단계의 판매가와 일반 재부여 기본 비용, 실제 재부여 후 추가 비용, 판매 골드 정산을 확인했다. |
+| 전체 Play Mode | 7개 통과. 확률 패 후보와 보부상 진열 카드 표시를 확인했다. 유물 선택·보부상·보유 유물 화면에서 웨이브가 멈추고, 보부상을 접거나 보유 유물 화면을 닫으면 다시 진행했다. |
+
+두 실행 모두 실패·건너뜀 없이 종료 코드 0을 기록했다. 로그와 XML은 `Logs/PokerDun-v0.4-MerchantAndRarity/` 및 `Logs/PokerDun-v0.4-MerchantAndRarity-Prices/`에 있다.

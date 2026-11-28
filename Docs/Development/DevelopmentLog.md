@@ -179,3 +179,23 @@
 
 - 별도 로컬 Unity 프로젝트를 최신 소스로 갱신했다. 기존 TMP 폰트 변경과 시작 안내창 설정을 보존했다.
 - Unity 임포트, Edit Mode 130개, Play Mode 6개, Windows x64 빌드와 배치 모드 시작 실행을 확인했다. [테스트 결과](../Testing/TestResults.md)
+
+## 2026-11-28 · 보부상 카드 정보·일시정지·확률 패 비중 확대
+
+- **범위** · `CampaignHud.cs`에 `CardCatalog`를 연결해 보부상 방 진열 시 고정 카드 숫자·문양 또는 확률 패 후보를 표시하도록 수정했다. `DungeonCombatView.cs`에는 `IsCombatPaused`(`IsSettingsOpen || _campaignHud.IsExpanded`)를 적용해 보부상·유물 창이 열려 있는 동안 전투 진행을 일시정지하도록 했다. `BasicDungeonData.asset`의 상점 방 5종 중 4종(`화염`, `독거미 둥지`, `리치의 서재`, `폭발`)을 확률 패로 구성해 확률 카드 등장 비중을 높였다.
+- **검증** · 격리된 복사본에서 EditMode 130개, PlayMode 6개 모두 통과했다.
+
+## 2026-11-28 · 확률 패 카드 후보 미리 보기
+
+- **범위** · `RoomCardView.cs`에서 확률 패(`Pool != null`)가 공개되기 전 `?` 대신 나올 수 있는 후보 카드 목록(`3♦ 5♣` / `9♥ J♦`)을 좌상단·우하단에 표시하고, 전투 중 `Reveal(card)` 호출 시 실제 공개된 카드로 전환되도록 수정했다.
+- **검증** · 격리된 복사본에서 PlayMode 6개 전체 통과를 확인했다.
+
+## 2026-11-28 · 희귀도 기반 방 판매가·카드 재부여 비용 적용
+
+- **범위** · 누적 투자액(50%) 대신 방 희귀도에 따라 판매 가격(`5/14/28/52/90/150 G`)과 카드 재부여 기본 비용(`6/10/16/24/36/50 G` + 재부여 횟수 가산)을 산정하도록 `GrowthRules`, `DungeonRun`, `BasicDungeonDataAsset`, `BasicDungeonData.asset`, `GrowthHud`, `DungeonGrowthTests`, `GDD_Main.md`, `DecisionLog.md`(`DEC-037`)를 갱신했다.
+- **검증** · 격리된 프로젝트 복사본에서 EditMode 131개, PlayMode 6개 모두 통과했다.
+
+## 2026-11-28 · 후보와 보상 화면 흐름 검증
+
+- 방 카드와 보부상 진열에 공통 후보 표시를 적용했다. 보부상을 접은 뒤 보유 유물 화면을 열어도 웨이브를 일시 정지한다.
+- Edit Mode 131개와 Dungeon Play Mode 7개가 통과했다. [테스트 결과](../Testing/TestResults.md)

@@ -584,6 +584,50 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
+        public void RaritySaleAndReforgePricesScaleWithRoomRarity()
+        {
+            var rooms = CreateRooms();
+            var definition = new DungeonDefinition(rooms, _cards, hand => hand == PokerHand.OnePair ? 1.5m : 1m,
+                new HeroDefinition(100, 20, 10), 40, 1, new SuitEffectRules(0, 0.20m, 0, 0));
+            var rarities = new[]
+            {
+                new RarityRule(1m, 10, 65, 5, 6),
+                new RarityRule(1.25m, 20, 22, 14, 10),
+                new RarityRule(1.6m, 36, 9, 28, 16),
+                new RarityRule(2.1m, 60, 3, 52, 24),
+                new RarityRule(2.8m, 100, 1, 90, 36),
+                new RarityRule(3.7m, 0, 1, 150, 50)
+            };
+            var rules = new GrowthRules(rarities, new[] { new ShopRoom("가시의 방", 12, 12) },
+                12, 5, 6, 4, 10, 8, 0.20m, 500, 15);
+            var starting = rooms.Select((room, i) => new RoomInstance(i + 1, "가시의 방", RoomRarity.Common, room, room.Effect)).ToArray();
+            var run = new DungeonRun(definition, rules, starting,
+                (next, _, _) => new DungeonCombat(next, new FixedRandom(0)), new FixedRandom(0), new FixedRandom(0));
+
+            var salePrices = new[] { 5, 14, 28, 52, 90, 150 };
+            var reforgePrices = new[] { 6, 10, 16, 24, 36, 50 };
+            for (var tier = 0; tier < rarities.Length; tier++)
+            {
+                var room = run.GetRoomAt(0);
+                Assert.That(room.Rarity, Is.EqualTo((RoomRarity)tier));
+                Assert.That(run.GetSalePrice(room), Is.EqualTo(salePrices[tier]));
+                Assert.That(run.GetReforgePrice(room), Is.EqualTo(reforgePrices[tier]));
+                if (room.Rarity != RoomRarity.Mythic)
+                    Assert.That(run.TryPromote(room.Id), Is.EqualTo(GrowthResult.Success));
+            }
+
+            var roomId = run.GetRoomAt(0).Id;
+            var goldBeforeReforge = run.Gold;
+            Assert.That(run.TryReforge(roomId), Is.EqualTo(GrowthResult.Success));
+            Assert.That(run.Gold, Is.EqualTo(goldBeforeReforge - 50));
+            Assert.That(run.GetReforgePrice(run.GetRoomAt(0)), Is.EqualTo(54));
+            var goldBeforeSell = run.Gold;
+            Assert.That(run.TrySell(roomId, out var refund), Is.EqualTo(GrowthResult.Success));
+            Assert.That(refund, Is.EqualTo(150));
+            Assert.That(run.Gold, Is.EqualTo(goldBeforeSell + 150));
+        }
+
+        [Test]
         public void WeightedReforgeChangesAllCardFacesAndPreservesWeightsAndMode()
         {
             var entries = new[] { new CardPoolEntry("3D", 0), new CardPoolEntry("4H", 1), new CardPoolEntry("JS", 5) };

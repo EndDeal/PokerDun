@@ -18,16 +18,27 @@ namespace PokerDungeon.Application.Growth
 
     public readonly struct RarityRule
     {
-        public RarityRule(decimal attackMultiplier, int promotionPrice, int shopWeight)
+        public RarityRule(
+            decimal attackMultiplier,
+            int promotionPrice,
+            int shopWeight,
+            int salePrice = 0,
+            int reforgePrice = 0)
         {
+            if (salePrice < 0) throw new ArgumentOutOfRangeException(nameof(salePrice));
+            if (reforgePrice < 0) throw new ArgumentOutOfRangeException(nameof(reforgePrice));
             AttackMultiplier = attackMultiplier;
             PromotionPrice = promotionPrice;
             ShopWeight = shopWeight;
+            SalePrice = salePrice;
+            ReforgePrice = reforgePrice;
         }
 
         public decimal AttackMultiplier { get; }
         public int PromotionPrice { get; }
         public int ShopWeight { get; }
+        public int SalePrice { get; }
+        public int ReforgePrice { get; }
     }
 
     public sealed class ShopRoom

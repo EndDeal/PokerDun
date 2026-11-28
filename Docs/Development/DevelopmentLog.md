@@ -169,3 +169,8 @@
 - 런 시드를 체크포인트에 저장해 이어하기에서도 같은 웨이브의 카드 추첨을 재현한다. 시드 필드가 없는 기존 런은 에셋 기본 시드를 사용한다.
 - ESC 메뉴가 열리면 전투와 자동 라운드가 일시 정지한다. 새 런을 시작하기 전에 확인 화면을 띄우며 취소하면 현재 런을 계속할 수 있다. [테스트 결과](../Testing/TestResults.md)
 - 보부상 방 진열은 공용 방 목록에서 선택하고 고급 희귀도를 최저 등급으로 적용한다. [DEC-036](DecisionLog.md)
+
+## 2026-11-28 · 보부상 공용 방 목록(고급 이상) 적용
+
+- **범위** · 별도 보부상 전용 방(`_merchantRoom`) 대신 `Rules.ShopRooms`(가시·화염·독거미 둥지·리치의 서재·폭발) 공용 목록에서 최소 `고급(Uncommon)` 이상 등급으로 방을 제시하도록 `CampaignRules`, `DungeonRun.OpenMerchant`, `BasicDungeonDataAsset`, `BasicDungeonData.asset`을 정리했다. (`DEC-036`)
+- **검증** · 최종 프로젝트 복사본에서 Edit Mode 130개와 Play Mode 6개가 모두 통과했다. [테스트 결과](../Testing/TestResults.md)

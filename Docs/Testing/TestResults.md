@@ -279,3 +279,16 @@ Windows의 Unity 6000.6.11f1에서 `Assets/_Game` 파일 145개를 SHA-256으로
 | 전체 Edit Mode | 129개 통과, 0개 실패, 0개 건너뜀. 종료 코드 0. |
 
 로그와 XML은 `Logs/EditMode-MerchantPool.log`, `Logs/EditMode-MerchantPool.xml`에 있다.
+
+## 2026-11-28 · v0.4 전체 회귀와 로컬 Unity 반영
+
+소스 커밋 `bfb7bef`를 별도 로컬 Unity 프로젝트에 반영했다. Unity 6000.6.11f1에서 프로젝트를 임포트하고, `Assets`, `Packages`, `ProjectSettings`의 추적 파일 235개를 SHA-256으로 대조한 복사본에서 전체 테스트를 실행했다.
+
+| 검사 | 결과 |
+|---|---|
+| 로컬 Unity 임포트 | 종료 코드 0. 로컬 TMP 폰트 파일의 기존 바이트를 보존하고 Unity 시작 안내창 설정이 꺼져 있는지 확인했다. |
+| 전체 Edit Mode | 130개 통과, 실패·건너뜀 0개. 족보·중복 방지, 카드 생성, 전투·성장, 구버전 저장과 시드 재현을 포함한다. |
+| 전체 Play Mode | Direct3D 11에서 6개 통과, 실패·건너뜀 0개. 동시 웨이브와 구역 편집, 25라운드 용사와 보부상, ESC와 새 런 확인을 포함한다. |
+| Windows x64 | Dungeon 씬을 포함한 독립 실행 빌드 성공. 플레이어를 배치 모드로 8초간 실행하고 시작 예외가 없는지 확인했다. |
+
+로그와 XML은 `Logs/PokerDungeon-v0.4-FullVerification/`에 있다.

@@ -174,3 +174,8 @@
 
 - **범위** · 별도 보부상 전용 방(`_merchantRoom`) 대신 `Rules.ShopRooms`(가시·화염·독거미 둥지·리치의 서재·폭발) 공용 목록에서 최소 `고급(Uncommon)` 이상 등급으로 방을 제시하도록 `CampaignRules`, `DungeonRun.OpenMerchant`, `BasicDungeonDataAsset`, `BasicDungeonData.asset`을 정리했다. (`DEC-036`)
 - **검증** · 최종 프로젝트 복사본에서 Edit Mode 130개와 Play Mode 6개가 모두 통과했다. [테스트 결과](../Testing/TestResults.md)
+
+## 2026-11-28 · v0.4 로컬 Unity 반영과 전체 검증
+
+- 별도 로컬 Unity 프로젝트를 최신 소스로 갱신했다. 기존 TMP 폰트 변경과 시작 안내창 설정을 보존했다.
+- Unity 임포트, Edit Mode 130개, Play Mode 6개, Windows x64 빌드와 배치 모드 시작 실행을 확인했다. [테스트 결과](../Testing/TestResults.md)

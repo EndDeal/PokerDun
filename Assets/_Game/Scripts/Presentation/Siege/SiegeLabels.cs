@@ -1,0 +1,259 @@
+namespace PokerDungeon.Presentation.Siege
+{
+    internal static class SiegeLabels
+    {
+        internal const string Suits = "hcds";
+        internal const string Symbols = "♥♣♦♠";
+        internal static readonly string[] Tribes = { "야수", "언데드", "골렘", "악마" };
+        internal static readonly string[] Tints = { "#FF8D98", "#8BF2BC", "#FFD17A", "#CCACFF" };
+        internal static readonly string[] Grades = { "커먼", "언커먼", "레어", "에픽", "유니크", "레전더리", "신화" };
+        internal static readonly string[] GradeColors = { "#E2DEDC", "#84EDAB", "#79CDFF", "#D8A0FF", "#FF9C58", "#FFE075", "#FF7795" };
+        internal static int UnitGrade(string key) => Domain.Siege.SiegeHand.Grade(key[1] - '0');
+
+        // Presentation only. Relic grade never weights the offer pool or sets a price.
+        internal static int RelicGrade(int id) => id switch
+        {
+            3 or 16 or 25 or 26 or 27 or 31 => 0,
+            14 or 22 or 23 or 28 or 32 or 38 => 1,
+            5 or 7 or 10 or 11 or 12 or 13 or 15 or 19 or 20 or 24 or 37 => 2,
+            0 or 6 or 8 or 17 or 21 or 29 or 33 or 35 or 36 => 3,
+            4 or 30 or 40 or 41 or 42 or 43 or 44 or 45 or 46 or 47 => 4,
+            1 or 2 or 18 or 34 or 39 => 5,
+            9 => 6,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(id))
+        };
+
+        internal static readonly string[] Hands = { "가장 높은 카드", "같은 숫자 2장", "같은 숫자 두 쌍", "같은 숫자 3장", "연속된 숫자 5장", "같은 문양 5장", "트리플과 원페어", "같은 숫자 4장", "같은 문양 연속 5장", "같은 문양 10 J Q K A" };
+        internal static readonly string[] Ranks = {
+            "하이카드",
+            "원페어",
+            "투페어",
+            "트리플",
+            "스트레이트",
+            "플러시",
+            "풀하우스",
+            "포카드",
+            "스트레이트 플러시",
+            "로열 플러시"
+        };
+        internal static readonly string[] Waves = {
+            "왕국 정찰대",
+            "장궁 부대",
+            "청동 방패단",
+            "달빛 마법단",
+            "왕실 돌격대",
+            "성벽 파괴대",
+            "황혼의 사수",
+            "흑철 기사단",
+            "왕실 근위대",
+            "성왕 아르덴",
+            "은빛 선봉대",
+            "성벽 추격대",
+            "성문 수비대",
+            "서리 마법단",
+            "새벽의 전위대",
+            "백은 기사단",
+            "달빛 파수대",
+            "은방패 부대",
+            "성왕의 호위대",
+            "성왕 아르덴",
+            "왕실 결사대",
+            "붉은 깃발단",
+            "황금 방패단",
+            "유성 마법단",
+            "백야의 기사단",
+            "태양의 선봉대",
+            "심판의 마법단",
+            "왕궁 수호대",
+            "최후의 근위대",
+            "빛의 집행자",
+            "왕실 추격대", "동문 수비대", "왕국 돌격대", "은빛 마법단", "사자의 깃발",
+            "북문 근위대", "백야의 사수", "강철 방진", "성왕의 선봉대", "성왕 아르덴",
+            "새벽의 마법단", "왕실 철갑대", "궁정 돌격대", "성문 결사대", "태양의 기사단",
+            "천상의 방패", "왕좌 수비대", "백금 근위대", "최후의 기사단", "태양 황제"
+        };
+
+        internal static string BossRole(int wave) => wave switch
+        {
+            30 => "중간 보스", 50 => "최종 보스", _ => "엘리트"
+        };
+
+        internal static string EnemyEntry(string key, int wave) => key != "king" ? key : wave switch
+        {
+            30 => "midboss", 50 => "finalboss", _ => key
+        };
+
+        internal static string Special(string key) => key switch
+        {
+            "king" => "왕의 일격", "midboss" => "심판의 창", "finalboss" => "태양 삼연참",
+            "mage" => "마법탄", "s7" or "c7" => "화염 숨결",
+            _ when key.Length==2 && "36789".Contains(key[1]) => "광역 공격",
+            _ when key[0]=='h' => "연타", _ when key[0]=='s' => "치명타", _ => "없음"
+        };
+        internal static readonly string[] Monsters = {
+            "들개",
+            "붉은 늑대",
+            "그림자 늑대",
+            "늑대 대장",
+            "돌격 늑대",
+            "붉은 송곳니",
+            "무리의 왕",
+            "지옥 사냥개",
+            "폭풍 늑대",
+            "태고의 야수",
+            "해골",
+            "해골 전사",
+            "해골 창병",
+            "해골 기사",
+            "해골 기병",
+            "망자의 군단",
+            "리치",
+            "언데드 드래곤",
+            "죽음의 기사",
+            "불사의 군주",
+            "흙 골렘",
+            "돌 골렘",
+            "방패 골렘",
+            "강철 골렘",
+            "수정 골렘",
+            "흑요석 골렘",
+            "수호자",
+            "산맥 거인",
+            "용암 거인",
+            "대지의 화신",
+            "임프",
+            "불꽃 임프",
+            "흡혈박쥐",
+            "상급 악마",
+            "지옥 마귀",
+            "불꽃 박쥐",
+            "마장군",
+            "화염룡",
+            "심연의 기사",
+            "심연의 군주"
+        };
+        internal static readonly string[] Names = {
+            "꼴찌의 종",
+            "도플갱어의 거울",
+            "회귀의 모래시계",
+            "장례사의 저금통",
+            "한밤의 우산",
+            "굶주린 송곳니",
+            "네 문장의 깃발",
+            "피의 성배",
+            "망자의 통행증",
+            "성왕의 왕관",
+            "홍월의 발자국",
+            "무덤의 열쇠",
+            "바위 심장",
+            "심연의 뿔",
+            "장미의 이슬",
+            "밤의 날개",
+            "왕실의 인장",
+            "에이스의 검",
+            "운명의 주사위",
+            "고독한 가면",
+            "흡혈귀의 반지",
+            "불멸의 훈장",
+            "새벽의 북",
+            "영혼의 촛불",
+            "붉은 광기",
+            "별의 금고",
+            "샘물병",
+            "견습 대장장이",
+            "탐욕의 보석",
+            "구원의 나팔",
+            "무지개 렌즈",
+            "달빛 연고",
+            "흑철 닻",
+            "광풍 발톱",
+            "망자의 바늘",
+            "지옥불 눈동자",
+            "수정 갑옷",
+            "쌍날 도끼",
+            "거인 사냥창",
+            "불사조 깃털",
+            "야수의 심장",
+            "망자의 부름",
+            "대지의 핵",
+            "악마의 계약",
+            "무리의 맹세", "망자의 서약", "대지의 각인", "심연의 낙인"
+        };
+        internal static readonly string[] SynergyNames = { "야수", "언데드", "골렘", "악마", "적월", "흑월", "시간", "탐욕" };
+        internal static readonly string[] SynergyColors = {
+            Tints[0], Tints[1], Tints[2], Tints[3], "#FFAA9C", "#A4C2FF", "#8EE9ED", "#FFDE85"
+        };
+
+        internal static int Percent(double value) => (int)System.Math.Round(value * 100);
+
+        internal static string SynergyEffect(int tag, int tier, Domain.Siege.SiegeBalance b)
+        {
+            int i = tier == 4 ? 1 : 0;
+            return tag switch
+            {
+                >= 0 and < 4 => $"{Symbols[tag]} 등장 {(i==0 ? "증가" : "대폭 증가")}",
+                4 => $"♥♦ {(i==0 ? "증가" : "대폭 증가")}  야수 공격 +{b.RedMoonAttackPercent[i]}%",
+                5 => $"♣♠ 등장 {(i==0 ? "증가" : "대폭 증가")}",
+                6 => $"첫 전사자 체력 {Percent(b.TimeHeal[i])}%로 부활",
+                7 => $"마력 이자 {b.InterestPercent}%  최대 {b.InterestCap[i]}",
+                _ => throw new System.ArgumentOutOfRangeException(nameof(tag))
+            };
+        }
+
+        internal static string Effect(int id, Domain.Siege.SiegeBalance b, int percent) => id switch
+        {
+            0 => $"하이카드 또는 원페어\n같은 종족 레어 +1마리\n원래 체력과 공격력의 {percent}%",
+            1 => $"족보로 소환한\n첫 몬스터 1마리 복제\n원본 체력과 공격력의 {percent}%",
+            2 => $"전투 중 {b.RewindInterval}초마다 {b.RewindCount}회\n가장 크게 다친 {b.RewindTargets}마리\n최대 체력의 {Percent(b.RewindHeal)}% 회복",
+            3 => $"아군 사망 시\n마력 {b.LossMana} 획득\n전투당 최대 {b.LossMana * b.LossManaLimit}",
+            4 => $"매 전투 첫 치명상 무효\n{b.ShieldSeconds:0.#}초간 추가 피해 방지",
+            5 => $"공격 후 체력 {Percent(b.ExecuteHp)}% 이하인\n일반 용사 즉시 처치",
+            6 => $"네 종족 모두 출전 시\n아군 공격 속도 +{Percent(b.BannerSpeed-1)}%",
+            7 => $"종족 강화 시\n해당 종족 전체\n최대 체력의 {Percent(b.UpgradeHeal)}% 회복",
+            8 => $"전투당 {b.BoneLimit}회  아군 사망 시\n해골 전사 1마리 소환\n원래 체력과 공격력의 {percent}%",
+            9 => $"엘리트나 보스 처치 시\n전투가 끝날 때까지\n아군 공격력 {b.CrownAttack}배",
+            >= 10 and <= 13 => $"{Symbols[id-10]} {SuitNames[id-10]} 2장 이상\n{Monsters[(id-10)*10+3]} 1마리 추가\n원래 체력과 공격력의 {percent}%",
+            14 => $"♥ 하트와 ♦ 다이아\n합계 3장 이상\n아군 최대 체력 {Percent(b.DewHeal)}% 회복",
+            15 => $"♣♠ 합계 3장 이상\n흡혈박쥐 1마리 소환\n원래 체력과 공격력의 {percent}%",
+            16 => $"J, Q, K 한 장마다\n마력 {b.FaceMana} 획득",
+            17 => $"A나 2 중 맨 왼쪽 카드와\n같은 문양 레어 +1마리\n원래 체력과 공격력의 {percent}%",
+            18 => $"{b.DiceInterval}웨이브마다\n스트레이트 이상 확정",
+            19 => $"패에 없는 문양 하나당\n아군 공격력 +{Percent(b.MaskAttack)}%",
+            20 => $"용사를 처치한 몬스터\n최대 체력의 {Percent(b.RingHeal)}% 회복",
+            21 => $"지난 전투 생존자\n공격력 +{Percent(b.VeteranAttack-1)}%",
+            22 => $"전투 시작 후 {b.DrumSeconds}초간\n아군 공격 속도 +{Percent(b.DrumSpeed-1)}%",
+            23 => $"한 전투에서 아군이\n{b.CandleLosses}마리 쓰러질 때마다\n아군 최대 체력 {Percent(b.CandleHeal)}% 회복",
+            24 => $"체력이 절반 이하일 때\n공격 피해 +{Percent(b.FrenzyAttack-1)}%",
+            25 => $"트리플 이상 완성 시\n마력 {b.TripleMana} 획득",
+            26 => $"웨이브별 첫 전체 회복\n비용 {b.HealCost} → {b.DiscountHeal}",
+            27 => $"종족별 {b.DiscountUpgradeLevels}단계까지\n강화 비용 {b.UpgradeCost - b.DiscountUpgrade} 할인",
+            28 => $"전투 시작 시\n마력 {b.GreedMana} 이상 보유하면\n아군 공격력 +{Percent(b.GreedAttack-1)}%",
+            29 => $"생존자 {b.HornThreshold}마리 이하\n강철 골렘 1마리 소환\n원래 체력과 공격력의 {percent}%",
+            30 => $"네 문양이면 첫 소환 승급\n승급 후 체력과 공격력 {percent}%\n포카드는 {b.LensLegendPercent}%",
+            31 => $"전체 회복량 증가\n최대 체력의 {Percent(b.Heal)}% → {Percent(b.SalveHeal)}%",
+            32 => "매 웨이브 마왕성이\n받는 첫 피해 무효",
+            33 => $"야수 연타마다\n공격 속도 +{Percent(b.ClawSpeed)}%\n최대 +{Percent(b.ClawSpeed*b.StreakLimit)}%",
+            34 => $"언데드 부활 확률\n{Percent(b.ReviveChance)}% → {Percent(b.NeedleChance)}%",
+            35 => $"악마의 치명타 적중 시\n피해 {b.EyeDamage}배",
+            36 => $"골렘이 받는 피해\n{Percent(1-b.ArmorDamage)}% 감소",
+            37 => $"매 전투 첫 공격 시\n피해 {b.AxeAttack:0.#}배\n아군 한 마리당 1회",
+            38 => $"근위 기사, 엘리트\n보스 대상\n공격 피해 +{Percent(b.SpearAttack-1)}%",
+            39 => $"마왕성 함락 시\n체력 {b.PhoenixHp}으로 부활\n한 판에 한 번",
+            >= 44 and <= 47 => $"첫 소환 {Symbols[id-44]} {Tribes[id-44]} {b.GrowthFavoriteBase}%\n{Tribes[id-44]} 강화마다 +{b.GrowthFavoriteStep}%p\n최대 {b.GrowthFavoriteLimit}%",
+            >= 40 and <= 43 => $"매 웨이브 첫 몬스터\n{Symbols[id-40]} {Tribes[id-40]} 확률 약 {b.SuitFavoritePercent[id-40]}%",
+            _ => throw new System.ArgumentOutOfRangeException(nameof(id))
+        };
+
+        private static readonly string[] SuitNames = { "하트", "클로버", "다이아", "스페이드" };
+
+        internal static string UnitName(string key) => key switch
+        {
+            "midboss" => "빛의 집행자", "finalboss" => "태양 황제",
+            "king" => "성왕 아르덴",
+            "knight" => "왕국 검사",
+            "guard" => "근위 기사",
+            "mage" => "왕실 마법사",
+            _ => Monsters[10 * Suits.IndexOf(key[0]) + key[1] - '0']
+        };
+    }
+}

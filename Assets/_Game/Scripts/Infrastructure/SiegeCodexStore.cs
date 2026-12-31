@@ -1,0 +1,134 @@
+using System;
+using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security;
+using System.Xml;
+using PokerDungeon.Application.Siege;
+
+namespace PokerDungeon.Infrastructure
+{
+    public sealed class SiegeCodexStore
+    {
+        private const int Version = 1;
+        private const int MaxBytes = 16384;
+        private readonly string _path;
+
+        [DataContract]
+        private sealed class Record
+        {
+            [DataMember(IsRequired = true)] public int Version;
+            [DataMember(IsRequired = true)] public string[] Units;
+            [DataMember(IsRequired = true)] public int[] Relics;
+            [DataMember] public int[] Traits; // Absent on discovery-only saves.
+        }
+
+        public SiegeCodexStore(string filePath)
+        {
+            _path = filePath;
+        }
+
+        public SiegeCodex Load()
+        {
+            if (string.IsNullOrWhiteSpace(_path)) return new SiegeCodex();
+            return TryLoad(_path) ?? TryLoad(_path + ".bak") ?? new SiegeCodex();
+        }
+
+        private static SiegeCodex TryLoad(string path)
+        {
+            try { return Read(path, out _); }
+            catch (Exception ex) when (StorageError(ex)) { return null; }
+        }
+
+        private static SiegeCodex Read(string path, out bool unsupported)
+        {
+            unsupported = false;
+            if (!File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            if (stream.Length == 0 || stream.Length > MaxBytes) return null;
+            Record record;
+            try
+            {
+                var serializer = new DataContractJsonSerializer(typeof(Record));
+                record = (Record)serializer.ReadObject(stream);
+            }
+            catch (Exception ex) when (ex is SerializationException || ex is XmlException ||
+                                       ex is FormatException || ex is OverflowException)
+            {
+                return null;
+            }
+            if (record == null) return null;
+            unsupported = record.Version > Version;
+            if (record.Version != Version || record.Units == null || record.Relics == null) return null;
+
+            // A bad entry invalidates the snapshot. Never publish a partially loaded collection.
+            var book = new SiegeCodex();
+            foreach (var key in record.Units)
+                if (!book.DiscoverUnit(key)) return null;
+            foreach (int id in record.Relics)
+                if (!book.DiscoverRelic(id)) return null;
+            if (record.Traits != null)
+            {
+                if (record.Traits.Length != 4) return null;
+                for (int clan = 0; clan < record.Traits.Length; clan++)
+                {
+                    if (record.Traits[clan] < 0) return null;
+                    book.AddTraits(clan, record.Traits[clan]);
+                }
+            }
+            return book;
+        }
+
+        public bool Save(SiegeCodex book)
+        {
+            if (book == null || string.IsNullOrWhiteSpace(_path)) return false;
+            string temp = null;
+            try
+            {
+                string path = Path.GetFullPath(_path);
+                string backup = path + ".bak";
+                var previous = Read(path, out bool unsupported);
+                if (unsupported) return false;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var record = new Record
+                {
+                    Version = Version,
+                    Units = book.CopyUnitKeys(),
+                    Relics = book.CopyRelicIds(),
+                    Traits = new[] { book.TraitTotal(0), book.TraitTotal(1), book.TraitTotal(2), book.TraitTotal(3) }
+                };
+                temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    new DataContractJsonSerializer(typeof(Record)).WriteObject(stream, record);
+                    stream.Flush(true);
+                }
+
+                // Never rotate a broken primary over the last readable backup.
+                if (File.Exists(path)) File.Replace(temp, path, previous == null ? null : backup);
+                else File.Move(temp, path);
+                temp = null;
+                // Keep the first discovery recoverable even before the next successful save.
+                if (!File.Exists(backup))
+                {
+                    try { File.Copy(path, backup); }
+                    catch (Exception ex) when (StorageError(ex)) { /* Primary already committed. */ }
+                }
+                return true;
+            }
+            catch (Exception ex) when (StorageError(ex)) { return false; }
+            finally
+            {
+                if (temp != null)
+                {
+                    try { File.Delete(temp); }
+                    catch (Exception ex) when (StorageError(ex)) { }
+                }
+            }
+        }
+
+        private static bool StorageError(Exception ex) =>
+            ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException ||
+            ex is ArgumentException || ex is NotSupportedException || ex is SerializationException;
+    }
+}

@@ -1,0 +1,70 @@
+using System;
+using PokerDungeon.Domain.Siege;
+
+namespace PokerDungeon.Application.Siege
+{
+    public sealed class SiegeUnit
+    {
+        public int Id { get; }
+        public int SummonRelicId { get; }
+        public string Key => Stats.Key;
+        public int Hp { get; internal set; }
+        public int MaxHp { get; internal set; }
+        public float Attack => (float)Damage;
+        public float X => (float)PosX;
+        public float Y => (float)PosY;
+        public float AttackTime => (float)Math.Max(0, Swing);
+        public int Clan { get; }
+        public bool Ally => Clan >= 0;
+
+        internal SiegeStats Stats { get; }
+        internal bool Front => Ally && !Stats.Back;
+        internal double Damage { get; set; }
+        internal double PosX { get; set; }
+        internal double PosY { get; set; }
+        internal double Swing { get; set; }
+        internal double Cooldown { get; set; }
+        internal double Pace { get; }
+        internal double SpawnDelay { get; set; }
+        internal double LastAttack { get; set; } = -10;
+        internal double ShieldUntil { get; set; }
+        internal double Carry { get; set; }
+        internal int Streak { get; set; }
+        internal int MissTicks, BlockedTicks, BlockedTarget;
+        internal void ResetPursuit() => MissTicks = BlockedTicks = BlockedTarget = 0;
+        internal int Assigned { get; set; }
+        internal bool Revived { get; set; }
+        internal bool Struck { get; set; }
+        internal bool Veteran { get; private set; }
+        internal bool VeteranCueSent { get; set; }
+
+        internal SiegeUnit(int id, SiegeStats stats, SiegeRandom random, int summonRelicId)
+        {
+            Id = id;
+            SummonRelicId = summonRelicId;
+            Stats = stats;
+            Clan = stats.Key.Length == 2 ? SiegeHand.Clans.IndexOf(stats.Key[0]) : -1;
+            Cooldown = .15 + random.Next() * .25;
+            Pace = .9 + .035 * (random.Next() * 6);
+        }
+
+        internal void Retain()
+        {
+            Veteran = true;
+            VeteranCueSent = false;
+            Struck = Revived = false;
+            ResetPursuit();
+            Streak = 0;
+            Cooldown = .2;
+            ShieldUntil = Swing = SpawnDelay = 0;
+            LastAttack = -10;
+        }
+
+        internal bool Heal(double ratio)
+        {
+            if (Hp <= 0 || Hp >= MaxHp) return false;
+            Hp = Math.Min(MaxHp, Hp + (int)Math.Ceiling(MaxHp * ratio));
+            return true;
+        }
+    }
+}

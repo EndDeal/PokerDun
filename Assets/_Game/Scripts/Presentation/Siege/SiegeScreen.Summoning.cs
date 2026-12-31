@@ -1,0 +1,396 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+using static PokerDungeon.Presentation.Siege.SiegeLabels;
+
+namespace PokerDungeon.Presentation.Siege
+{
+    public sealed partial class SiegeScreen
+    {
+        private sealed class Arrival
+        {
+            public Actor Actor;
+            public Flipbook Seal;
+            public float Delay;
+            public Sprite[] Spawn;
+        }
+
+        private const float PreviewSeconds=3.40f;
+        private const float FeaturedAt=.22f;
+        private readonly CanvasGroup[] _resultFaces=new CanvasGroup[5];
+        private CanvasGroup _rankFade, _summaryFade;
+        private readonly List<(string Key, Image Icon, Sprite[] Frames)> _portraits=new();
+        private float _finishAt;
+        private readonly RectTransform[] _playedCards=new RectTransform[5];
+        private readonly Vector2[] _cardPositions=new Vector2[5];
+        private int _lastBeat;
+        private readonly List<Arrival> _arrivals=new();
+        private readonly List<RectTransform> _sparks=new();
+        private Actor _featured;
+        private Vector2 _source;
+        private Image _hero;
+        private Flipbook _heroSeal, _spawn;
+        private RectTransform _stageSeal, _conjureFloor, _announcement;
+        private RectTransform _previewPanel;
+        private CanvasGroup _captionFade, _rosterFade, _sealFade, _floorFade;
+        private float _featuredSize, _arrivalStart;
+
+        private void BeginSummon(int firstNew)
+        {
+            _arrivalStart=Time.unscaledTime;
+            _summaryFade.alpha=0;
+            _summaryFade.blocksRaycasts=false;
+            _lastBeat=-1;
+            var pointer=UnityEngine.InputSystem.Pointer.current;
+            _holdFocus=pointer!=null;
+            if (pointer!=null) _revealPoint=pointer.position.ReadValue();
+            for (int i=0;i<5;i++) _cardPositions[i]=_playedCards[i].anchoredPosition;
+            int rank=_run.Rank;
+            // Primary summons are first. Relic extras never steal the central entrance.
+            _finishAt=0;
+            // Existing survivors never take part, including survivors with the same sprite key.
+            for (int i=firstNew;i<_run.Units.Count;i++)
+            {
+                var unit=_run.Units[i];
+                var actor=_actors.Find(a=>a.Unit.Id==unit.Id);
+                if (actor==null || !unit.Ally) continue;
+                int n=i-firstNew;
+                if (n==0 && UnitGrade(unit.Key)>=4) _featured=actor;
+                float width=Mathf.Clamp(actor.Root.sizeDelta.x*1.27f,66,121);
+                string tint=GradeColors[UnitGrade(unit.Key)];
+                var seal=ClipAt(_summonFx,"Seal",actor.Point.x,actor.Point.y-5,width,tint);
+                seal.View.name="Summon_"+unit.Id;
+                float delay=.075f+n*.46f;
+                _finishAt=Mathf.Max(_finishAt,delay+.86f);
+                _arrivals.Add(new Arrival { Actor=actor, Seal=seal, Delay=delay,
+                    Spawn=unit.Key=="s3" ? Strip("Spawn_s3") : null });
+            }
+
+            if (_featured!=null)
+            {
+                _finishAt=Mathf.Max(_finishAt,1.86f);
+                StageMonster(_featured.Unit.Key[1]-'0');
+            }
+            Announce(rank);
+            AdvanceSummon();
+        }
+
+        private void StageMonster(int rank)
+        {
+            _source=new Vector2(932,477);
+            _featuredSize=142+rank*9;
+            float width=_featuredSize*1.16f;
+            string tint=RankColor(rank);
+            _stageSeal=Node(_summonStage,"Conjure",_source.x,_source.y,0,0);
+            _sealFade=_stageSeal.gameObject.AddComponent<CanvasGroup>();
+            var floor=Node(_conjureFloor,"SealLight",_source.x,_source.y,0,0);
+            _floorFade=floor.gameObject.AddComponent<CanvasGroup>();
+            Halo(floor,0,-49,width*1.48f,width*1.05f,tint+"8A");
+            Halo(floor,0,-6,width*1.27f,width*.45f,"#FFF3B5CF");
+            _heroSeal=ClipAt(floor,"Portal",0,-width*.048f,width);
+            _spawn=ClipAt(floor,"Spawn",0,-_featuredSize*.22f,_featuredSize);
+            int count=5+rank*2;
+            for(int i=0;i<count;i++)
+            {
+                float side=i%3==0 ? 8 : 5;
+                var spark=Pic(_stageSeal,null,0,0,side,side,i%2==0 ? "#FFF3BC" : tint);
+                spark.localRotation=Quaternion.Euler(0,0,i%2==0 ? 45 : 0);
+                _sparks.Add(spark);
+            }
+            _hero=Pic(_summonStage,null,0,0,_featuredSize,_featuredSize).GetComponent<Image>();
+            _hero.name="FeaturedMonster";
+            _hero.sprite=_featured.Frames[0];
+            _featured.Figure.enabled=false;
+            _featured.Track.gameObject.SetActive(false);
+        }
+
+        private SiegeRankBurst _burst;
+        private int _revealGrade, _revealBeat;
+        private readonly bool[] _rankCards=new bool[5];
+        private readonly Image[] _faceGlows=new Image[5];
+        private Flipbook _leftFlame, _rightFlame;
+
+        private void Announce(int rank)
+        {
+            var sources=SummonGroups();
+            var groups=sources.Where(g=>g.Id<0).ToArray();
+            string tint=RankColor(rank);
+            float width=Mathf.Max(676,groups.Length*202+68);
+            const float height=496;
+            float center=width*.5f;
+            _announcement=Node(_summonStage,"SummonRank",800,450,1600,900);
+            _captionFade=_announcement.gameObject.AddComponent<CanvasGroup>();
+            _captionFade.blocksRaycasts=false;
+            Pic(_announcement,null,800,450,1600,900,"#0C061969");
+            _revealGrade=PokerDungeon.Domain.Siege.SiegeHand.Grade(rank);
+            _revealBeat=0;
+            if (_revealGrade>=2)
+            {
+                var fan=Node(_announcement,"RankBurst",800,450,1600,900);
+                _burst=fan.gameObject.AddComponent<SiegeRankBurst>();
+                _burst.Prepare(_revealGrade,Ink(tint));
+                if (_revealGrade>=3)
+                {
+                    float size=94+_revealGrade*21;
+                    _leftFlame=ClipAt(fan,"Ember",800-center,433,size);
+                    _rightFlame=ClipAt(fan,"Ember",800+center,433,size);
+                }
+            }
+            _previewPanel=Pic(_announcement,"Panel",800,450,width,height);
+            _previewPanel.name="HandResult";
+
+            // The same five faces stay visible as the list unfolds underneath them.
+            var top=Node(_previewPanel,"ResultHand",center,128,width,256);
+            var title=Node(top,"ResultTitle",center,59,width,108);
+            _rankFade=title.gameObject.AddComponent<CanvasGroup>();
+            Halo(title,center,54,width*.86f,130,tint+"4F");
+            int font=46+rank;
+            Label(title,Ranks[rank],center,54,width-92,86,font,tint,true);
+            for (int sign=-1;sign<=1;sign+=2)
+            {
+                float start=Ranks[rank].Length*font*.5f+25;
+                float length=center-start-48;
+                Pic(title,null,center+sign*(start+length*.5f),54,length,3,tint+"88");
+                for (int j=0;j<=rank/3;j++)
+                {
+                    float side=15-j*3;
+                    Pic(title,null,center+sign*(start+19*j),54,side,side,tint)
+                        .localRotation=Quaternion.Euler(0,0,45);
+                }
+            }
+            for (int i=0;i<5;i++)
+            {
+                string card=_run.Cards[i];
+                var slot=Node(top,"ResultSlot",center+(i-2)*100,163,90,125);
+                _resultFaces[i]=slot.gameObject.AddComponent<CanvasGroup>();
+                _rankCards[i]=Highlight(card);
+                _faceGlows[i]=_rankCards[i] ? Halo(slot,45,62,211,228,tint) : null;
+                ResultCard(slot,card,45,62,true,_rankCards[i],_run.SummonCards.Contains(card));
+            }
+
+            var roster=Node(_previewPanel,"SummonRoster",center,376,width,240);
+            _rosterFade=roster.gameObject.AddComponent<CanvasGroup>();
+            Pic(roster,null,center,1,width-104,2,tint+"63");
+            for (int i=0;i<groups.Length;i++)
+            {
+                var group=groups[i];
+                string key=group.Key;
+                float x=center+(i-(groups.Length-1)*.5f)*202;
+                int grade=UnitGrade(key);
+                string color=GradeColors[grade];
+                Halo(roster,x,68,188,114,color+"80");
+                float side=Mathf.Clamp(FrameSize(key)*1.18f,86,110);
+                var portrait=Pic(roster,null,x,105-side/2,side,side).GetComponent<Image>();
+                portrait.name="Preview_"+key;
+                var idle=Strip("Idle/"+key);
+                portrait.sprite=idle[0];
+                _portraits.Add((key,portrait,idle));
+                Label(roster,SummonLine(key,group.Count),x,126,200,40,23,color);
+                int clan=Suits.IndexOf(key[0]);
+                string tribe=$"<color={Tints[clan]}>{Symbols[clan]} {Tribes[clan]}</color>";
+                Label(roster,$"{tribe}   {Grades[grade]}",x,161,199,38,20,color);
+            }
+            int basic=groups.Sum(g=>g.Count);
+            if (basic==0)
+                Label(roster,"기본 소환 없음",center,111,width-65,48,27,Lilac);
+            else
+                Label(roster,$"족보 소환 {basic}마리",center,205,width-65,38,22,Lilac);
+            BuildRelicRoster(sources.Where(g=>g.Id>=0).ToArray());
+
+            // Unit-bound relic marks follow the arriving monster. Card and currency pulses stay immediate.
+            foreach (var pulse in _pulses)
+            {
+                if (pulse.Targets.Count==0 || pulse.Phase!="prepare") continue;
+                var target=_arrivals.Find(a=>a.Actor.Unit.Id==pulse.Targets[0].UnitId);
+                if (target==null) continue;
+                pulse.Start=_fxTime+PreviewSeconds+target.Delay;
+                pulse.Frame.alpha=pulse.Light.alpha=0;
+            }
+        }
+
+        private void RankReveal(float elapsed)
+        {
+            float hit=elapsed-.35f;
+            if (_burst)
+            {
+                _burst.Sample(elapsed);
+                if (_revealGrade>=3)
+                {
+                    float flame=Mathf.Sin(Mathf.PI*Mathf.Clamp01(hit/1.52f));
+                    _leftFlame.Loop(hit*1.95f);
+                    _rightFlame.Loop(.34f+hit*1.95f);
+                    Opacity(_leftFlame.View,flame);
+                    Opacity(_rightFlame.View,flame);
+                }
+            }
+
+            int beats=_revealGrade>=5 ? 3 : _revealGrade>=3 ? 2 : 1;
+            if (_revealBeat<beats && hit>=_revealBeat*.31f)
+            {
+                int beat=_revealBeat++;
+                if (_sound && hit-beat*.31f<.19f)
+                {
+                    _audio.PlayOneShot(_revealGrade<2 ? _clickSound : beat==0 ? _summonSound : _strikeSound,
+                        _revealGrade<2 ? .47f : .53f+_revealGrade*.065f);
+                    if (_revealGrade>=4 && beat==beats-1) _audio.PlayOneShot(_rankCrash,.86f);
+                }
+            }
+
+            // A short squash and recoil on the caption only. The hand and the battlefield remain stable.
+            float impact=Mathf.Sin(Mathf.PI*Mathf.Clamp01(hit/.35f));
+            float weight=_revealGrade/6f;
+            _rankFade.transform.localScale=Vector3.one*(1+impact*(.035f+.10f*weight));
+            for (int i=0;i<5;i++)
+            {
+                if (!_rankCards[i]) continue;
+                float p=Mathf.Clamp01((hit-i*.036f)/.38f);
+                float lift=Mathf.Sin(p*Mathf.PI);
+                var slot=(RectTransform)_resultFaces[i].transform;
+                slot.anchoredPosition+=Vector2.up*(lift*(6+10*weight));
+                slot.localScale=Vector3.one*(1+lift*(.035f+.06f*weight));
+                Opacity(_faceGlows[i],lift*(.37f+.58f*weight));
+            }
+        }
+
+        private bool ShowingHand => _announcement && Time.unscaledTime-_arrivalStart<PreviewSeconds;
+
+        private void AdvanceSummon()
+        {
+            if (!_announcement) return;
+            float elapsed=Time.unscaledTime-_arrivalStart;
+            float t=elapsed-PreviewSeconds;
+            if (t>=_finishAt) { EndSummon(); return; }
+            if (t<0)
+            {
+                float lift=Mathf.SmoothStep(0,1,elapsed/.15f);
+                _captionFade.alpha=lift*Mathf.SmoothStep(0,1,-t/.16f);
+                _previewPanel.localScale=Vector3.one*((.93f+.07f*lift)*(_desktop ? _uiScale : 1));
+                for(int i=0;i<5;i++)
+                {
+                    float face=Mathf.SmoothStep(0,1,(elapsed-i*.052f)/.17f);
+                    _resultFaces[i].alpha=face;
+                    var slot=(RectTransform)_resultFaces[i].transform;
+                    slot.anchoredPosition=new Vector2((i-2)*100,-35-18*(1-face));
+                }
+                RankReveal(elapsed);
+                RevealRelicRoster(elapsed);
+                _rankFade.alpha=Mathf.SmoothStep(0,1,(elapsed-.32f)/.20f);
+                float unfold=Mathf.SmoothStep(0,1,(elapsed-.94f)/.25f);
+                var panelSize=_previewPanel.sizeDelta;
+                panelSize.y=256+240*unfold;
+                // Reserve the second row of mobile controls, including the hand summary.
+                if (!_desktop) _previewPanel.anchoredPosition=Vector2.up*(72*unfold);
+                _previewPanel.sizeDelta=panelSize;
+                _rankFade.transform.parent.localPosition=Vector3.up*(120*unfold);
+                _rosterFade.alpha=Mathf.SmoothStep(0,1,(elapsed-1.09f)/.19f);
+                _rosterFade.transform.localPosition=Vector3.down*(128+14*(1-_rosterFade.alpha));
+                _summaryFade.alpha=_rosterFade.alpha;
+                _summaryFade.blocksRaycasts=_rosterFade.alpha>=.95f;
+                foreach (var p in _portraits)
+                    p.Icon.sprite=p.Frames[IdleFrame(p.Key,elapsed,p.Frames.Length)];
+            }
+            else if (_announcement.gameObject.activeSelf) _announcement.gameObject.SetActive(false);
+            for (int i=0;i<5;i++)
+            {
+                int n=-1;
+                for(int j=0;j<_run.SummonCards.Count;j++)
+                    if (_run.SummonCards[j]==_run.Cards[i]) n=j;
+                if (n<0) continue;
+                float f=Mathf.Clamp01((t-_arrivals[n].Delay)/.30f);
+                _playedCards[i].anchoredPosition=_cardPositions[i]+Vector2.up*(10*Mathf.Sin(Mathf.PI*f));
+            }
+            while (_lastBeat+1<_arrivals.Count && t>=_arrivals[_lastBeat+1].Delay)
+            {
+                _lastBeat++;
+                if (_lastBeat==0 && _featured!=null) PlayImpact(true);
+                else if (_sound) _audio.PlayOneShot(_clickSound,.44f);
+            }
+            float ageOfStar=t-FeaturedAt;
+            float hold=.53f+.027f*_run.Rank;
+            float slide=Mathf.SmoothStep(0,1,(ageOfStar-hold)/.35f);
+            foreach (var arrival in _arrivals)
+            {
+                var actor=arrival.Actor;
+                bool featured=actor==_featured;
+                float age=featured ? ageOfStar-hold+.02f : t-arrival.Delay;
+                arrival.Seal.Sample(age/.36f);
+                Opacity(arrival.Seal.View,Mathf.Clamp01(age*8)*Mathf.Clamp01((.68f-age)*3.8f));
+                float body=featured ? (slide>=1 ? 1 : 0) : Mathf.SmoothStep(0,1,(age-.075f)/.265f);
+                Opacity(actor.Figure,body);
+                actor.HitArea.raycastTarget=body>=.92f;
+                actor.Shadow.gameObject.SetActive(body>.45f);
+                if (arrival.Spawn!=null && age>=0 && age<.62f)
+                    actor.Figure.sprite=arrival.Spawn[Mathf.Min(arrival.Spawn.Length-1,(int)(age/.62f*arrival.Spawn.Length))];
+                actor.TrackFade.alpha=Mathf.Clamp01((body-.65f)*3);
+                if (body<1) actor.Figure.rectTransform.anchoredPosition+=Vector2.down*(18*(1-body));
+            }
+            if (_featured==null || !_hero.enabled) return;
+            if (ageOfStar<=0)
+            {
+                _sealFade.alpha=_floorFade.alpha=0;
+                Opacity(_hero,0);
+                return;
+            }
+            float summon=Mathf.Clamp01(ageOfStar/(hold*.85f));
+            _heroSeal.Sample(ageOfStar/.35f);
+            _spawn.Sample(summon);
+            _spawn.View.enabled=summon<1;
+            _sealFade.alpha=_floorFade.alpha=Mathf.Clamp01(ageOfStar*8)*(1-slide);
+            for(int i=0;i<_sparks.Count;i++)
+            {
+                float f=Mathf.Repeat(i*.618f+ageOfStar*(1.35f+.17f*(i%4)),1);
+                float x=(i%2==0 ? 1 : -1)*(.22f+.044f*(i%9)+f*.09f);
+                _sparks[i].anchoredPosition=new Vector2(x*_featuredSize,6+f*_featuredSize);
+                _sparks[i].localScale=Vector3.one*Mathf.Sin(f*Mathf.PI);
+            }
+            float side=Mathf.Lerp(_featuredSize,_featured.Root.sizeDelta.x,slide);
+            var foot=Vector2.Lerp(_source,_featured.Point,slide);
+            _hero.rectTransform.anchoredPosition=CanvasPoint(foot)+Vector2.up*(side/2+25*Mathf.Sin(slide*Mathf.PI));
+            _hero.rectTransform.sizeDelta=Vector2.one*side;
+            _hero.sprite=_featured.Idle[IdleFrame(_featured.Unit.Key,_fxTime+_featured.Unit.Id*.347f,_featured.Idle.Length)];
+            Opacity(_hero,Mathf.SmoothStep(0,1,(ageOfStar-.04f)/.28f));
+            if (slide>=1)
+            {
+                _hero.enabled=false;
+                _stageSeal.gameObject.SetActive(false);
+                _featured.Figure.enabled=true;
+                _featured.Track.gameObject.SetActive(true);
+            }
+        }
+
+        private void EndSummon()
+        {
+            if (!_announcement) return;
+            for (int i=0;i<5;i++)
+                if (_playedCards[i]) _playedCards[i].anchoredPosition=_cardPositions[i];
+            foreach (var a in _arrivals)
+            {
+                a.Actor.Figure.enabled=true;
+                Opacity(a.Actor.Figure,1);
+                a.Actor.TrackFade.alpha=1;
+                a.Actor.Track.gameObject.SetActive(true);
+                a.Actor.Shadow.gameObject.SetActive(true);
+                a.Actor.HitArea.raycastTarget=true;
+            }
+            foreach(var pulse in _pulses)
+                if(pulse.Start>_fxTime) pulse.Start=_fxTime;
+            if (_summaryFade)
+            {
+                _summaryFade.alpha=1;
+                _summaryFade.blocksRaycasts=true;
+            }
+            _portraits.Clear();
+            _featured=null;
+            _announcement=null;
+            _relicRoster=null;
+            _burst=null;
+            _leftFlame=_rightFlame=default;
+            _arrivals.Clear();
+            _sparks.Clear();
+            Clear(_conjureFloor);
+            Clear(_summonStage);
+            Clear(_summonFx);
+        }
+    }
+}

@@ -1,0 +1,460 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using PokerDungeon.Application.Siege;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+using static PokerDungeon.Presentation.Siege.SiegeLabels;
+
+namespace PokerDungeon.Presentation.Siege
+{
+    public sealed partial class SiegeScreen : MonoBehaviour
+    {
+        private const string Gold = "#FFDB89", White = "#FFF4E1", Lilac = "#D0B7FC";
+        private readonly Dictionary<string, Sprite> _sprites = new();
+        private RectTransform _root, _field, _controls, _modal, _tip, _tipBox, _effects;
+        private TMP_FontAsset _font;
+        private SiegeRun _run;
+        private Domain.Siege.SiegeBalance _data;
+        private string _json;
+        private int _speed = 1, _focus = -1;
+        private bool _guide, _paused, _settings, _desktop;
+        private SiegeButton _primary;
+        private TextMeshProUGUI _mana, _hp, _hint;
+        private Rect _safe;
+        private Func<string> _getTip;
+        private float _clock;
+        private float _touchUntil, _readySince, _lastSpend = -1, _protectUntil;
+        private RectTransform _inspecting;
+        private Image _tipSurface;
+        private Vector2 _touchPoint;
+        private int _iconCount;
+
+        private void Awake()
+        {
+            _desktop = !UnityEngine.Application.isMobilePlatform;
+            StartDisplay();
+            _json = Resources.Load<TextAsset>("SiegeBalance").text;
+            _data = Domain.Siege.SiegeBalance.Parse(_json);
+            _font = TMP_FontAsset.CreateFontAsset(Resources.Load<Font>("Galmuri11"), 48, 5,
+                UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048);
+            // Restore a little stroke weight lost when pixel lettering is scaled down.
+            _font.material.SetFloat(ShaderUtilities.ID_FaceDilate,.07f);
+            var canvas = new GameObject("SiegeCanvas", typeof(Canvas), typeof(GraphicRaycaster));
+            canvas.transform.SetParent(transform, false);
+            canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            if (!EventSystem.current)
+            {
+                var events = new GameObject("SiegeInput",typeof(EventSystem), typeof(InputSystemUIInputModule));
+                events.transform.SetParent(transform, false);
+            }
+            var sides = Pic((RectTransform)canvas.transform,"Title",0,0,0,0,"#59405F");
+            sides.anchorMin=Vector2.zero;
+            sides.anchorMax=Vector2.one;
+            sides.offsetMin=sides.offsetMax=Vector2.zero;
+            _root = Node((RectTransform)canvas.transform, "SafeArea", 800, 450, 1600, 900);
+            Fit();
+            Pic(_root,null,800,450,1600,900,"#191328");
+            _court=Pic(_root,"BattleCourt",800,460,1600,700).GetComponent<Image>();
+            // Extend the night sky without stretching the towers or repeating the same stars.
+            var sky=Pic(_root,null,800,55,1600,110,"#DDD1F5").GetComponent<Image>();
+            var background=_court.sprite.texture;
+            sky.sprite=_sprites["NightSky"]=Sprite.Create(background,new Rect(0,background.height-3,background.width,3),
+                Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+            Pic(_root,null,800,55,1600,110,"#110E21B8");
+            for (int i=0;i<30;i++)
+                Pic(_root,null,24+(i*293)%1550,6+(i*41)%99,i%3==0 ? 3 : 2,2,"#EECEFF88");
+            // Continue the brickwork beneath the floating battle buttons without stretching the court.
+            var masonry=Pic(_root,null,800,855,1600,90,"#B5A9CE").GetComponent<Image>();
+            var stone=_court.sprite.texture;
+            masonry.sprite=_sprites["Parapet"]=Sprite.Create(stone,new Rect(0,0,stone.width,8),
+                Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+            masonry.type=Image.Type.Tiled;
+            masonry.pixelsPerUnitMultiplier=.5f;
+            if (UnityEngine.Application.isMobilePlatform)
+            {
+                Screen.autorotateToPortrait = Screen.autorotateToPortraitUpsideDown = false;
+                Screen.autorotateToLandscapeLeft = Screen.autorotateToLandscapeRight = true;
+                Screen.orientation = ScreenOrientation.AutoRotation;
+            }
+            _learned=!UnityEngine.Application.isBatchMode && PlayerPrefs.GetInt(CoachKey,0)!=0;
+            LoadCodex();
+            SetupSound();
+            _castle = Layer("Castle");
+            _castle.gameObject.AddComponent<RectMask2D>();
+            _summonFx = Layer("SummonFx");
+            _conjureFloor = Layer("ConjureFloor");
+            _danger=Layer("BossFloor").gameObject.AddComponent<SiegeDanger>();
+            _danger.raycastTarget=false;
+            _danger.gameObject.SetActive(false);
+            _field = Layer("Field");
+            _focusLayer = Layer("FormationFocus");
+            _summonStage = Layer("Arrival");
+            _effects = Layer("Effects");
+            _controls = Layer("Controls");
+            _procFx = Layer("RelicFx");
+            _formationFloor=Layer("PlacementFloor");
+            _formationFloor.gameObject.SetActive(false);
+            _modal = Layer("Overlay");
+            _tip = Layer("Hint");
+            _tipBox = Pic(_tip,"Panel",800,450,526,214);
+            _tipSurface=_tipBox.GetComponent<Image>();
+            _tipBox.gameObject.AddComponent<SiegePointer>().Tap=_=>HideTip();
+            _hint = Label(_tipBox, "",263,107,462,170,25);
+            _hint.lineSpacing = 24;
+            _tip.gameObject.SetActive(false);
+            _coach=!_learned;
+            Redraw();
+        }
+
+        private void Fit()
+        {
+            _safe = Screen.safeArea;
+            FitViewport(_safe, new Vector2(Screen.width,Screen.height));
+        }
+
+        private void OnDestroy()
+        {
+            FlushProfile();
+            if (_sprites.TryGetValue("FocusRing",out var ring)) Destroy(ring.texture);
+            if (_sprites.TryGetValue("Fx/Eclipse",out var moon)) Destroy(moon.texture);
+            foreach (var sprite in _sprites.Values) Destroy(sprite);
+            if (_clickSound) Destroy(_clickSound);
+            if (_shadow) { Destroy(_shadow.texture); Destroy(_shadow); }
+            if (_strikeSound) Destroy(_strikeSound);
+            if (_guardSound) Destroy(_guardSound);
+            if (_rankCrash) Destroy(_rankCrash);
+            if (_summonSound) Destroy(_summonSound);
+            DetachRun();
+            if (_glow) { Destroy(_glow.texture); Destroy(_glow); }
+            if (_font && _font != TMP_Settings.defaultFontAsset) Destroy(_font);
+        }
+
+        private RectTransform Layer(string label) => Node(_root,label,800,450,1600,900);
+
+        private static RectTransform Node(RectTransform parent,string label,float x,float y,float w,float h)
+        {
+            var rect = (RectTransform)new GameObject(label,typeof(RectTransform)).transform;
+            rect.SetParent(parent,false);
+            rect.sizeDelta = new Vector2(w,h);
+            rect.anchoredPosition = new Vector2(x - parent.sizeDelta.x/2, parent.sizeDelta.y/2 - y);
+            return rect;
+        }
+
+        private static Color Ink(string hex) => ColorUtility.TryParseHtmlString(hex,out var c) ? c : Color.white;
+
+        private Sprite Art(string key,int frame = -1)
+        {
+            if (frame>=0 && key.StartsWith("Units/",StringComparison.Ordinal)) return Strip(key)[frame];
+            string id = frame < 0 ? key : key + frame;
+            if (_sprites.TryGetValue(id,out var result)) return result;
+            var tex = Resources.Load<Texture2D>("SiegeArt/" + key);
+            if (!tex) throw new InvalidOperationException(key);
+            tex.filterMode = FilterMode.Point;
+            int w = frame < 0 ? tex.width : tex.width / 4;
+            var border = key == "Panel" || key == "Button" ? Vector4.one * 12 : Vector4.zero;
+            result = Sprite.Create(tex,new Rect(Math.Max(0,frame)*w,0,w,tex.height),Vector2.one/2,
+                100,0,SpriteMeshType.FullRect,border);
+            _sprites.Add(id,result);
+            return result;
+        }
+
+        private RectTransform Pic(RectTransform parent,string key,float x,float y,float w,float h,
+            string tint = "#FFFFFF", int frame = -1)
+        {
+            var rect = Node(parent,key ?? "Shade",x,y,w,h);
+            var img = rect.gameObject.AddComponent<Image>();
+            img.raycastTarget = false;
+            if (key != null) img.sprite = Art(key,frame);
+            img.color = Ink(tint);
+            if (key == "Panel" || key == "Button")
+            {
+                img.type = Image.Type.Sliced;
+                img.pixelsPerUnitMultiplier = .45f;
+            }
+            return rect;
+        }
+
+        private TextMeshProUGUI Label(RectTransform parent,string value,float x,float y,float w,float h,
+            int size, string hex = White, bool bold = false)
+        {
+            var label = Node(parent,"Label",x,y,w,h).gameObject.AddComponent<TextMeshProUGUI>();
+            label.font = _font;
+            label.text = value;
+            label.raycastTarget = false;
+            label.fontSize = label.fontSizeMax = size;
+            // Reserve room for Korean glyphs. Avoid fitting a long sentence by halving its type.
+            label.fontSizeMin = size * .90f;
+            label.characterSpacing = size < 48 ? 3.0f : 1f;
+            label.lineSpacing = 30;
+            label.enableAutoSizing = true;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.alignment = TextAlignmentOptions.Center;
+            label.color = Ink(hex);
+            if (bold && size >= 32) label.fontStyle = FontStyles.Bold;
+            return label;
+        }
+
+        private static void Clear(RectTransform layer)
+        {
+            for (int i = layer.childCount-1; i>=0; --i)
+            {
+                var child = layer.GetChild(i).gameObject;
+                child.SetActive(false);
+                Destroy(child);
+            }
+        }
+
+        private void Click(RectTransform rect,string name,Action action,bool enabled = true)
+        {
+            rect.name = name;
+            var image = rect.GetComponent<Image>();
+            image.raycastTarget = true;
+            var button = rect.gameObject.AddComponent<SiegeButton>();
+            button.EarliestPress = _protectUntil;
+            if(name=="전투 시작") button.EarliestPress=Mathf.Max(_protectUntil,_readySince+.2f);
+            button.targetGraphic = image;
+            button.interactable = enabled;
+            var colors = button.colors;
+            colors.highlightedColor = new Color(1.3f,1.22f,1.25f);
+            colors.pressedColor = new Color(.7f,.68f,.75f);
+            colors.disabledColor = new Color(.5f,.5f,.6f);
+            button.colors = colors;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => {
+                if (!button || !button.isActiveAndEnabled || !button.IsInteractable() || DraggingArmy) return;
+                if ((_guide || _settings) && !rect.IsChildOf(_modal)) return;
+                if (_run?.Phase=="offer" && !rect.IsChildOf(_modal)) return;
+                if (button.InspectOnHold) _lastSpend=Time.unscaledTime;
+                if (_sound) _audio.PlayOneShot(_clickSound);
+                if (name=="닫기" || name=="게임 시작" || name=="전투 시작" || name=="다시 도전" || name.StartsWith("Relic") || name=="지나가기")
+                    _protectUntil=Time.unscaledTime+.18f;
+                action();
+            });
+        }
+
+        private RectTransform ButtonAt(RectTransform p,string text,float x,float y,float w,float h,Action onClick,
+            bool enabled = true,string color = Gold,int size = 28)
+        {
+            var b = Pic(p,"Button",x,y,w,h);
+            Click(b,text.Split('\n')[0],onClick,enabled);
+            if (text=="전투 시작" || text=="게임 시작" || text=="다시 도전")
+            {
+                Pic(b,null,w/2,h/2,w-23,h-23,"#FFB355");
+                Pic(b,null,w/2,17,w-23,9,"#FFE393");
+                Pic(b,null,w/2,h-18,w-23,11,"#DA7332");
+                color="#401C23";
+            }
+            if (text=="한 번에 공개")
+            {
+                Pic(b,null,w/2,h/2,w-23,h-23,"#8044C0");
+                Pic(b,null,w/2,18,w-23,10,"#B180E5");
+            }
+            Label(b,text,w/2,h/2,w-46,h-32,Math.Max(23,size),enabled ? color : "#BBADCA",true);
+            return b;
+        }
+
+        private enum TipKind { Normal, Unit, Wave, OfferSet, MarketPotion, BattlePotion }
+        private TipKind _tipKind;
+        private RectTransform _waveLine;
+
+        private void Tip(RectTransform target, Func<string> value, int focus = -1, TipKind kind = TipKind.Normal, RectTransform underline = null)
+        {
+            target.GetComponent<Image>().raycastTarget = true;
+            var pointer = target.gameObject.AddComponent<SiegePointer>();
+            if (target.TryGetComponent<SiegeButton>(out var action))
+            {
+                action.InspectOnHold = focus>=0;
+                action.EarliestPress=Mathf.Max(action.EarliestPress,_lastSpend+.18f);
+            }
+            void Inspect()
+            {
+                if (_waveLine) _waveLine.gameObject.SetActive(false);
+                _inspecting=target;
+                _getTip=value;
+                _tipKind=kind;
+                _waveLine=underline;
+                if (_waveLine) _waveLine.gameObject.SetActive(true);
+                SetFocus(focus);
+            }
+            pointer.Enter = (pos,pressed) => {
+                if (DraggingArmy) return false;
+                // The reveal button can turn into the heal tile under a stationary pointer.
+                // Wait for deliberate movement or a press before taking focus.
+                if (!pressed && (ShowingHand || (_holdFocus && (pos-_revealPoint).sqrMagnitude<64))) return false;
+                _holdFocus=false;
+                if (focus>=0) EndSummon();
+                _touchUntil=0;
+                Inspect();
+                return true;
+            };
+            pointer.Exit = next => {
+                if (_getTip!=value || Time.unscaledTime<_touchUntil) return;
+                // Moving from the preview to the cost stays inside the same service tile.
+                if (focus>=0 && next && target.parent==next.transform && next.TryGetComponent<SiegeButton>(out _))
+                {
+                    _inspecting=target.parent as RectTransform;
+                    return;
+                }
+                HideTip();
+            };
+            pointer.Tap = pos => {
+                if (target.GetComponent<Button>() != null) return;
+                Inspect();
+                _touchPoint=pos;
+                _touchUntil=Time.unscaledTime+2.2f;
+                ShowTip(pos);
+            };
+        }
+
+        private void HideTip()
+        {
+            _touchUntil = 0;
+            _getTip = null;
+            _inspecting=null;
+            if (_waveLine) _waveLine.gameObject.SetActive(false);
+            _waveLine=null;
+            SetFocus(-1);
+            _tip.gameObject.SetActive(false);
+        }
+
+        private void HandleDesktopKeys(Keyboard keyboard)
+        {
+            if (!_desktop || keyboard == null || _settings || DraggingArmy) return;
+            if (_run.Phase=="battle")
+            {
+                // A blocked or empty slot must not discard a different key in the same frame.
+                if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(0);
+                if (keyboard.wKey.wasPressedThisFrame) DrinkPotion(1);
+                if (keyboard.eKey.wasPressedThisFrame) DrinkPotion(2);
+                return;
+            }
+            if (Time.unscaledTime < _protectUntil || _run.Phase is not ("draw" or "prepare")) return;
+            if (keyboard.tabKey.wasPressedThisFrame)
+            {
+                _guide = !_guide;
+                _protectUntil = Time.unscaledTime + .18f;
+                Redraw();
+            }
+            else if (!_guide && keyboard.spaceKey.wasPressedThisFrame && _primary &&
+                _primary.isActiveAndEnabled && Time.unscaledTime >= _primary.EarliestPress)
+                _primary.onClick.Invoke();
+        }
+
+        private void Update()
+        {
+            if (Screen.safeArea != _safe) Fit();
+            UpdateDisplay();
+            if (_codexOpen)
+            {
+                AnimateCodex();
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseCodex();
+                else if (_desktop && Keyboard.current != null && Time.unscaledTime>=_protectUntil)
+                {
+                    if (Keyboard.current.leftArrowKey.wasPressedThisFrame) TurnPage(-1);
+                    if (Keyboard.current.rightArrowKey.wasPressedThisFrame) TurnPage(1);
+                }
+                return;
+            }
+            if (_run == null)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                {
+                    _settings=!_settings;
+                    Redraw();
+                }
+                return;
+            }
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            {
+                if (DraggingArmy) CloseFormation();
+                else if (_confirmQuit) CancelQuit();
+                else if (_settings) CloseSettings();
+                else if (_guide) { _guide=false; Redraw(); }
+                else if (_run.Phase=="battle") { _paused=!_paused; Redraw(); }
+            }
+            else HandleDesktopKeys(Keyboard.current);
+            if (_run.Phase == "battle" && !_guide && !_settings && !_paused)
+            {
+                float step = Time.unscaledDeltaTime * _speed;
+                _clock += step;
+                _run.Tick(step);
+                CaptureCombatProgress();
+                RefreshPotion();
+                if (_run.Phase != "battle")
+                {
+                    if (_coach && _run.Phase=="lost") { _coach=false; RememberLesson(true); }
+                    ClearEffects();
+                    Redraw();
+                }
+                else if (_run.Relics.Count != _iconCount) Redraw();
+                else Stats();
+            }
+            if (_run.Phase=="draw" && !_guide && !_settings) AnimateDeal();
+            if (_run.Phase=="prepare" && _income && _income.enabled && !ShowingInterest)
+                _income.enabled=false;
+            Animate();
+            UpdateBossSign();
+            AdvanceEffects();
+            RefreshCoach();
+            if (_getTip != null && (!_inspecting || !_inspecting.gameObject.activeInHierarchy ||
+                _touchUntil>0 && Time.unscaledTime>=_touchUntil)) HideTip();
+            if (_getTip == null) return;
+            if (_touchUntil>0) ShowTip(_touchPoint);
+            else if (Pointer.current != null) ShowTip(Pointer.current.position.ReadValue());
+        }
+
+        private void ShowTip(Vector2 position)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_root,position,null,out var p);
+            string text = _getTip();
+            if (_hint.text!=text) _hint.text=text;
+            bool service=_focus>=0 && _run.Phase=="prepare";
+            int rows=1;
+            for(int i=0;i<text.Length;i++) if(text[i]=='\n') rows++;
+            bool offer=_tipKind==TipKind.OfferSet;
+            bool compact=_tipKind is TipKind.Unit or TipKind.Wave;
+            // A pinned hint consumes a tap on its panel. Hover hints must stay transparent to the mouse.
+            _tipSurface.raycastTarget=_touchUntil>0;
+            float width=service ? 1248 : offer ? 472 : _tipKind==TipKind.MarketPotion ? 396 : _tipKind switch { TipKind.Unit=>358, TipKind.Wave=>430, _=>526 };
+            float height=service ? 96 : offer ? (rows==3 ? 130 : 100) : compact ? 38+rows*33 : 58+rows*39;
+            _tipBox.sizeDelta=new Vector2(width,height);
+            _hint.rectTransform.sizeDelta=new Vector2(width-(offer ? 36 : compact ? 44 : 64),height-(service ? 18 : offer ? 24 : compact ? 30 : 42));
+            float size=compact ? (_desktop ? 22 : 24) : 25;
+            _hint.fontSizeMax=size;
+            _hint.fontSizeMin=size*.9f;
+            _hint.lineSpacing=service ? 15 : compact || offer ? 10 : 24;
+            if (_tipKind==TipKind.MarketPotion)
+            {
+                float scale=_dialogScale*_uiScale;
+                _tipBox.localScale=Vector3.one*(scale*.95f);
+                _tip.anchoredPosition=new Vector2(-592,102)*scale;
+            }
+            else if (_tipKind==TipKind.BattlePotion)
+            {
+                bool warning=_bossSign && _bossSign.gameObject.activeSelf;
+                float scale=(warning ? .77f : .91f)*_uiScale;
+                _tipBox.localScale=Vector3.one*scale;
+                _tip.anchoredPosition=new Vector2(-800-_sideRoom+BeltX*_uiScale,
+                    450-143*_uiScale-height*.5f*scale);
+            }
+            else if (offer) PositionOfferTip();
+            else if (service) PositionServiceTip();
+            else
+            {
+                float scale=.91f*_uiScale;
+                _tipBox.localScale=Vector3.one*scale;
+                float half=height*.5f*scale;
+                float xLimit=785-width*.5f*scale;
+                float gap=_tipKind==TipKind.Unit ? 26 : 37;
+                float y=p.y>0 ? p.y-half-gap : p.y+half+gap;
+                _tip.anchoredPosition=new Vector2(Mathf.Clamp(p.x,-xLimit,xLimit),Mathf.Clamp(y,half-435,435-half));
+            }
+            _tip.gameObject.SetActive(true);
+        }
+    }
+}

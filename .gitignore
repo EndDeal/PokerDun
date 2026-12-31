@@ -27,3 +27,11 @@ sysinfo.txt
 crashlytics-build.properties
 .DS_Store
 Thumbs.db
+
+# Licensed inputs and locally packed graphics for Siege
+/Assets/_Game/ArtSource/
+/Assets/_Game/ArtSource.meta
+/Assets/_Game/Resources/SiegeArt/
+/Assets/_Game/Resources/SiegeArt.meta
+/Docs/Brand/output/
+/.codex-attachments/

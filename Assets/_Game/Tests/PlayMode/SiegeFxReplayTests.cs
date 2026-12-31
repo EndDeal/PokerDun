@@ -1,0 +1,219 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using PokerDungeon.Application.Siege;
+using PokerDungeon.Presentation.Siege;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace PokerDungeon.Tests.PlayMode
+{
+    // Opt-in recording of real PlayMode frames. Kept out of the normal regression suite.
+    public sealed class SiegeFxReplayTests
+    {
+        private string _json, _directory;
+        private const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
+
+        private SiegeRun SelectWave(int seed,int wave)
+        {
+            int openingSeed=seed switch { 1=>3, _=>42 };
+            var run=SiegeRun.Create(seed,_json,null,openingSeed);
+            run.Choose(seed switch { 0=>27, 1=>41, _=>43 });
+            for (int n=1;n<=wave;n++)
+            {
+                Assert.That(run.Wave,Is.EqualTo(n));
+                if (run.IsMarket)
+                {
+                    bool stock=seed==678 && (wave==30 && (n==25 || n==30) || wave==50 && (n==35 || n==45));
+                    if (stock) Assert.That(run.BuyPotion(),Is.True);
+                    run.Choose(run.RelicPrice(run.Offer[0])<=run.Mana ? run.Offer[0] : -1);
+                }
+                if (n==wave) return run;
+                Battle(run,seed);
+                run.Tick(120);
+                if (run.EliteReward) run.Choose(run.Offer[0]);
+            }
+            throw new InvalidOperationException();
+        }
+
+        private static void Battle(SiegeRun run,int seed)
+        {
+            run.Reveal(-1);
+            if (seed==678 && (run.Wave%5!=4 || run.Mana>=run.UpgradeCost(3)+70)) run.Upgrade(3);
+            run.Fight();
+        }
+
+        [UnityTest, Explicit("Records a local sequence of 800x450 PNGs. Requires a graphics device.")]
+        public IEnumerator Record()
+        {
+            _json=Resources.Load<TextAsset>("SiegeBalance").text;
+            _directory=Path.GetFullPath("Logs/SiegeReel-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            Directory.CreateDirectory(_directory);
+            int previous=Time.captureFramerate;
+            try
+            {
+                Time.captureFramerate=25;
+                if (Environment.GetCommandLineArgs().Contains("-siegeRankClip"))
+                {
+                    yield return Shot(2,1,"09-normal",3.12f);
+                    yield return Shot(902,2,"10-royal",5.65f);
+                    yield break;
+                }
+                if (Environment.GetCommandLineArgs().Contains("-siegeBossClip"))
+                {
+                    yield return Shot(678,30,"07-lance",5.15f,0);
+                    yield return Shot(678,50,"08-sun",5.15f,0);
+                    yield break;
+                }
+                yield return Shot(13,1,"00-deal",14f);
+                if (Environment.GetCommandLineArgs().Contains("-siegeDealClip")) yield break;
+                yield return Shot(2,1,"01-suit",6.45f);
+                yield return Shot(0,2,"02-fiend",4.86f);
+                yield return Shot(902,2,"03-royal",5.68f);
+                yield return Shot(1,4,"04-revive",1.95f,2.72f);
+                yield return Shot(13,1,"05-impact",2.57f,1.43f);
+                yield return Shot(678,7,"05-towers",1.13f,0);
+                var probe=SelectWave(678,20);
+                Battle(probe,678);
+                int ticks=0;
+                while (!probe.CrownActive && probe.Phase=="battle" && ticks<2400) { probe.Tick(1/60f); ticks++; }
+                Assert.That(probe.CrownActive,Is.True);
+                yield return Shot(678,20,"06-crown",2.41f,Mathf.Max(0,ticks/60f-1.32f));
+                Debug.Log("[SiegeReel] "+_directory);
+            }
+            finally { Time.captureFramerate=previous; }
+        }
+
+        private IEnumerator Shot(int seed,int wave,string name,float duration,float start=-1)
+        {
+            var run=SelectWave(seed,wave);
+            int funds=run.Mana;
+            if (start>=0)
+            {
+                Battle(run,seed);
+                funds=run.Mana;
+                run.Tick(start);
+            }
+            else if (seed==2) for(int i=0;i<4;i++) run.Reveal(i);
+
+            var host=new GameObject("Siege capture");
+            if (!Object.FindAnyObjectByType<AudioListener>()) host.AddComponent<AudioListener>();
+            var screen=host.AddComponent<SiegeScreen>();
+            var type=typeof(SiegeScreen);
+            type.GetField("_run",Private).SetValue(screen,run);
+            type.GetField("_battleStart",Private).SetValue(screen,funds);
+            type.GetMethod("Redraw",Private).Invoke(screen,null);
+            var canvas=host.GetComponentInChildren<Canvas>();
+            var camera=new GameObject("Capture camera").AddComponent<Camera>();
+            camera.enabled=false;
+            var rt=RenderTexture.GetTemporary(800,450,24);
+            var pixels=new Texture2D(800,450,TextureFormat.RGB24,false);
+            var previous=RenderTexture.active;
+            try
+            {
+                camera.targetTexture=rt;
+                camera.clearFlags=CameraClearFlags.SolidColor;
+                camera.backgroundColor=Color.black;
+                canvas.renderMode=RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera=camera;
+                canvas.planeDistance=1;
+                canvas.transform.Find("SafeArea").localScale=Vector3.one*.5f;
+                // Let the first shader/font upload settle before timing the card reveal.
+                if (seed==2)
+                {
+                    Canvas.ForceUpdateCanvases();
+                    camera.Render();
+                    yield return null;
+                    yield return null;
+                }
+                float from=Time.unscaledTime;
+                int index=0;
+                bool focused=false;
+                int used=0;
+                if (wave==30 || wave==50)
+                {
+                    Assert.That(run.Potions,Is.EqualTo(3));
+                    Assert.That(run.PotionAt(2),Is.EqualTo(wave==30 ? SiegePotion.Lightning : SiegePotion.Frost));
+                }
+                while (Time.unscaledTime-from<duration && index<Mathf.CeilToInt(duration*120))
+                {
+                    if (wave==30 || wave==50)
+                    {
+                        float elapsed=Time.unscaledTime-from;
+                        int slot=wave==30 ? (used==0 ? 0 : 2) : (used==0 ? 2 : 1);
+                        if (used<2 && run.Phase=="battle" && elapsed>(used==0 ? .45f : wave==30 ? 1.66f : 2.83f))
+                        {
+                            var button=canvas.GetComponentsInChildren<SiegeButton>().Single(b=>b.name=="PotionSlot"+slot);
+                            button.onClick.Invoke();
+                            Assert.That(run.PotionAt(slot),Is.EqualTo(SiegePotion.None));
+                            used++;
+                        }
+                    }
+                    else if (name=="00-deal")
+                    {
+                        float elapsed=Time.unscaledTime-from;
+                        if (run.Phase=="draw" && !focused)
+                        {
+                            int next=run.Cards.Count(card=>card!=null);
+                            if (next<5 && elapsed>=.95f+next*.37f)
+                                type.GetMethod("Reveal",Private).Invoke(screen,new object[]{ next });
+                        }
+                        if (run.Phase=="prepare" && !focused && elapsed>8f)
+                        {
+                            canvas.GetComponentsInChildren<SiegeButton>().First(b=>b.name=="♠ 악마").onClick.Invoke();
+                            focused=true;
+                        }
+                        if (run.Phase=="prepare" && focused && elapsed>9.5f)
+                            type.GetMethod("BeginBattle",Private).Invoke(screen,null);
+                    }
+                    else if (run.Phase=="draw" && Time.unscaledTime-from>(seed==2 ? .39f : .19f))
+                        type.GetMethod("Reveal",Private).Invoke(screen,new object[]{ seed==2 ? 4 : -1 });
+                    if (seed==2 && run.Phase=="prepare" && !focused && Time.unscaledTime-from>5.36f)
+                    {
+                        var anchor=canvas.GetComponentsInChildren<SiegeButton>().First(b=>b.name=="♠ 악마");
+                        var inspect=anchor.GetComponentsInChildren<SiegePointer>().First(p=>p.transform!=anchor.transform);
+                        var data=new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+                        {
+                            position=RectTransformUtility.WorldToScreenPoint(camera,inspect.transform.position)
+                        };
+                        inspect.OnPointerDown(data);
+                        inspect.OnPointerClick(data);
+                        focused=true;
+                    }
+                    Canvas.ForceUpdateCanvases();
+                    camera.Render();
+                    RenderTexture.active=rt;
+                    pixels.ReadPixels(new Rect(0,0,800,450),0,0,false);
+                    RenderTexture.active=previous;
+                    int ms=Mathf.RoundToInt((Time.unscaledTime-from)*1000);
+                    string file=$"{name}-{index:D3}-{ms:D4}.png";
+                    File.WriteAllBytes(Path.Combine(_directory,file),pixels.EncodeToPNG());
+                    index++;
+                    yield return null;
+                }
+                Debug.Log($"[SiegeReel] {name} {index} frames");
+                if (name=="00-deal")
+                {
+                    Assert.That(run.Levels[3],Is.EqualTo(1));
+                    Assert.That(run.Phase,Is.Not.EqualTo("prepare"));
+                }
+                if (wave==30 || wave==50) Assert.That(used,Is.EqualTo(2));
+                if (wave==20) Assert.That(run.Relics,Does.Contain(9));
+            }
+            finally
+            {
+                camera.targetTexture=null;
+                RenderTexture.active=previous;
+                RenderTexture.ReleaseTemporary(rt);
+                Object.Destroy(pixels);
+                Object.Destroy(camera.gameObject);
+                Object.Destroy(host);
+            }
+            yield return null;
+        }
+    }
+}

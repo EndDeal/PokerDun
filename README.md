@@ -3,14 +3,16 @@
 다섯 장의 포커 패로 몬스터를 소환하고 마왕성을 50라운드까지 지켜 보세요.
 
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v16/PokerDun-Android-v16.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/android-v16/Docs/Brand/Download-Android.svg" width="324" alt="Android APK 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Android-v17.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/android-v17/Docs/Brand/Download-Android.svg" width="324" alt="Android APK 다운로드"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v16/PokerDun-Android-v16.apk">APK 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/android-v16">v16 업데이트 안내</a><br>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Android-v17.apk">v17 APK 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/android-v17">v17 업데이트 안내</a><br>
   Android 8.0 이상 · ARM64 · OpenGL ES 3.1 이상 · 가로 화면
 </p>
 
-휴대폰에서 위 버튼을 눌러 APK를 받은 뒤 다운로드한 파일을 열어 설치하세요. 이 테스트 버전에는 게임에 필요한 그림과 음악이 들어 있습니다.
+휴대폰에서 위 버튼을 눌러 APK를 받은 뒤 다운로드한 파일을 열어 설치하세요. 기존 버전을 사용 중이면 도감과 전적을 보존할 수 있도록 앱을 삭제하지 않고 업데이트하세요.
+
+**v17 변경점**　아군의 일반 광역 공격이 더 멀리 닿습니다. 주 대상의 피해는 그대로 유지하고 주변 적에게 주는 피해를 줄였습니다.
 
 처음 게임을 시작하면 고양이 보부상이 소환부터 배치, 물약과 유물 거래까지 안내합니다. 정비할 때 아군을 빈자리로 끌어 붉은 검기를 피하세요. 아군이 전멸하면 패배합니다. 불사조 깃털이 있다면 한 판에 한 번 그 라운드의 정비로 돌아갈 수 있습니다. 판이 끝나면 전적에서 몬스터별 피해와 방어 기록을 확인하세요.
 

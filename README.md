@@ -4,13 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Android-v17.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/android-v17/Docs/Brand/Download-Android.svg" width="324" alt="Android APK 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Windows-v17.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/d392f0d6a8601d984fbe45667dc26131a519f56c/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP 다운로드"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Android-v17.apk">v17 APK 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/android-v17">v17 업데이트 안내</a><br>
-  Android 8.0 이상 · ARM64 · OpenGL ES 3.1 이상 · 가로 화면
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Android-v17.apk">v17 APK 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Windows-v17.zip">v17 Windows ZIP 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/android-v17">v17 업데이트 안내</a>
 </p>
 
-휴대폰에서 위 버튼을 눌러 APK를 받은 뒤 다운로드한 파일을 열어 설치하세요. 기존 버전을 사용 중이면 도감과 전적을 보존할 수 있도록 앱을 삭제하지 않고 업데이트하세요.
+- **Android**　Android 8.0 이상, ARM64, OpenGL ES 3.1 이상을 지원하는 기기에서 APK를 열어 설치하세요. 도감과 전적을 유지하려면 기존 앱을 지우지 않고 업데이트하세요.
+- **Windows 64비트**　ZIP 파일을 모두 압축 해제한 뒤 폴더 안에서 `PokerDun.exe`를 실행하세요. `PokerDun_Data` 폴더와 함께 두세요.
 
 **v17 변경점**　아군의 일반 광역 공격이 더 멀리 닿습니다. 주 대상의 피해는 그대로 유지하고 주변 적에게 주는 피해를 줄였습니다.
 

@@ -1,5 +1,24 @@
 # PokerDun
 
+다섯 장의 포커 패로 몬스터를 소환하고 마왕성을 50라운드까지 지켜 보세요.
+
+<p align="center">
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v16/PokerDun-Android-v16.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/android-v16/Docs/Brand/Download-Android.svg" width="324" alt="Android APK 다운로드"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v16/PokerDun-Android-v16.apk">APK 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/android-v16">v16 업데이트 안내</a><br>
+  Android 8.0 이상 · ARM64 · OpenGL ES 3.1 이상 · 가로 화면
+</p>
+
+휴대폰에서 위 버튼을 눌러 APK를 받은 뒤 다운로드한 파일을 열어 설치하세요. 이 테스트 버전에는 게임에 필요한 그림과 음악이 들어 있습니다.
+
+처음 게임을 시작하면 고양이 보부상이 소환부터 배치, 물약과 유물 거래까지 안내합니다. 정비할 때 아군을 빈자리로 끌어 붉은 검기를 피하세요. 아군이 전멸하면 패배합니다. 불사조 깃털이 있다면 한 판에 한 번 그 라운드의 정비로 돌아갈 수 있습니다. 판이 끝나면 전적에서 몬스터별 피해와 방어 기록을 확인하세요.
+
+[현재 게임의 규칙과 조작법](https://github.com/EndDeal/PokerDun/tree/codex/siege-formation#readme) · [개발 내역](https://github.com/EndDeal/PokerDun/pull/1)
+
+<details>
+<summary>이전 Dungeon 프로토타입과 개발 문서</summary>
+
 PokerDun은 던전의 수호자가 되어 침입하는 용사를 막고 던전을 성장시키는 포커 기반 인크리멘탈 던전 디펜스 게임이다. 방에서 공개한 카드가 다섯 장 모이면 해당 구역의 포커 족보로 추가 공격을 발동하는 구성을 목표로 한다.
 
 ## 개발 환경
@@ -18,3 +37,5 @@ PokerDun은 던전의 수호자가 되어 침입하는 용사를 막고 던전�
 - [로드맵](Docs/Development/Roadmap.md)
 - [개발 기록](Docs/Development/DevelopmentLog.md) · [결정 기록](Docs/Development/DecisionLog.md) · [미확정 사항](Docs/Development/OpenIssues.md)
 - [테스트 결과](Docs/Testing/TestResults.md) · [변경 이력](CHANGELOG.md)
+
+</details>

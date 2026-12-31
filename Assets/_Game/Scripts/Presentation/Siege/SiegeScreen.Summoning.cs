@@ -34,11 +34,14 @@ namespace PokerDungeon.Presentation.Siege
         private RectTransform _stageSeal, _conjureFloor, _announcement;
         private RectTransform _previewPanel;
         private CanvasGroup _captionFade, _rosterFade, _sealFade, _floorFade;
-        private float _featuredSize, _arrivalStart;
+        private float _featuredSize, _arrivalStart, _summonAt;
+        private RectTransform _battleKeycap;
 
         private void BeginSummon(int firstNew)
         {
             _arrivalStart=Time.unscaledTime;
+            _summonAt=_arrivalStart+PreviewSeconds;
+            ShowBattleKey(false);
             _summaryFade.alpha=0;
             _summaryFade.blocksRaycasts=false;
             _lastBeat=-1;
@@ -107,6 +110,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private SiegeRankBurst _burst;
         private int _revealGrade, _revealBeat;
+        private float _nextRevealSound;
         private readonly bool[] _rankCards=new bool[5];
         private readonly Image[] _faceGlows=new Image[5];
         private Flipbook _leftFlame, _rightFlame;
@@ -114,7 +118,7 @@ namespace PokerDungeon.Presentation.Siege
         private void Announce(int rank)
         {
             var sources=SummonGroups();
-            var groups=sources.Where(g=>g.Id<0).ToArray();
+            var groups=sources.Where(g=>FromHand(g.Id)).ToArray();
             string tint=RankColor(rank);
             float width=Mathf.Max(676,groups.Length*202+68);
             const float height=496;
@@ -122,9 +126,11 @@ namespace PokerDungeon.Presentation.Siege
             _announcement=Node(_summonStage,"SummonRank",800,450,1600,900);
             _captionFade=_announcement.gameObject.AddComponent<CanvasGroup>();
             _captionFade.blocksRaycasts=false;
-            Pic(_announcement,null,800,450,1600,900,"#0C061969");
+            _resultDim=Pic(_announcement,null,800,450,1600,900,"#0C061969");
+            CoverView(_resultDim);
             _revealGrade=PokerDungeon.Domain.Siege.SiegeHand.Grade(rank);
             _revealBeat=0;
+            _nextRevealSound=0;
             if (_revealGrade>=2)
             {
                 var fan=Node(_announcement,"RankBurst",800,450,1600,900);
@@ -139,6 +145,13 @@ namespace PokerDungeon.Presentation.Siege
             }
             _previewPanel=Pic(_announcement,"Panel",800,450,width,height);
             _previewPanel.name="HandResult";
+            if (_desktop)
+            {
+                var key=Pic(_previewPanel,null,center,0,146,35,"#100D1CE8");
+                key.anchorMin=key.anchorMax=new Vector2(.5f,0);
+                key.anchoredPosition=Vector2.down*22;
+                Label(key,"Space   닫기",73,17,142,33,19,White).name="DismissHand";
+            }
 
             // The same five faces stay visible as the list unfolds underneath them.
             var top=Node(_previewPanel,"ResultHand",center,128,width,256);
@@ -192,11 +205,15 @@ namespace PokerDungeon.Presentation.Siege
                 Label(roster,$"{tribe}   {Grades[grade]}",x,161,199,38,20,color);
             }
             int basic=groups.Sum(g=>g.Count);
-            if (basic==0)
-                Label(roster,"기본 소환 없음",center,111,width-65,48,27,Lilac);
+            if (groups.Length>0 && groups[0].Id==RainbowLens)
+            {
+                Pic(roster,Icon(RainbowLens),54,204,38,38);
+                Label(roster,$"{Names[RainbowLens]} 승급   {Promotion(groups[0].Key)}",center+20,204,width-106,44,23,Gold,true)
+                    .name="LensPromotion";
+            }
             else
                 Label(roster,$"족보 소환 {basic}마리",center,205,width-65,38,22,Lilac);
-            BuildRelicRoster(sources.Where(g=>g.Id>=0).ToArray());
+            BuildRelicRoster(sources.Where(g=>!FromHand(g.Id)).ToArray());
 
             // Unit-bound relic marks follow the arriving monster. Card and currency pulses stay immediate.
             foreach (var pulse in _pulses)
@@ -226,14 +243,18 @@ namespace PokerDungeon.Presentation.Siege
             }
 
             int beats=_revealGrade>=5 ? 3 : _revealGrade>=3 ? 2 : 1;
-            if (_revealBeat<beats && hit>=_revealBeat*.31f)
+            if (_revealBeat<beats && hit>=_revealBeat*.31f && elapsed>=_nextRevealSound)
             {
                 int beat=_revealBeat++;
-                if (_sound && hit-beat*.31f<.19f)
+                // A slow frame can cross an entire accent. Keep the hand and seal,
+                // skip a stale middle tick and never replay a burst of missed beats.
+                bool seal=beat==beats-1 && _revealGrade>=4;
+                if (_sound && (beat==0 || seal || hit-beat*.31f<.19f))
                 {
-                    _audio.PlayOneShot(_revealGrade<2 ? _clickSound : beat==0 ? _summonSound : _strikeSound,
-                        _revealGrade<2 ? .47f : .53f+_revealGrade*.065f);
-                    if (_revealGrade>=4 && beat==beats-1) _audio.PlayOneShot(_rankCrash,.86f);
+                    if (beat == 0) Fx("Hand" + _run.Rank, .27f, true);
+                    else Fx(seal ? "Seal" : "Proc", .21f, true);
+                    _nextRevealSound=elapsed+.21f;
+                    Duck(.33f);
                 }
             }
 
@@ -253,14 +274,47 @@ namespace PokerDungeon.Presentation.Siege
             }
         }
 
-        private bool ShowingHand => _announcement && Time.unscaledTime-_arrivalStart<PreviewSeconds;
+        private bool ShowingHand => _turnSlot>=0 || (_announcement && Time.unscaledTime<_summonAt);
+
+        private void ShowBattleKey(bool enabled)
+        {
+            if (!_battleKeycap || _battleKeycap.gameObject.activeSelf==enabled) return;
+            _battleKeycap.gameObject.SetActive(enabled);
+            _battleKeycap.parent.GetComponentInChildren<TMPro.TMP_Text>().rectTransform.anchoredPosition=
+                enabled ? Vector2.left*38 : Vector2.zero;
+        }
+
+        private void DismissResult()
+        {
+            // Skip only the card presentation. Keep arrival spacing and relic marks in sync.
+            float skipped=Mathf.Max(0,_summonAt-Time.unscaledTime);
+            foreach (var pulse in _pulses)
+                if (pulse.Phase=="prepare" && pulse.Start>_fxTime)
+                    pulse.Start=Mathf.Max(_fxTime,pulse.Start-skipped);
+            _summonAt=Time.unscaledTime;
+            _summaryFade.alpha=1;
+            _summaryFade.blocksRaycasts=true;
+            AdvanceSummon();
+        }
 
         private void AdvanceSummon()
         {
             if (!_announcement) return;
+            // A stale view must not block the next battle or a recovery redraw.
+            foreach (var arrival in _arrivals)
+                if (!arrival.Actor.Root || !arrival.Actor.Shadow || !arrival.Actor.Track)
+                {
+                    EndSummon();
+                    return;
+                }
             float elapsed=Time.unscaledTime-_arrivalStart;
-            float t=elapsed-PreviewSeconds;
-            if (t>=_finishAt) { EndSummon(); return; }
+            float t=Time.unscaledTime-_summonAt;
+            if (t>=_finishAt)
+            {
+                if (_lastBeat<0 && _arrivals.Count>0) SummonAudio(_arrivals[0].Actor);
+                EndSummon();
+                return;
+            }
             if (t<0)
             {
                 float lift=Mathf.SmoothStep(0,1,elapsed/.15f);
@@ -290,7 +344,11 @@ namespace PokerDungeon.Presentation.Siege
                 foreach (var p in _portraits)
                     p.Icon.sprite=p.Frames[IdleFrame(p.Key,elapsed,p.Frames.Length)];
             }
-            else if (_announcement.gameObject.activeSelf) _announcement.gameObject.SetActive(false);
+            else if (_announcement.gameObject.activeSelf)
+            {
+                _announcement.gameObject.SetActive(false);
+                ShowBattleKey(true);
+            }
             for (int i=0;i<5;i++)
             {
                 int n=-1;
@@ -300,11 +358,10 @@ namespace PokerDungeon.Presentation.Siege
                 float f=Mathf.Clamp01((t-_arrivals[n].Delay)/.30f);
                 _playedCards[i].anchoredPosition=_cardPositions[i]+Vector2.up*(10*Mathf.Sin(Mathf.PI*f));
             }
-            while (_lastBeat+1<_arrivals.Count && t>=_arrivals[_lastBeat+1].Delay)
+            if (_lastBeat+1<_arrivals.Count && t>=_arrivals[_lastBeat+1].Delay)
             {
-                _lastBeat++;
-                if (_lastBeat==0 && _featured!=null) PlayImpact(true);
-                else if (_sound) _audio.PlayOneShot(_clickSound,.44f);
+                SummonAudio(_arrivals[++_lastBeat].Actor);
+                while (_lastBeat+1<_arrivals.Count && t>=_arrivals[_lastBeat+1].Delay) _lastBeat++;
             }
             float ageOfStar=t-FeaturedAt;
             float hold=.53f+.027f*_run.Rank;
@@ -361,17 +418,22 @@ namespace PokerDungeon.Presentation.Siege
 
         private void EndSummon()
         {
-            if (!_announcement) return;
+            if (!_announcement && _arrivals.Count==0) return;
+            ShowBattleKey(true);
             for (int i=0;i<5;i++)
                 if (_playedCards[i]) _playedCards[i].anchoredPosition=_cardPositions[i];
             foreach (var a in _arrivals)
             {
-                a.Actor.Figure.enabled=true;
-                Opacity(a.Actor.Figure,1);
-                a.Actor.TrackFade.alpha=1;
-                a.Actor.Track.gameObject.SetActive(true);
-                a.Actor.Shadow.gameObject.SetActive(true);
-                a.Actor.HitArea.raycastTarget=true;
+                var actor=a.Actor;
+                if (actor.Figure)
+                {
+                    actor.Figure.enabled=true;
+                    Opacity(actor.Figure,1);
+                }
+                if (actor.TrackFade) actor.TrackFade.alpha=1;
+                if (actor.Track) actor.Track.gameObject.SetActive(true);
+                if (actor.Shadow) actor.Shadow.gameObject.SetActive(true);
+                if (actor.HitArea) actor.HitArea.raycastTarget=true;
             }
             foreach(var pulse in _pulses)
                 if(pulse.Start>_fxTime) pulse.Start=_fxTime;

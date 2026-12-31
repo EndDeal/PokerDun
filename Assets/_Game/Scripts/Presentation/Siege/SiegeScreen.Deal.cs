@@ -16,6 +16,110 @@ namespace PokerDungeon.Presentation.Siege
         private float _dealStart;
         private bool _dealing;
 
+        private int _openingAsset;
+        private int _turnSlot=-1;
+        private const float OpenFaceSeconds=.16f, FullHandSeconds=1.05f;
+        private int _firstTurnUnit;
+        private float _turnTime;
+        private RectTransform _turnCard, _holdBar;
+        private Image _beatFrame;
+
+        private void TurnCard(int slot)
+        {
+            if (_turnSlot>=0 || _run.Phase!="draw" || _run.Cards[slot]!=null) return;
+            if (_run.Cards.Count(c=>c!=null)!=4) { Reveal(slot); return; }
+
+            // Leave the hand face down until the turn ends. Never peek at the next rank.
+            HideTip();
+            _turnSlot=slot;
+            RefreshCoach();
+            _turnTime=0;
+            _turnCard=(RectTransform)_backs[slot].parent;
+            var rim=Pic(_turnCard,null,74,104,158,218,Gold);
+            rim.name="Heartbeat";
+            rim.SetAsFirstSibling();
+            _beatFrame=rim.GetComponent<Image>();
+            _turnCard.SetAsLastSibling();
+            Duck(.8f);
+            Fx("Heartbeat", .26f, true);
+        }
+
+        private void AdvanceLastCard()
+        {
+            // Never let a long frame or app resume consume both beats or the reading interval.
+            float step=Mathf.Min(.1f,Time.unscaledDeltaTime);
+            if (_run.Phase=="prepare")
+            {
+                _turnTime+=step;
+                if (_turnCard)
+                {
+                    float t=Mathf.SmoothStep(0,1,_turnTime/OpenFaceSeconds);
+                    _turnCard.localScale=new Vector3(t,1+.075f*(1-t),1);
+                    if (_turnTime>=OpenFaceSeconds)
+                    {
+                        _turnCard.localScale=Vector3.one;
+                        _turnCard=null;
+                        _turnTime=0;
+                    }
+                    return;
+                }
+                // Only count time after the full-width face has appeared. Keep the input
+                // lock until the hand is replaced, including on the frame of the transition.
+                if (_turnTime<FullHandSeconds)
+                {
+                    _holdBar.localScale=new Vector3(1-_turnTime/FullHandSeconds,1,1);
+                    return;
+                }
+                _turnSlot=-1;
+                _holdBar=null;
+                PresentSummon(_firstTurnUnit);
+                return;
+            }
+            float before=_turnTime;
+            _turnTime+=step;
+            if (before<.24f && _turnTime>=.24f) Fx("Heartbeat", .32f, true);
+            if (_turnTime>=.68f || !_turnCard)
+            {
+                _turnTime=0;
+                _turnCard=null;
+                _beatFrame=null;
+                Reveal(_turnSlot);
+                return;
+            }
+
+            float Beat(float start) => Mathf.Sin(Mathf.PI*Mathf.Clamp01((_turnTime-start)/.19f));
+            float pulse=.72f*Beat(0)+Beat(.24f);
+            float flip=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.68f,_turnTime));
+            float size=1+.09f*pulse+.075f*flip;
+            _turnCard.localScale=new Vector3(size*Mathf.Cos(flip*Mathf.PI*.5f),size,1);
+            _turnCard.anchoredPosition=new Vector2(_turnCard.anchoredPosition.x,28+9*pulse+18*flip);
+            Opacity(_beatFrame,.32f+.68f*pulse);
+        }
+
+        // A normal first wave starts with two pair. Populate only the shared card
+        // glyphs and its four possible base sprites, without dealing or disclosing a hand.
+        private void WarmFirstHand()
+        {
+            int step=_openingAsset++;
+            if (step==0)
+            {
+                _font.TryAddCharacters("A23456789TJQK×%+Lv.Space"+Symbols+Ranks[2]+Grades[1]+"족보 소환 마리 외종 닫기");
+                Art("Face");
+            }
+            else if (step==1)
+            {
+                _font.TryAddCharacters("공격력속체력전체회복가득강화전투시작자동배치유물"+string.Concat(Tribes));
+                Strip("Seal");
+            }
+            else
+            {
+                string key=Suits[step-2].ToString()+"2";
+                _font.TryAddCharacters(UnitName(key));
+                Strip("Units/"+key);
+                Strip("Idle/"+key);
+            }
+        }
+
         private void DealHand(RectTransform tray)
         {
             // The hitboxes remain at their destinations even before the last back arrives.
@@ -37,7 +141,7 @@ namespace PokerDungeon.Presentation.Siege
             string title=rank<0 ? "카드를 열어 소환" : Ranks[rank];
             Label(felt,title,566,77,550,66,38,accent,true);
             Label(felt,$"{open} / 5",971,79,164,52,28,Lilac);
-            int priority=_run.Relics.FirstOrDefault(id=>id>=40);
+            int priority=_run.Relics.FirstOrDefault(id=>id is >=40 and <=47);
             if (priority>0)
             {
                 int c=priority%4;
@@ -53,32 +157,39 @@ namespace PokerDungeon.Presentation.Siege
                 if (card==null)
                 {
                     var hit=Pic(felt,null,x,y,w,h,"#140F22");
-                    Click(hit,"Card"+i,()=>Reveal(slot));
+                    Click(hit,"Card"+i,()=>TurnCard(slot),!Practice || i==open);
                     _backs[i]=Pic(hit,"Back",w/2,h/2,w,h,"#DCD8DF");
+                    if (Practice && i==open) MarkLesson(_practiceCard=hit);
                     continue;
                 }
                 int clan=Suits.IndexOf(card[1]);
                 int source=Array.IndexOf(chosen,card);
-                if (source>=0)
+                bool used=Highlight(card);
+                if (used) y-=9;
+                var parent=felt;
+                if (open==5 && i==_turnSlot)
                 {
-                    y-=9;
-                    Pic(felt,null,x,y,w+10,h+10,"#FFD069");
-                    Pic(felt,null,x,y+h/2+5,15,15,Gold).localRotation=Quaternion.Euler(0,0,45);
+                    _turnCard=parent=Node(felt,"LastFace",x,y,w,h);
+                    parent.localScale=new Vector3(0,1.075f,1);
+                    x=w/2;
+                    y=h/2;
                 }
-                var face=Pic(felt,"Face",x,y,w,h,Highlight(card) ? "#FFFFFF" : "#BFB1CA");
+                if (used) Pic(parent,null,x,y,w+10,h+10,"#FFD069").name="RankBorder";
+                var face=Pic(parent,"Face",x,y,w,h,used ? "#FFFFFF" : "#BFB1CA");
+                if (source>=0) SummonMark(face,15);
                 string ink=clan is 0 or 2 ? "#A72746" : "#21172E";
                 Label(face,card[0]=='T' ? "10" : card[0].ToString(),w/2,60,119,80,57,ink);
                 Label(face,Symbols[clan].ToString(),w/2,147,119,84,67,ink);
-                string tip=$"{Symbols[clan]}  {Tribes[clan]}";
-                if (source>=0)
-                {
-                    string key=_run.Summons[source];
-                    int grade=UnitGrade(key);
-                    tip+=$"\n<color={GradeColors[grade]}>{Grades[grade]}  {UnitName(key)}</color>";
-                }
-                Tip(face,()=>tip);
+                // A stationary mouse or touch should never cover the newly revealed face.
             }
 
+            if (open==5)
+            {
+                _primary=null;
+                Pic(felt,null,566,466,510,5,"#554465");
+                _holdBar=Pic(felt,null,566,466,510,5,accent);
+                return;
+            }
             if (open==0)
             {
                 for (int c=0;c<4;c++) Label(felt,$"{Symbols[c]} {Tribes[c]}",275+c*194,406,184,58,26,Tints[c]);
@@ -88,11 +199,18 @@ namespace PokerDungeon.Presentation.Siege
                 var groups=_run.Summons.GroupBy(k=>k).Select(g=>$"{UnitName(g.Key)} ×{g.Count()}").ToArray();
                 var preview=Pic(felt,null,566,401,924,64,"#00000001");
                 string line=string.Join("     ",groups);
-                if (line.Length>32) line=$"{groups[0]}   외 {groups.Length-1}종   총 {_run.Summons.Count}마리";
+                bool collapsed=line.Length>32;
+                if (collapsed) line=$"{groups[0]}   외 {groups.Length-1}종   총 {_run.Summons.Count}마리";
                 Label(preview,line,462,32,908,59,27,White);
-                Tip(preview,()=>string.Join("\n",groups));
+                if (collapsed) Tip(preview,()=>string.Join("\n",groups));
             }
-            var guide=ButtonAt(felt,"족보",360,487,230,86,ShowGuide,true,Gold,26);
+            var guide=ButtonAt(felt,"족보",Practice ? 566 : 360,487,230,86,ShowGuide,true,Gold,26);
+            if (Practice)
+            {
+                _primary=null;
+                if (_dealing) AnimateDeal();
+                return;
+            }
             var action=ButtonAt(felt,"한 번에 공개",684,487,375,86,()=>Reveal(-1),true,White,28);
             _primary=action.GetComponent<SiegeButton>();
             if (_desktop)
@@ -132,7 +250,7 @@ namespace PokerDungeon.Presentation.Siege
                 if (t>=1 && _landing<=i)
                 {
                     _landing=i+1;
-                    if (_sound && time<i*.069f+.34f) _audio.PlayOneShot(_clickSound,.31f);
+                    if (time<i*.069f+.34f) Fx(Deals[i%3], .087f);
                 }
             }
             if (_landing>=5) _dealing=false;

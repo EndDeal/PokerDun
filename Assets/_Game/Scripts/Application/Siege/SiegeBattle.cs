@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using PokerDungeon.Domain.Siege;
 
 namespace PokerDungeon.Application.Siege
 {
@@ -10,11 +11,11 @@ namespace PokerDungeon.Application.Siege
         private double _elapsed;
         private double _endDelay;
         private int _rewinds;
+        private SiegeUnit[] _rewindTargets = Array.Empty<SiegeUnit>();
         private int _losses;
         private int _bones;
         private bool _shieldUsed;
         private bool _anchorUsed;
-        private bool _phoenixUsed;
         private bool _armyBuffsShown;
         private bool _banner;
         private bool _greed;
@@ -26,7 +27,7 @@ namespace PokerDungeon.Application.Siege
             get
             {
                 int count = SynergyCount(4);
-                return count < 2 ? 0 : _balance.RedMoonAttackPercent[count >= 4 ? 1 : 0];
+                return count < 2 ? 0 : _balance.RedMoonAttackPercent[SiegeHand.SynergyIndex(count)];
             }
         }
 
@@ -37,11 +38,21 @@ namespace PokerDungeon.Application.Siege
         {
             var stats = _balance[key];
             var unit = new SiegeUnit(++_nextId, stats, _combat, summonRelicId);
-            if (unit.Ally) ApplyLevel(unit);
+            if (unit.Ally)
+            {
+                ApplyLevel(unit);
+                unit.SummonedAt = Wave;
+                if (!IsPractice) _participants.Add(unit);
+            }
+            else if (IsPractice && Wave == 1 && key == "king")
+            {
+                unit.Hp = unit.MaxHp = _balance.PracticeKingHp;
+                unit.Damage = _balance.PracticeKingAttack;
+            }
             else
             {
-                unit.Hp = unit.MaxHp = (int)Math.Ceiling(stats.Hp * _balance.LifeScale[Wave - 1]);
-                unit.Damage = Math.Ceiling(stats.Attack * _balance.PowerScale[Wave - 1]);
+                unit.Hp = unit.MaxHp = (int)Math.Ceiling(stats.Hp * _balance.LifeScale[Wave - 1] * (_balance.DifficultyLife[Difficulty] / 100.0));
+                unit.Damage = Math.Ceiling(stats.Attack * _balance.PowerScale[Wave - 1] * (_balance.DifficultyPower[Difficulty] / 100.0));
             }
             _units.Add(unit);
             return unit;
@@ -86,16 +97,60 @@ namespace PokerDungeon.Application.Siege
         private void StartBattle()
         {
             _accumulator = _elapsed = _endDelay = 0;
-            _potionTicks = 0;
-            ResetFrost();
+            ClearPotionEffects();
+            _firstPotionUsed = _duelShown = false;
             StartBoss();
             _rewinds = _losses = _bones = 0;
             _shieldUsed = _anchorUsed = false;
             _armyBuffsShown = false;
             _redMoonFactor = 1 + RedMoonAttackPercent / 100.0;
-            _missing = 4 - _cards.Select(c => c[1]).Distinct().Count();
+            int suits = 0;
+            _missing = 4;
+            foreach (var card in _cards)
+            {
+                int bit = 1 << SiegeHand.Clans.IndexOf(card[1]);
+                if ((suits & bit) == 0) _missing--;
+                suits |= bit;
+            }
             _greed = Has(28) && Mana >= _balance.GreedMana;
-            _banner = Has(6) && _units.Where(u => u.Ally).Select(u => u.Clan).Distinct().Count() == 4;
+            int army = 0;
+            if (Has(6))
+                foreach (var unit in _units)
+                    if (unit.Ally) army |= 1 << unit.Clan;
+            _banner = army == 15;
+            if (Has(2))
+            {
+                int capacity = (int)Math.Min(_balance.RewindTargets, _units.Count + (long)_balance.BoneLimit);
+                if (_rewindTargets.Length < capacity) _rewindTargets = new SiegeUnit[capacity];
+            }
+        }
+
+        private void RewindWounds()
+        {
+            // Keep only the largest deficits. Strict comparison retains field order on ties.
+            int count = 0;
+            foreach (var unit in _units)
+            {
+                if (!unit.Ally || unit.Hp <= 0 || unit.Hp >= unit.MaxHp) continue;
+                int deficit = unit.MaxHp - unit.Hp;
+                int i = count;
+                while (i > 0)
+                {
+                    var previous = _rewindTargets[i - 1];
+                    if (previous.MaxHp - previous.Hp >= deficit) break;
+                    if (i < _rewindTargets.Length) _rewindTargets[i] = previous;
+                    i--;
+                }
+                if (i == _rewindTargets.Length) continue;
+                _rewindTargets[i] = unit;
+                if (count < _rewindTargets.Length) count++;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                var unit = _rewindTargets[i];
+                _rewindTargets[i] = null;
+                if (unit.Heal(_balance.RewindHeal)) Trigger(2, unit);
+            }
         }
 
         private void AdvanceBattle(float seconds)
@@ -117,12 +172,15 @@ namespace PokerDungeon.Application.Siege
 
         private void FinishWave()
         {
-            if (CastleHp <= 0 || (Wave % 10 == 0 && !_kingDefeated))
+            if (Survivors == 0)
             {
+                if (TryReturnToPreparation()) return;
                 Phase = "lost";
                 return;
             }
-            if (_kingDefeated) OfferEliteReward();
+            ClearRetry();
+            // Only victories with another battle ahead need a relic selection.
+            if (_kingDefeated && Wave < _balance.Layouts.Length) OfferEliteReward();
             else NextWave();
         }
 
@@ -133,21 +191,26 @@ namespace PokerDungeon.Application.Siege
                 Phase = "won";
                 return;
             }
-            Wave++;
+            if (IsPractice && Wave == 1)
+            {
+                // Finish the lesson at the first regular merchant after taking the elite reward.
+                Wave = 5;
+            }
+            else Wave++;
             BeginWave();
+            // Any displayed relic must leave enough for any of the three bottles.
+            if (IsPractice && IsMarket)
+                Mana = Math.Max(Mana, checked(_offer.Max(RelicPrice) + _balance.PotionPrice));
         }
 
         private void SimulateStep()
         {
+            if (_elapsed == 0) ResolveEliteStrike();
             _elapsed += Step;
             if (Has(2) && _rewinds < _balance.RewindCount && _elapsed >= _balance.RewindInterval * (_rewinds + 1))
             {
                 _rewinds++;
-                foreach (var unit in _units.Where(u => u.Ally && u.Hp > 0 && u.Hp < u.MaxHp)
-                    .OrderByDescending(u => u.MaxHp - u.Hp).Take(_balance.RewindTargets))
-                {
-                    if (unit.Heal(_balance.RewindHeal)) Trigger(2, unit);
-                }
+                RewindWounds();
             }
 
             foreach (var unit in _units) unit.Assigned = 0;
@@ -168,16 +231,15 @@ namespace PokerDungeon.Application.Siege
             }
             _units.RemoveAll(u => u.Hp <= 0);
             SeparateUnits();
-            if (_potionTicks > 0) _potionTicks--;
-            AdvanceFrost();
-            if (CastleHp <= 0 || !_units.Exists(u => !u.Ally)) BeginEndDelay();
+            // Resolve revival and death summons first, including allies still entering the field.
+            if (!_units.Exists(u => u.Ally) || !_units.Exists(u => !u.Ally)) BeginEndDelay();
+            else AdvancePotionEffects();
         }
 
         private void BeginEndDelay()
         {
             _endDelay = 1.65;
-            _potionTicks = 0;
-            ResetFrost();
+            ClearPotionEffects();
             EndPattern();
         }
 
@@ -270,11 +332,6 @@ namespace PokerDungeon.Application.Siege
                     else Strike(unit, enemy);
                 }
             }
-            else if (!unit.Ally && unit.PosX <= 46 && enemy == null && !_units.Exists(u => u.Ally && u.Hp > 0))
-            {
-                Breach(unit);
-                return;
-            }
             else
             {
                 double vx = enemy != null ? enemy.PosX - unit.PosX : (unit.Ally ? 1 : -1);
@@ -340,24 +397,6 @@ namespace PokerDungeon.Application.Siege
                     v.PosX = Clamp(v.PosX + a * (2 - share), 42, 460);
                     v.PosY = Clamp(v.PosY + b * (2 - share), 10, 126);
                 }
-            }
-        }
-
-        private void Breach(SiegeUnit unit)
-        {
-            unit.Hp = 0;
-            if (Has(32) && !_anchorUsed)
-            {
-                _anchorUsed = true;
-                if (CastleHp > 0) Trigger(32);
-                return;
-            }
-            CastleHp = Math.Max(0, CastleHp - unit.Stats.Breach);
-            if (CastleHp == 0 && Has(39) && !_phoenixUsed)
-            {
-                _phoenixUsed = true;
-                CastleHp = _balance.PhoenixHp;
-                Trigger(39);
             }
         }
     }

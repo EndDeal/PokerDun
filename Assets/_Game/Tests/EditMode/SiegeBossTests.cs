@@ -237,8 +237,8 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(ally.Hp, Is.EqualTo(hp));
             Assert.That(_cues.Count(c => c.Kind == "sun"), Is.EqualTo(1));
             Assert.That(_run.Mana, Is.EqualTo(mana + _balance.KingMana));
-            Assert.That(_run.EliteReward, Is.True);
-            _run.Choose(_run.Offer[0]);
+            Assert.That(_run.EliteReward, Is.False);
+            Assert.That(_run.Offer, Is.Empty);
             Assert.That(_run.Phase, Is.EqualTo("won"));
             Assert.That(_run.Wave, Is.EqualTo(50));
         }

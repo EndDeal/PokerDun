@@ -24,7 +24,7 @@ namespace PokerDungeon.Presentation.Siege
         private int _speed = 1, _focus = -1;
         private bool _guide, _paused, _settings, _desktop;
         private SiegeButton _primary;
-        private TextMeshProUGUI _mana, _hp, _hint;
+        private TextMeshProUGUI _mana, _hint;
         private Rect _safe;
         private Func<string> _getTip;
         private float _clock;
@@ -37,6 +37,7 @@ namespace PokerDungeon.Presentation.Siege
         private void Awake()
         {
             _desktop = !UnityEngine.Application.isMobilePlatform;
+            StartDiagnostics();
             StartDisplay();
             _json = Resources.Load<TextAsset>("SiegeBalance").text;
             _data = Domain.Siege.SiegeBalance.Parse(_json);
@@ -58,18 +59,25 @@ namespace PokerDungeon.Presentation.Siege
             sides.offsetMin=sides.offsetMax=Vector2.zero;
             _root = Node((RectTransform)canvas.transform, "SafeArea", 800, 450, 1600, 900);
             Fit();
-            Pic(_root,null,800,450,1600,900,"#191328");
+            _ground=Pic(_root,null,800,450,1600,900,"#191328");
             _court=Pic(_root,"BattleCourt",800,460,1600,700).GetComponent<Image>();
+            _court.gameObject.AddComponent<SiegePanorama>();
             // Extend the night sky without stretching the towers or repeating the same stars.
             var sky=Pic(_root,null,800,55,1600,110,"#DDD1F5").GetComponent<Image>();
+            _sky=sky.rectTransform;
             var background=_court.sprite.texture;
             sky.sprite=_sprites["NightSky"]=Sprite.Create(background,new Rect(0,background.height-3,background.width,3),
                 Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
-            Pic(_root,null,800,55,1600,110,"#110E21B8");
+            _night=Pic(_root,null,800,55,1600,110,"#110E21B8");
             for (int i=0;i<30;i++)
-                Pic(_root,null,24+(i*293)%1550,6+(i*41)%99,i%3==0 ? 3 : 2,2,"#EECEFF88");
+            {
+                var star=Pic(_night,null,800,55,i%3==0 ? 3 : 2,2,"#EECEFF88");
+                star.anchorMin=star.anchorMax=new Vector2((24+(i*293)%1550)/1600f,(6+(i*41)%99)/110f);
+                star.anchoredPosition=Vector2.zero;
+            }
             // Continue the brickwork beneath the floating battle buttons without stretching the court.
             var masonry=Pic(_root,null,800,855,1600,90,"#B5A9CE").GetComponent<Image>();
+            _brick=masonry.rectTransform;
             var stone=_court.sprite.texture;
             masonry.sprite=_sprites["Parapet"]=Sprite.Create(stone,new Rect(0,0,stone.width,8),
                 Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
@@ -82,7 +90,10 @@ namespace PokerDungeon.Presentation.Siege
                 Screen.orientation = ScreenOrientation.AutoRotation;
             }
             _learned=!UnityEngine.Application.isBatchMode && PlayerPrefs.GetInt(CoachKey,0)!=0;
+            // The optional hints setting must never bypass the first practice battle.
+            _practiceDone=!UnityEngine.Application.isBatchMode && PlayerPrefs.GetInt(PracticeKey,0)!=0;
             LoadCodex();
+            LoadHistory();
             SetupSound();
             _castle = Layer("Castle");
             _castle.gameObject.AddComponent<RectMask2D>();
@@ -113,22 +124,20 @@ namespace PokerDungeon.Presentation.Siege
 
         private void Fit()
         {
+            if (_safe != Screen.safeArea && DraggingArmy) CloseFormation();
             _safe = Screen.safeArea;
             FitViewport(_safe, new Vector2(Screen.width,Screen.height));
         }
 
         private void OnDestroy()
         {
+            StopDiagnostics();
+            ReleaseDamageInk();
             FlushProfile();
             if (_sprites.TryGetValue("FocusRing",out var ring)) Destroy(ring.texture);
             if (_sprites.TryGetValue("Fx/Eclipse",out var moon)) Destroy(moon.texture);
             foreach (var sprite in _sprites.Values) Destroy(sprite);
-            if (_clickSound) Destroy(_clickSound);
             if (_shadow) { Destroy(_shadow.texture); Destroy(_shadow); }
-            if (_strikeSound) Destroy(_strikeSound);
-            if (_guardSound) Destroy(_guardSound);
-            if (_rankCrash) Destroy(_rankCrash);
-            if (_summonSound) Destroy(_summonSound);
             DetachRun();
             if (_glow) { Destroy(_glow.texture); Destroy(_glow); }
             if (_font && _font != TMP_Settings.defaultFontAsset) Destroy(_font);
@@ -227,10 +236,12 @@ namespace PokerDungeon.Presentation.Siege
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             button.onClick.AddListener(() => {
                 if (!button || !button.isActiveAndEnabled || !button.IsInteractable() || DraggingArmy) return;
+                if (_turnSlot>=0 || _saleConfirm && !rect.IsChildOf(_saleConfirm)) return;
                 if ((_guide || _settings) && !rect.IsChildOf(_modal)) return;
                 if (_run?.Phase=="offer" && !rect.IsChildOf(_modal)) return;
+                if (_run?.IsMarket == true) TraceState("tap "+name);
                 if (button.InspectOnHold) _lastSpend=Time.unscaledTime;
-                if (_sound) _audio.PlayOneShot(_clickSound);
+                UiSound(name);
                 if (name=="닫기" || name=="게임 시작" || name=="전투 시작" || name=="다시 도전" || name.StartsWith("Relic") || name=="지나가기")
                     _protectUntil=Time.unscaledTime+.18f;
                 action();
@@ -242,11 +253,19 @@ namespace PokerDungeon.Presentation.Siege
         {
             var b = Pic(p,"Button",x,y,w,h);
             Click(b,text.Split('\n')[0],onClick,enabled);
-            if (text=="전투 시작" || text=="게임 시작" || text=="다시 도전")
+            if (enabled && (text=="전투 시작" || text=="게임 시작" || text=="다시 도전" || text=="실전으로"))
             {
-                Pic(b,null,w/2,h/2,w-23,h-23,"#FFB355");
-                Pic(b,null,w/2,17,w-23,9,"#FFE393");
-                Pic(b,null,w/2,h-18,w-23,11,"#DA7332");
+                // The mobile fight button changes width when the safe area changes.
+                void Fill(float center,float height,string hex)
+                {
+                    var strip=Pic(b,null,w/2,center,w-23,height,hex);
+                    strip.anchorMin=new Vector2(0,.5f);
+                    strip.anchorMax=new Vector2(1,.5f);
+                    strip.sizeDelta=new Vector2(-23,height);
+                }
+                Fill(h/2,h-23,"#FFB355");
+                Fill(17,9,"#FFE393");
+                Fill(h-18,11,"#DA7332");
                 color="#401C23";
             }
             if (text=="한 번에 공개")
@@ -282,7 +301,7 @@ namespace PokerDungeon.Presentation.Siege
                 SetFocus(focus);
             }
             pointer.Enter = (pos,pressed) => {
-                if (DraggingArmy) return false;
+                if (DraggingArmy || (ShowingHand && focus<0)) return false;
                 // The reveal button can turn into the heal tile under a stationary pointer.
                 // Wait for deliberate movement or a press before taking focus.
                 if (!pressed && (ShowingHand || (_holdFocus && (pos-_revealPoint).sqrMagnitude<64))) return false;
@@ -303,7 +322,7 @@ namespace PokerDungeon.Presentation.Siege
                 HideTip();
             };
             pointer.Tap = pos => {
-                if (target.GetComponent<Button>() != null) return;
+                if (target.GetComponent<Button>() != null || ShowingHand || DraggingArmy) return;
                 Inspect();
                 _touchPoint=pos;
                 _touchUntil=Time.unscaledTime+2.2f;
@@ -325,13 +344,13 @@ namespace PokerDungeon.Presentation.Siege
         private void HandleDesktopKeys(Keyboard keyboard)
         {
             if (!_desktop || keyboard == null || _settings || DraggingArmy) return;
-            if (_run.Phase=="battle")
+            if (_run.Phase is "battle" or "prepare")
             {
                 // A blocked or empty slot must not discard a different key in the same frame.
-                if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(0);
-                if (keyboard.wKey.wasPressedThisFrame) DrinkPotion(1);
-                if (keyboard.eKey.wasPressedThisFrame) DrinkPotion(2);
-                return;
+                if (keyboard.qKey.wasPressedThisFrame) PressBottle(0);
+                if (keyboard.wKey.wasPressedThisFrame) PressBottle(1);
+                if (keyboard.eKey.wasPressedThisFrame) PressBottle(2);
+                if (_run.Phase=="battle") return;
             }
             if (Time.unscaledTime < _protectUntil || _run.Phase is not ("draw" or "prepare")) return;
             if (keyboard.tabKey.wasPressedThisFrame)
@@ -340,15 +359,58 @@ namespace PokerDungeon.Presentation.Siege
                 _protectUntil = Time.unscaledTime + .18f;
                 Redraw();
             }
-            else if (!_guide && keyboard.spaceKey.wasPressedThisFrame && _primary &&
-                _primary.isActiveAndEnabled && Time.unscaledTime >= _primary.EarliestPress)
-                _primary.onClick.Invoke();
+            else if (!_guide && keyboard.spaceKey.wasPressedThisFrame)
+            {
+                // The result owns this key press even during the battle button's input guard.
+                if (_run.Phase=="prepare" && _announcement && _announcement.gameObject.activeSelf)
+                {
+                    DismissResult();
+                    return;
+                }
+                if (_primary && _primary.isActiveAndEnabled && Time.unscaledTime>=_primary.EarliestPress)
+                    _primary.onClick.Invoke();
+            }
         }
 
         private void Update()
         {
+            if (_profileWrite!=null && _profileWrite.IsCompleted) FinishProfileWrite();
+            if (_historyWrite!=null && _historyWrite.IsCompleted)
+            {
+                FinishHistoryWrite();
+                if (_historyFailed && !_screenRecovery && _run?.Phase is "lost" or "won") Redraw();
+            }
+            if (_screenRecovery)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) Redraw();
+                return;
+            }
+            CheckProgress();
+            if (_screenRecovery) return;
             if (Screen.safeArea != _safe) Fit();
+            if (_diagnosticPage)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame==true) CloseDiagnostics();
+                return;
+            }
+            if (_saleConfirm)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame==true) CancelSale();
+                return;
+            }
             UpdateDisplay();
+            if (_turnSlot>=0) { AdvanceLastCard(); return; }
+            if (_historyOpen || _difficultyOpen)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseArchive();
+                else if (_difficultyOpen && _desktop && Keyboard.current!=null && Time.unscaledTime>=_protectUntil)
+                {
+                    if (Keyboard.current.leftArrowKey.wasPressedThisFrame) TurnDifficulty(-1);
+                    else if (Keyboard.current.rightArrowKey.wasPressedThisFrame) TurnDifficulty(1);
+                }
+                else if (_report!=null) RefreshTip();
+                return;
+            }
             if (_codexOpen)
             {
                 AnimateCodex();
@@ -369,6 +431,13 @@ namespace PokerDungeon.Presentation.Siege
                 }
                 return;
             }
+            if (_unlockRun==_run && _unlockSettled && _unlockPage<_unlockIds.Count && !_settings && !_guide)
+            {
+                var keys=Keyboard.current;
+                if (keys!=null && (keys.escapeKey.wasPressedThisFrame || keys.enterKey.wasPressedThisFrame ||
+                    keys.spaceKey.wasPressedThisFrame)) AdvanceUnlock();
+                return;
+            }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (DraggingArmy) CloseFormation();
@@ -381,26 +450,41 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Phase == "battle" && !_guide && !_settings && !_paused)
             {
                 float step = Time.unscaledDeltaTime * _speed;
+                if (Practice && !_practiceDrank) step=Mathf.Min(step,Mathf.Max(0,1.15f-_clock));
                 _clock += step;
-                _run.Tick(step);
+                if (step>0) _run.Tick(step);
+                if (_run.Phase!="battle") TraceState("battle-ended");
                 CaptureCombatProgress();
                 RefreshPotion();
                 if (_run.Phase != "battle")
                 {
-                    if (_coach && _run.Phase=="lost") { _coach=false; RememberLesson(true); }
+                    if (!Practice && _coach && _run.Phase=="lost") { _coach=false; RememberLesson(true); }
                     ClearEffects();
+                    if (_run.Phase=="prepare" && _run.PhoenixUsed) ReturnWithFeather();
                     Redraw();
                 }
                 else if (_run.Relics.Count != _iconCount) Redraw();
                 else Stats();
             }
-            if (_run.Phase=="draw" && !_guide && !_settings) AnimateDeal();
+            if (_screenRecovery) return;
+            if (_openingAsset<Suits.Length+2 && _run.Wave==1 && _run.Phase is "offer" or "draw")
+                WarmFirstHand();
+            if (_run.Phase=="draw" && !_guide && !_settings)
+            {
+                AnimateDeal();
+                WarmService();
+            }
             if (_run.Phase=="prepare" && _income && _income.enabled && !ShowingInterest)
                 _income.enabled=false;
             Animate();
             UpdateBossSign();
             AdvanceEffects();
             RefreshCoach();
+            RefreshTip();
+        }
+
+        private void RefreshTip()
+        {
             if (_getTip != null && (!_inspecting || !_inspecting.gameObject.activeInHierarchy ||
                 _touchUntil>0 && Time.unscaledTime>=_touchUntil)) HideTip();
             if (_getTip == null) return;
@@ -413,15 +497,15 @@ namespace PokerDungeon.Presentation.Siege
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_root,position,null,out var p);
             string text = _getTip();
             if (_hint.text!=text) _hint.text=text;
-            bool service=_focus>=0 && _run.Phase=="prepare";
+            bool service=_focus>=0 && _run?.Phase=="prepare";
             int rows=1;
             for(int i=0;i<text.Length;i++) if(text[i]=='\n') rows++;
             bool offer=_tipKind==TipKind.OfferSet;
             bool compact=_tipKind is TipKind.Unit or TipKind.Wave;
             // A pinned hint consumes a tap on its panel. Hover hints must stay transparent to the mouse.
             _tipSurface.raycastTarget=_touchUntil>0;
-            float width=service ? 1248 : offer ? 472 : _tipKind==TipKind.MarketPotion ? 396 : _tipKind switch { TipKind.Unit=>358, TipKind.Wave=>430, _=>526 };
-            float height=service ? 96 : offer ? (rows==3 ? 130 : 100) : compact ? 38+rows*33 : 58+rows*39;
+            float width=service ? 1248 : offer ? 472 : _tipKind==TipKind.MarketPotion ? 396 : _tipKind switch { TipKind.Unit=>rows>3 ? 424 : 358, TipKind.Wave=>430, _=>526 };
+            float height=service ? 96 : offer ? 32+rows*33 : compact ? 38+rows*33 : 58+rows*39;
             _tipBox.sizeDelta=new Vector2(width,height);
             _hint.rectTransform.sizeDelta=new Vector2(width-(offer ? 36 : compact ? 44 : 64),height-(service ? 18 : offer ? 24 : compact ? 30 : 42));
             float size=compact ? (_desktop ? 22 : 24) : 25;

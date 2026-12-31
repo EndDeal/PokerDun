@@ -12,17 +12,17 @@ namespace PokerDungeon.Presentation.Siege
         private float _x,_y,_radius,_source,_progress;
         private int _hit;
 
-        internal static Vector2 Project(float x,float y) =>
-            new Vector2(97+x*2.96f+y*.48f,376+y*2.98f-x*.19f);
+        private SiegeScreen _screen;
 
-        private static Vector2 Ground(float x,float y)
+        private Vector2 Ground(float x,float y)
         {
-            var p=Project(x,y);
+            var p=_screen.PreparationPoint(x,y);
             return new Vector2(p.x-800,450-p.y);
         }
 
-        internal void Sync(SiegeRun run)
+        internal void Sync(SiegeRun run,SiegeScreen screen)
         {
+            _screen=screen;
             bool frozen=run.FrostSecondsLeft>0;
             if (_progress==run.BossProgress && _hit==run.BossHit && _radius==run.BossRadius &&
                 _x==run.BossTargetX && _y==run.BossTargetY && _frozen==frozen && _source==run.BossSourceX)

@@ -173,8 +173,9 @@ namespace PokerDungeon.Presentation.Siege
             }
             Label(box,"F11    창 모드 전환",492,277,568,44,20,"#BDAFCD");
             Pic(box,null,492,313,833,2,"#573D65");
-            ButtonAt(box,_sound ? "효과음 켬" : "효과음 끔",278,373,410,80,ToggleSound,true,White,25);
-            ButtonAt(box,_coach ? "첫 안내 켬" : "첫 안내 끔",706,373,410,80,ToggleCoach,true,White,25);
+            ButtonAt(box,_music ? "음악 켬" : "음악 끔",206,373,268,80,ToggleMusic,true,White,25);
+            ButtonAt(box,_sound ? "효과음 켬" : "효과음 끔",492,373,268,80,ToggleSound,true,White,25);
+            ButtonAt(box,Practice ? "연습 진행 중" : _coach ? "첫 안내 켬" : "첫 안내 끔",778,373,268,80,ToggleCoach,!Practice,White,25);
             bool live=_run?.Phase=="battle";
             if (live) ButtonAt(box,_paused ? "계속" : "정지",206,470,268,80,TogglePause,true,Gold,25);
             if (_run!=null)
@@ -185,12 +186,6 @@ namespace PokerDungeon.Presentation.Siege
 
         private void CloseSettings() { _settings=false; Redraw(); }
         private void TogglePause() { _settings=false; _paused=!_paused; Redraw(); }
-        private void ToggleSound()
-        {
-            _sound=!_sound;
-            if (_sound) _audio.PlayOneShot(_clickSound);
-            Redraw();
-        }
         private void ToggleCoach() { _coach=!_coach; RememberLesson(!_coach); Redraw(); }
 
         private void PositionServiceTip()
@@ -248,11 +243,14 @@ namespace PokerDungeon.Presentation.Siege
             _root.localScale=Vector3.one*fit;
             _sideRoom=Mathf.Clamp(safe.width/(fit*2)-800,0,240);
             _uiScale=_desktop ? DesktopScale(fit) : 1;
+            MeasureLandscape(screenSize,safe,fit);
             LayoutControls(screenSize);
         }
 
         private void LayoutControls(Vector2 screenSize)
         {
+            LayoutLandscape();
+            if (!_desktop) LayoutTouchTray();
             float k=_uiScale;
             if (_synergyRail) _synergyRail.anchoredPosition=new Vector2(-696-_sideRoom,90);
             if (_invaderRail) _invaderRail.anchoredPosition=new Vector2(749+_sideRoom,83);
@@ -274,6 +272,7 @@ namespace PokerDungeon.Presentation.Siege
                 _strip.sizeDelta=new Vector2((1600+_sideRoom*2)/k,54);
                 _topBar.anchoredPosition=new Vector2(0,450-28*k);
                 _strip.anchoredPosition=new Vector2(0,450-83*k);
+                FitWaveTrack();
             }
             if (!_desktop) return;
             if (_focus>=0 && _tipBox && _tip.gameObject.activeSelf && _run?.Phase=="prepare")

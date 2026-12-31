@@ -10,7 +10,7 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private static readonly string[] Sections={"몬스터","침입자","유물"};
-        private static readonly string[] Invaders={"knight","guard","mage","king","midboss","finalboss"};
+        private static readonly string[] Invaders={"knight","guard","mage","king","midboss","finalboss","raider","bastion","bomber"};
         private static readonly string[] Goals={"연타","부활","피해 감소","치명타"};
         private static readonly int[] OpenEnds={120,220,300,380,460,600};
         private static readonly int[] FlipEnds={80,150,210,270,330,400,480,600};
@@ -151,7 +151,7 @@ namespace PokerDungeon.Presentation.Siege
             _selectedCell=null;
             int offset=_page*PageSize;
             int cols=_section==1 ? 3 : _desktop ? 6 : 4;
-            int rows=_section==1 ? 2 : _desktop ? 4 : 3;
+            int rows=_section==1 ? 3 : _desktop ? 4 : 3;
             float w=882f/cols, h=490f/rows;
             for(int i=0;i<PageSize && offset+i<_results.Length;i++)
             {
@@ -161,7 +161,7 @@ namespace PokerDungeon.Presentation.Siege
                 Click(cell,"Entry"+id,()=>SelectEntry(id,cell));
                 float x=(w-12)/2,y=(h-12)/2;
                 Pic(cell,null,x,y,w-20,h-20,seen ? "#282039" : "#4D425E");
-                float side=_section==1 ? 182 : _section==2 ? (_desktop ? 76 : 93) : h-33;
+                float side=_section==1 ? 140 : _section==2 ? (_desktop ? 76 : 93) : h-33;
                 string color=seen ? "#FFFFFF" : UnknownInk;
                 if (_section!=2)
                 {
@@ -177,7 +177,7 @@ namespace PokerDungeon.Presentation.Siege
             {
                 Label(_slots,"발견한 유물 없음",441,320,748,65,31,Lilac);
                 _portrait=null;
-                Label(_detail,"해당 시너지 유물 획득 시 기록",270,332,518,88,25,Lilac);
+                Label(_detail,"이 시너지의 유물을 얻으면 기록됩니다",270,332,518,88,25,Lilac);
             }
             if (PageCount>1)
             {
@@ -219,42 +219,57 @@ namespace PokerDungeon.Presentation.Siege
             Pic(_detail,null,270,19,510,3,color);
             Pic(_detail,null,270,648,510,3,color);
             Label(_detail,known ? _section==2 ? Names[id] : UnitName(key) : "미발견",270,80,480,62,34,color,true);
-            Halo(_detail,270,225,422,237,known ? color+"47" : "#D3C2FA6A");
+            float portraitY=known && _section==2 ? 199 : 220;
+            Halo(_detail,270,portraitY+5,422,237,known ? color+"47" : "#D3C2FA6A");
             float side=_section==2 ? 153 : 212;
-            var image=Pic(_detail,_section==2 ? Icon(id) : "Units/"+key,270,220,side,side,
+            var image=Pic(_detail,_section==2 ? Icon(id) : "Units/"+key,270,portraitY,side,side,
                 known ? "#FFFFFF" : UnknownInk,_section==2 ? -1 : 0);
             _portrait=image.GetComponent<Image>();
             if (!known)
             {
                 Label(_detail,_section switch
                 {
-                    0=>"소환하면 도감에 기록", 1=>"전투에서 만나면 기록", _=>"획득하면 도감에 기록"
+                    0=>"소환하면 도감에 남아요", 1=>"전투에서 만나면 도감에 남아요", _=>"얻으면 도감에 남아요"
                 },270,396,480,68,26,White);
-                if (_section==2 && id>=44)
+                int discoveryGoal=_section==2 ? _data.DiscoveryGoal(id) : 0;
+                if (discoveryGoal>0)
+                {
+                    int goal=discoveryGoal, value=_codex.DiscoveredRelics;
+                    Label(_detail,$"서로 다른 유물   {Math.Min(value,goal)} / {goal}",270,484,474,64,27,Gold);
+                    Label(_detail,value>=goal ? "시작할 때나 보상, 상점에서 나와요" : "조건을 채우면 다음 판부터 나와요",270,551,480,54,23,Lilac);
+                }
+                else if (_section==2 && id>=44 && id<48)
                 {
                     int c=id-44, goal=_data.TraitGoals[c], value=_codex.TraitTotal(c);
                     Label(_detail,$"{Tribes[c]} {Goals[c]}   {Math.Min(value,goal)} / {goal}",270,484,474,64,27,Tints[c]);
-                    Label(_detail,value>=goal ? "시작 유물과 보상에 등장" : "달성 후 다음 판부터 등장",270,551,480,54,23,Lilac);
+                    Label(_detail,value>=goal ? "시작할 때나 보상, 상점에서 나와요" : "조건을 채우면 다음 판부터 나와요",270,551,480,54,23,Lilac);
                 }
                 return;
             }
             if (_section==2)
             {
-                string where=id==9 ? "엘리트와 보스 보상" : _data.Prices[id]>0 ?
-                    "보부상" : "시작 유물과 보상";
-                Label(_detail,$"<color={color}>{Grades[RelicGrade(id)]}</color>    {where}",270,340,480,46,24);
-                var effect=Label(_detail,RelicCopy(id),270,438,484,139,26);
+                int grade=RelicGrade(id);
+                bool marketOnly=_data.MarketOnlyRelics.Contains(id);
+                string where=marketOnly ? "보부상 전용" : id==9 ?
+                    "엘리트 보상 · 보부상" : "시작 · 엘리트 보상 · 보부상";
+                Label(_detail,$"<color={color}>{Grades[grade]}</color>   {where}",270,308,484,40,23);
+                string price=$"정가  마력 {_data.Prices[id]}";
+                if (!marketOnly && grade>=3)
+                    price+=$"    보상 추첨 비중 {_data.EliteHighGradeWeight}배";
+                Label(_detail,price,270,347,484,37,22,Lilac);
+                var effect=Label(_detail,RelicCopy(id),270,426,484,128,26);
                 effect.lineSpacing=14;
                 for(int j=0;j<2;j++)
                 {
                     int tag=_data.RelicSynergies[id][j];
-                    var chip=ChapterButton(_detail,SynergyNames[tag],152+236*j,544,219,72,true,()=>SetFilter(tag,-1),SynergyColors[tag]);
+                    var chip=ChapterButton(_detail,SynergyNames[tag],152+236*j,521,219,66,true,()=>SetFilter(tag,-1),SynergyColors[tag]);
                     chip.name="시너지 "+SynergyNames[tag];
                 }
                 if (_facet>=0)
                     {
-                    Label(_detail,$"2세트  {SynergyEffect(_facet,2,_data)}",270,604,504,32,22,Lilac);
-                    Label(_detail,$"4세트  {SynergyEffect(_facet,4,_data)}",270,635,504,32,22,Gold);
+                    Label(_detail,$"2세트  {SynergyEffect(_facet,2,_data)}",270,574,504,32,22,Lilac);
+                    Label(_detail,$"4세트  {SynergyEffect(_facet,4,_data)}",270,605,504,32,22,Lilac);
+                    Label(_detail,$"6세트  {SynergyEffect(_facet,6,_data)}",270,636,504,32,22,Gold);
                 }
                 return;
             }
@@ -264,8 +279,13 @@ namespace PokerDungeon.Presentation.Siege
             {
                 int clan=id/10, r=id%10;
                 Label(_detail,$"<color={Tints[clan]}>{Symbols[clan]}  {Tribes[clan]}</color>   <color={color}>{Grades[UnitGrade(key)]}</color>",270,350,480,52,27);
-                Label(_detail,$"HP  {stats.Hp}      공격력  {stats.Attack}",270,419,480,52,27);
-                Label(_detail,"특수 공격    "+Special(key),270,477,480,52,25,Lilac);
+                Label(_detail,$"HP  {stats.Hp}      공격력  {stats.Attack}",270,399,480,46,27);
+                if (stats.HasSignature)
+                {
+                    Label(_detail,"첫 공격  ·  "+Special(key),270,438,480,38,25,Lilac);
+                    Label(_detail,SkillDetail(stats),270,484,492,58,22).lineSpacing=4;
+                }
+                else Label(_detail,Special(key),270,466,480,52,25,Lilac);
                 Pic(_detail,null,270,517,409,2,"#6C526F");
                 Label(_detail,Ranks[r],270,560,474,53,27,Gold);
                 Label(_detail,SummonRules[r],270,609,488,49,23);
@@ -275,13 +295,15 @@ namespace PokerDungeon.Presentation.Siege
                 string type=id switch { 3=>"엘리트", 4=>"중간 보스", 5=>"최종 보스", _=>"왕국군" };
                 Label(_detail,type,270,350,470,57,28,Gold);
                 Label(_detail,$"기본 HP  {stats.Hp}      공격력  {stats.Attack}",270,418,488,52,26);
-                Label(_detail,"특수 공격    "+Special(key),270,478,480,52,25,Lilac);
+                Label(_detail,Special(key),270,478,480,52,25,Lilac);
                 Label(_detail,id switch
                 {
-                    3=>"10, 20, 40라운드", 4=>"30라운드", 5=>"50라운드", _=>"라운드에 따라 능력치 증가"
+                    3=>"10, 20, 40라운드", 4=>"30라운드", 5=>"50라운드", >=6=>"어려움부터 등장", _=>"뒤로 갈수록 강해져요"
                 },270,547,488,58,25);
-                if (id>=4)
-                    Label(_detail,id==4 ? "한 줄 관통 후 근접 찌르기" : "두 번 벤 뒤 더 넓게 타격",270,605,482,52,24,Gold);
+                if (id>=6)
+                    Label(_detail,id switch { 6=>"돌격을 막을 아군을 앞에 놓으세요", 7=>"체력이 높아 오래 버텨요", _=>"폭발에 대비해 아군을 흩어 놓으세요" },270,605,482,52,24,Gold);
+                if (id is 4 or 5)
+                    Label(_detail,id==4 ? "일직선으로 관통한 뒤 가까이서 찌릅니다" : "세 번째 공격은 더 넓게 벱니다",270,605,482,52,24,Gold);
             }
         }
     }

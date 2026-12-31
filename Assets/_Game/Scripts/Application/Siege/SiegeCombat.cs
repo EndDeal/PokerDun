@@ -1,4 +1,5 @@
 using System;
+using PokerDungeon.Domain.Siege;
 
 namespace PokerDungeon.Application.Siege
 {
@@ -49,8 +50,74 @@ namespace PokerDungeon.Application.Siege
             if (attacker.Clan == 0 && attacker.Streak > 0) notify(new SiegeCue("combo", attacker, target));
         }
 
+        // Only the initial target list participates. Death effects cannot replace a victim mid-strike.
+        private int BeginSignature(SiegeUnit actor, int count)
+        {
+            int selected = 0;
+            var beneficiary = _targets[0];
+            switch (actor.Key)
+            {
+                case "s8":
+                case "s9":
+                    // Ratio ties keep the original target order, with the direct hit first.
+                    for (int i = 1; i < count; i++)
+                    {
+                        var unit = _targets[i];
+                        long left = (long)unit.Hp * beneficiary.MaxHp;
+                        long right = (long)beneficiary.Hp * unit.MaxHp;
+                        if (actor.Key == "s8" ? left > right : left < right)
+                        {
+                            selected = i;
+                            beneficiary = unit;
+                        }
+                    }
+                    break;
+                case "c8":
+                    beneficiary = actor;
+                    break;
+                case "c9":
+                    beneficiary = actor;
+                    foreach (var ally in _units)
+                    {
+                        if (!ally.Ally || ally.Hp <= 0 || ally.SpawnDelay > 0) continue;
+                        if ((long)ally.Hp * beneficiary.MaxHp < (long)beneficiary.Hp * ally.MaxHp)
+                            beneficiary = ally;
+                    }
+                    beneficiary.Heal(actor.Stats.FirstHealPercent / 100.0);
+                    break;
+                case "d9":
+                    beneficiary = actor;
+                    foreach (var ally in _units)
+                        if (ally.Ally && ally.SpawnDelay <= 0) ally.Heal(actor.Stats.FirstHealPercent / 100.0);
+                    break;
+            }
+
+            if (actor.Stats.FirstDelayMs > 0)
+            {
+                int affected = actor.Key == "d7" ? 1 : count;
+                for (int i = 0; i < affected; i++)
+                    _targets[i].Cooldown += actor.Stats.FirstDelayMs / 1000.0;
+            }
+            Cue?.Invoke(new SiegeCue("signature", actor, beneficiary));
+            if (actor.Key == "h8" && count > 1)
+                Cue?.Invoke(new SiegeCue("chain", actor, _targets[1]));
+            return selected;
+        }
+
+        private static bool IsSignatureHit(string key, int index, int selected) => key switch
+        {
+            "h7" => index == 0,
+            "h8" => index < 2,
+            "h9" or "s7" => true,
+            "d8" => index > 0,
+            "s8" or "s9" => index == selected,
+            _ => false
+        };
+
         private void Strike(SiegeUnit attacker, SiegeUnit target)
         {
+            // Retain clears the attack clock only at a new wave. Revival keeps it.
+            bool signature = attacker.LastAttack < 0 && attacker.Stats.HasSignature;
             if (attacker.Clan == 0)
             {
                 attacker.Streak = _elapsed - attacker.LastAttack > _balance.StreakWindow
@@ -83,6 +150,7 @@ namespace PokerDungeon.Application.Siege
                 }
             }
 
+            int selected = signature ? BeginSignature(attacker, count) : 0;
             NotifyStrike(attacker, target);
             if (attacker.Ally && RelicTriggered != null)
             {
@@ -109,9 +177,15 @@ namespace PokerDungeon.Application.Siege
                 double raw = attacker.Damage * factor;
                 if (crit) raw *= Has(35) ? _balance.EyeDamage : _balance.CritDamage;
                 if (attacker.Stats.Back) raw *= _balance.BackAttack;
+                double incoming = raw;
                 if (victim.Front) raw *= _balance.FrontDamage;
                 if (attacker.Ally && CrownActive) raw *= _balance.CrownAttack;
-                if (i > 0) raw *= strong ? _balance.StrongSplash : _balance.Splash;
+                if (i > 0)
+                {
+                    double splash = strong ? _balance.StrongSplash : _balance.Splash;
+                    raw *= splash;
+                    incoming *= splash;
+                }
                 bool executed = false;
                 if (attacker.Ally)
                 {
@@ -120,6 +194,9 @@ namespace PokerDungeon.Application.Siege
                         raw *= _balance.SpearAttack;
                         Trigger(38, victim);
                     }
+                    // The bonus is based on attack, without reapplying critical or splash multipliers.
+                    if (signature && IsSignatureHit(attacker.Key, i, selected))
+                        raw += attacker.Damage * attacker.Stats.FirstHitPercent / 100.0;
                     raw += attacker.Carry;
                     attacker.Carry = raw - Round(raw);
                     int remaining = victim.Hp - Round(raw);
@@ -130,7 +207,19 @@ namespace PokerDungeon.Application.Siege
                     }
                 }
                 int hpBefore = victim.Hp;
-                Receive(victim, raw);
+                if (victim.Front) ApplyHit(victim, raw, incoming);
+                else Receive(victim, raw);
+                if (attacker.Ally)
+                {
+                    int dealt = hpBefore - Math.Max(0, victim.Hp);
+                    attacker.Dealt += dealt;
+                    if (signature && attacker.Key == "c8" && i == 0 && dealt > 0)
+                    {
+                        int limit = (int)Math.Ceiling(attacker.MaxHp * attacker.Stats.FirstHealPercent / 100.0);
+                        attacker.Hp = Math.Min(attacker.MaxHp, attacker.Hp + Math.Min(dealt, limit));
+                    }
+                    if (victim.Hp <= 0) attacker.Kills++;
+                }
                 if (crit && victim.Hp < hpBefore)
                     Cue?.Invoke(new SiegeCue("crit", attacker, victim, hpBefore - Math.Max(0, victim.Hp)));
                 if (executed && victim.Hp <= 0) Trigger(5, victim);
@@ -150,10 +239,34 @@ namespace PokerDungeon.Application.Siege
             return interval;
         }
 
+        private bool _duelShown;
+
+        private bool OneEnemyLeft()
+        {
+            bool found = false;
+            foreach (var unit in _units)
+            {
+                if (unit.Ally || unit.Hp <= 0) continue;
+                if (found) return false;
+                found = true;
+            }
+            return found;
+        }
+
         private double StrikeFactor(SiegeUnit unit)
         {
             if (!unit.Ally) return 1;
             double factor = unit.Clan == 0 ? _redMoonFactor : 1;
+            if (_rageTicks > 0) factor *= 1 + _balance.RageBonus;
+            if (Has(57) && OneEnemyLeft())
+            {
+                factor *= 1 + _balance.DuelBonus;
+                if (!_duelShown)
+                {
+                    _duelShown = true;
+                    Trigger(57, unit);
+                }
+            }
             if (Has(19)) factor *= 1 + _balance.MaskAttack * _missing;
             if (Has(21) && unit.Veteran) factor *= _balance.VeteranAttack;
             if (Has(24) && unit.Hp * 2 <= unit.MaxHp)
@@ -171,8 +284,13 @@ namespace PokerDungeon.Application.Siege
             return factor;
         }
 
-        private void Receive(SiegeUnit victim, double raw)
+        private void Receive(SiegeUnit victim, double raw) => ApplyHit(victim, raw, raw);
+
+        private void ApplyHit(SiegeUnit victim, double raw, double incoming)
         {
+            // Cap both sides at the HP actually at risk. A shield can prevent all
+            // of it, and a revive must not erase the lethal hit from the ledger.
+            if (victim.Ally) victim.Blocked += Math.Min(victim.Hp, Math.Max(1, Round(incoming)));
             if (victim.ShieldUntil > _elapsed) return;
             if (victim.Ally && _potionTicks > 0) raw *= 1 - _balance.PotionReduction;
             double beforeGuard = raw;
@@ -189,6 +307,20 @@ namespace PokerDungeon.Application.Siege
             {
                 _traitCounts[2]++;
                 Cue?.Invoke(new SiegeCue("guard", victim, victim, Round(beforeGuard) - damage));
+            }
+            if (victim.Ally)
+            {
+                // Existing invulnerability wins first. The anchor saves the first ally
+                // who would actually fall, before any revival is consumed.
+                if (!_anchorUsed && damage >= victim.Hp && Has(32))
+                {
+                    _anchorUsed = true;
+                    damage = victim.Hp - 1;
+                    Trigger(32, victim);
+                }
+                int lost = Math.Min(victim.Hp, damage);
+                victim.Taken += lost;
+                victim.Blocked -= lost;
             }
             victim.Hp -= damage;
             if (victim.Clan == 2 && RelicTriggered != null && Has(36) &&
@@ -239,7 +371,7 @@ namespace PokerDungeon.Application.Siege
                 victim.SpawnDelay = .32;
                 victim.Cooldown = .18;
                 victim.Swing = 0;
-                victim.Hp = (int)Math.Ceiling(victim.MaxHp * _balance.TimeHeal[SynergyCount(6) >= 4 ? 1 : 0]);
+                victim.Hp = (int)Math.Ceiling(victim.MaxHp * _balance.TimeHeal[SiegeHand.SynergyIndex(SynergyCount(6))]);
                 Cue?.Invoke(new SiegeCue("revive", victim, victim));
                 return;
             }
@@ -259,6 +391,7 @@ namespace PokerDungeon.Application.Siege
                 skeleton.SpawnDelay = .21;
                 Trigger(8, skeleton);
             }
+            CheckLastSurvivor();
         }
     }
 }

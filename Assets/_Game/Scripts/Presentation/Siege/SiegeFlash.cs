@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace PokerDungeon.Presentation.Siege
 {
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class SiegeFlash : MaskableGraphic
+    public sealed partial class SiegeFlash : MaskableGraphic
     {
         private string _kind;
         private Vector2 _a, _b;
@@ -29,23 +29,26 @@ namespace PokerDungeon.Presentation.Siege
             else SetVerticesDirty();
         }
 
+        private static void Segment(VertexHelper mesh,Vector2 p,Vector2 q,float width,Color c)
+        {
+            int n=mesh.currentVertCount;
+            var offset=Vector2.Perpendicular((q-p).normalized)*width*.5f;
+            mesh.AddVert(p+offset,c,Vector2.zero);
+            mesh.AddVert(q+offset,c,Vector2.zero);
+            mesh.AddVert(q-offset,c,Vector2.zero);
+            mesh.AddVert(p-offset,c,Vector2.zero);
+            mesh.AddTriangle(n,n+1,n+2);
+            mesh.AddTriangle(n,n+2,n+3);
+        }
+
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
             float t=Mathf.Clamp01(_time/_duration);
             Color tint=color;
             tint.a=1-t*t;
-            void Stroke(Vector2 p,Vector2 q,float width,Color c)
-            {
-                int n=mesh.currentVertCount;
-                var offset=Vector2.Perpendicular((q-p).normalized)*width*.5f;
-                mesh.AddVert(p+offset,c,Vector2.zero);
-                mesh.AddVert(q+offset,c,Vector2.zero);
-                mesh.AddVert(q-offset,c,Vector2.zero);
-                mesh.AddVert(p-offset,c,Vector2.zero);
-                mesh.AddTriangle(n,n+1,n+2);
-                mesh.AddTriangle(n,n+2,n+3);
-            }
+            if (IsSignature) { DrawSignature(mesh,t,tint); return; }
+            void Stroke(Vector2 p,Vector2 q,float width,Color c) => Segment(mesh,p,q,width,c);
             Vector2 Ray(float angle) => new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
             // Keep the signature arc and fire trail on the reused flash mesh, above the fight.
             // The old trail used 40-45 child Images for each attack.

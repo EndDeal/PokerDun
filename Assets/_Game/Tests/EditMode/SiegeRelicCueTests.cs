@@ -58,7 +58,10 @@ namespace PokerDungeon.Tests.EditMode
         private SiegeRun Replay(int seed, int relic, int openingSeed, List<SiegeRelicCue> events)
         {
             var opening = SiegeRun.Create(seed, _json).Opening;
-            var run = SiegeRun.Create(seed, _json, opening, openingSeed);
+            var profile = new SiegeCodex();
+            if (relic == 26)
+                for (int id = 0; id < 6; id++) profile.DiscoverRelic(id);
+            var run = SiegeRun.CreateForProfile(seed, _json, opening, profile, openingSeed);
             Assert.That(run.Offer[0], Is.EqualTo(relic));
             Assert.That(run.Offer.Intersect(opening), Is.Empty);
             run.RelicTriggered += events.Add;
@@ -71,7 +74,7 @@ namespace PokerDungeon.Tests.EditMode
         public void OnlyTheFirstHandSummonReceivesTheLensCue()
         {
             var events = new List<SiegeRelicCue>();
-            var run = Replay(0, 30, 12, events);
+            var run = Replay(0, 30, 11, events);
             for (int slot = 0; slot < 4; slot++) run.Reveal(slot);
             Assert.That(run.Summons.Count, Is.GreaterThan(0));
             Assert.That(events, Is.Empty, "The preview already has four suits.");
@@ -90,8 +93,8 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(events, Is.Empty);
         }
 
-        [TestCase(18, 27, 13)]
-        [TestCase(11, 26, 25)]
+        [TestCase(18, 27, 25)]
+        [TestCase(11, 26, 57)]
         public void ReadingPricesAndRejectedActionsNeverSpendOrTrigger(int seed, int relic, int openingSeed)
         {
             var events = new List<SiegeRelicCue>();

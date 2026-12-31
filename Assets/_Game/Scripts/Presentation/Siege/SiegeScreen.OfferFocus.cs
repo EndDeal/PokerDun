@@ -1,0 +1,97 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.InputSystem;
+
+namespace PokerDungeon.Presentation.Siege
+{
+    public sealed partial class SiegeScreen
+    {
+        private readonly RectTransform[] _choices=new RectTransform[3];
+        private readonly Image[] _choiceShades=new Image[3];
+        private readonly float[] _choiceWeight=new float[3];
+        private int _hoveredChoice=-1;
+        private float _choiceScale;
+        private Vector2? _salePointer;
+
+        // A stationary pointer over the old confirm button will enter the new card below it.
+        private void CloseSaleFocus()
+        {
+            _hoveredChoice=-1;
+            if (_desktop && Mouse.current!=null)
+                _salePointer=Mouse.current.position.ReadValue();
+        }
+
+        private void ResetChoiceFocus()
+        {
+            _hoveredChoice=-1;
+            _salePointer=null;
+            for (int i=0;i<_choices.Length;i++)
+            {
+                _choices[i]=null;
+                _choiceShades[i]=null;
+                _choiceWeight[i]=0;
+            }
+        }
+
+        private void AddChoiceFocus(RectTransform card,int slot)
+        {
+            if (!_desktop || _run.BoughtRelic) return;
+            _choiceScale=card.localScale.x;
+            _choices[slot]=card;
+            // The shade follows the silhouette of the frame and never intercepts tags or clicks.
+            var shade=Pic(card,"RelicFrame",203,251,406,502,"#00000000").GetComponent<Image>();
+            shade.name="OfferDim";
+            _choiceShades[slot]=shade;
+            card.GetComponent<SiegeButton>().Hover=over=>
+            {
+                if (_choices[slot]!=card) return;
+                if (over) _hoveredChoice=slot;
+                else if (_hoveredChoice==slot) _hoveredChoice=-1;
+            };
+        }
+
+        private void AnimateChoiceFocus()
+        {
+            if (!_choices[0]) return;
+            if (_saleConfirm || _turnSlot>=0) _hoveredChoice=-1;
+            if (_salePointer.HasValue &&
+                (Mouse.current==null || (Mouse.current.position.ReadValue()-_salePointer.Value).sqrMagnitude>=9))
+                _salePointer=null;
+            int focus=_salePointer.HasValue ? -1 : _hoveredChoice;
+            for (int i=0;i<_choices.Length;i++)
+            {
+                float target=focus<0 ? 0 : focus==i ? 1 : -1;
+                float from=_choiceWeight[i];
+                if (from==target) continue;
+                float value=Mathf.MoveTowards(from,target,Time.unscaledDeltaTime*(from*target<0 ? 20 : 12));
+                _choiceWeight[i]=value;
+                float weight=Mathf.SmoothStep(0,1,Mathf.Abs(value));
+                float scale=value>0 ? 1+.05f*weight : 1-.04f*weight;
+                _choices[i].localScale=Vector3.one*(_choiceScale*scale);
+                _choiceShades[i].color=new Color(0,0,0,value<0 ? .36f*weight : 0);
+            }
+        }
+
+        private void RerollButton(RectTransform display)
+        {
+            if (Practice || _run.BoughtRelic) return;
+            var b=Pic(display,"Button",1341,816,342,94);
+            Click(b,"다시 뽑기",RerollOffers,_run.CanReroll);
+            if (_run.Rerolled)
+            {
+                Label(b,"다시 뽑기 완료",171,47,302,55,26,Lilac);
+                return;
+            }
+            Label(b,"다시 뽑기",123,47,182,58,27,_run.CanReroll ? Gold : Lilac);
+            ManaLabel(b,262,47,_run.RerollCost,true,_run.CanReroll);
+        }
+
+        private void RerollOffers()
+        {
+            if (!_run.TryReroll()) return;
+            _protectUntil=Time.unscaledTime+.18f;
+            Fx(Deals[0],.14f);
+            Redraw();
+        }
+    }
+}

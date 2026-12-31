@@ -11,7 +11,7 @@ namespace PokerDungeon.Tests.EditMode
     public sealed class SiegeRedMoonTests
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-        private static readonly int[] MoonRelics = { 7, 12, 26, 30, 36 };
+        private static readonly int[] MoonRelics = { 7, 12, 26, 30, 36, 33, 52 };
         private string _json;
 
         [OneTimeSetUp]
@@ -26,6 +26,8 @@ namespace PokerDungeon.Tests.EditMode
         [TestCase(3, 10, 11)]
         [TestCase(4, 20, 12)]
         [TestCase(5, 20, 12)]
+        [TestCase(6, 30, 13)]
+        [TestCase(7, 30, 13)]
         public void OnlyBeastsReceiveTheHighestActiveTier(int count, int percent, int damage)
         {
             var run = Prepare(_json, count);
@@ -50,7 +52,7 @@ namespace PokerDungeon.Tests.EditMode
             var balance = SiegeBalance.Parse(_json);
             Assert.That(balance.HpGrowth, Is.EqualTo(new[] { 6, 12, 15, 4 }));
             Assert.That(balance.AttackGrowth, Is.EqualTo(new[] { 5, 5, 4, 12 }));
-            Assert.That(balance.ColorWeight, Is.EqualTo(new[] { 1.45, 2d }));
+            Assert.That(balance.ColorWeight, Is.EqualTo(new[] { 1.45, 2d, 2.5d }));
             var run = Prepare(_json, 0); // Relic 7 would heal the survivor on upgrade.
             var beast = Spawn(run, "h2", 200);
             var other = Spawn(run, "c0", 100);
@@ -85,9 +87,10 @@ namespace PokerDungeon.Tests.EditMode
 
         [TestCase(2, 7)]
         [TestCase(4, 13)]
+        [TestCase(6, 19)]
         public void AttackTiersReadTheLoadedTable(int count, int percent)
         {
-            var run = Prepare(WithRates("[7,13]"), count);
+            var run = Prepare(WithRates("[7,13,19]"), count);
             var beast = Spawn(run, "h0", 200);
             Spawn(run, "knight", 218);
             run.Fight();
@@ -97,11 +100,12 @@ namespace PokerDungeon.Tests.EditMode
 
         [TestCase("null")]
         [TestCase("[10]")]
-        [TestCase("[10,20,30]")]
-        [TestCase("[0,20]")]
-        [TestCase("[-1,20]")]
-        [TestCase("[10,101]")]
-        [TestCase("[20,10]")]
+        [TestCase("[10,20]")]
+        [TestCase("[10,20,19]")]
+        [TestCase("[0,20,30]")]
+        [TestCase("[-1,20,30]")]
+        [TestCase("[10,20,101]")]
+        [TestCase("[20,10,30]")]
         public void InvalidAttackTiersFailAtLoad(string rates)
         {
             var error = Assert.Throws<InvalidDataException>(() => SiegeBalance.Parse(WithRates(rates)));

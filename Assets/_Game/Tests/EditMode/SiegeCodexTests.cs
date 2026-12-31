@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using PokerDungeon.Application.Siege;
+using PokerDungeon.Domain.Siege;
 using PokerDungeon.Infrastructure;
 
 namespace PokerDungeon.Tests.EditMode
@@ -33,6 +34,88 @@ namespace PokerDungeon.Tests.EditMode
             Directory.Delete(_directory);
         }
 
+        [TestCase(26, 6, 28)]
+        [TestCase(28, 10, 26)]
+        public void ADiscoveryFromAnOldSaveStaysAvailableAndOnlyCountsOnce(int known, int goal, int other)
+        {
+            Directory.CreateDirectory(_directory);
+            File.WriteAllText(_path, "{\"Version\":1,\"Units\":[\"h0\"],\"Relics\":[" + known +
+                "],\"Traits\":[1,2,3,4],\"HighestDifficulty\":2}");
+            var book = _store.Load();
+            var balance = SiegeBalance.Parse(_json);
+            Assert.That(book.CopyRelicIds(), Is.EqualTo(new[] { known }));
+            Assert.That(book.AvailableDiscoveryRelics(balance), Is.EqualTo(1));
+            Assert.That(book.CanOfferRelic(known, balance), Is.True);
+            Assert.That(book.CanOfferRelic(other, balance), Is.False);
+            Assert.That(book.CanOfferRelic(56, balance) && book.CanOfferRelic(57, balance), Is.True);
+
+            for (int id = 0; id < goal - 2; id++) book.DiscoverRelic(id);
+            int before = book.AvailableDiscoveryRelics(balance);
+            Assert.That(book.DiscoveredRelics, Is.EqualTo(goal - 1));
+            Assert.That(book.DiscoverRelic(goal - 2), Is.True);
+            Assert.That(book.AvailableDiscoveryRelics(balance), Is.EqualTo(before),
+                "Crossing the new threshold must not announce an already owned relic.");
+            Assert.That(_store.Save(book), Is.True);
+            var restored = _store.Load();
+            Assert.That(restored.CopyRelicIds(), Is.EquivalentTo(book.CopyRelicIds()));
+            Assert.That(restored.KnowsUnit("h0"), Is.True);
+            Assert.That(restored.HighestDifficulty, Is.EqualTo(2));
+            Assert.That(restored.TraitTotal(3), Is.EqualTo(4));
+            Assert.That(restored.AvailableDiscoveryRelics(balance), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void UnlockCountIncreasesOnceForEachNewRelicIncludingSharedThresholds()
+        {
+            var balance = SiegeBalance.Parse(_json);
+            var book = new SiegeCodex();
+            int[] thresholds = { 3, 5, 6, 7, 9, 10, 12, 14, 15, 18, 18, 21 };
+            for (int n = 0; n <= 22; n++)
+            {
+                Assert.That(book.AvailableDiscoveryRelics(balance), Is.EqualTo(thresholds.Count(x => x <= n)));
+                Assert.That(book.CanOfferRelic(26, balance), Is.EqualTo(n >= 6));
+                Assert.That(book.CanOfferRelic(28, balance), Is.EqualTo(n >= 10));
+                book.DiscoverRelic(n);
+            }
+        }
+
+        [Test]
+        public void QueuedDiscoveriesAreSnapshotsAndKeepTheLatestBackup()
+        {
+            var book=new SiegeCodex();
+            book.DiscoverUnit("h0");
+            var first=_store.SaveAsync(book);
+            book.DiscoverRelic(29);
+            book.AddTraits(1,5);
+            var second=_store.SaveAsync(book);
+            book.DiscoverUnit("d3");
+            book.AddTraits(1,11);
+            Assert.That(second.GetAwaiter().GetResult(),Is.True);
+            Assert.That(first.GetAwaiter().GetResult(),Is.True);
+            var written=_store.Load();
+            Assert.That(written.KnowsUnit("d3"),Is.False);
+            Assert.That(written.KnowsRelic(29),Is.True);
+            Assert.That(written.TraitTotal(1),Is.EqualTo(5));
+            var previous=new SiegeCodexStore(_path+".bak").Load();
+            Assert.That(previous.KnowsUnit("h0"),Is.True);
+            Assert.That(previous.KnowsRelic(29),Is.False);
+            Assert.That(Directory.GetFiles(_directory,"*.tmp"),Is.Empty);
+        }
+
+        [Test]
+        public void QueuedSaveReportsErrorsAndSynchronousFlushWritesTheLatestState()
+        {
+            var book=new SiegeCodex();
+            book.DiscoverUnit("s2");
+            var first=_store.SaveAsync(book);
+            book.DiscoverUnit("d1");
+            Assert.That(_store.Save(book),Is.True);
+            Assert.That(first.GetAwaiter().GetResult(),Is.True);
+            Assert.That(_store.Load().KnowsUnit("d1"),Is.True);
+            var bad=new SiegeCodexStore(Path.Combine(_path,"child"));
+            Assert.That(bad.SaveAsync(book).GetAwaiter().GetResult(),Is.False);
+        }
+
         [Test]
         public void StableKeysAndTraitCountersRoundTripIndependently()
         {
@@ -48,8 +131,8 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(book.DiscoverUnit(key), Is.True);
             Assert.That(book.DiscoverUnit("king"), Is.False);
             Assert.That(book.DiscoverRelic(-1), Is.False);
-            Assert.That(book.DiscoverRelic(48), Is.False);
-            for (int id = 0; id < 48; id++) Assert.That(book.DiscoverRelic(id), Is.True);
+            Assert.That(book.DiscoverRelic(60), Is.False);
+            for (int id = 0; id < 60; id++) Assert.That(book.DiscoverRelic(id), Is.True);
             Assert.That(book.DiscoverRelic(47), Is.False);
 
             Assert.That(book.AddTraits(-1, 9) || book.AddTraits(4, 1), Is.False);
@@ -62,7 +145,7 @@ namespace PokerDungeon.Tests.EditMode
             var loaded = new SiegeCodexStore(_path).Load();
             Assert.That(loaded.CopyUnitKeys().Length, Is.EqualTo(46));
             Assert.That(loaded.CopyUnitKeys(), Is.EqualTo(book.CopyUnitKeys()));
-            Assert.That(loaded.CopyRelicIds(), Is.EqualTo(Enumerable.Range(0, 48)));
+            Assert.That(loaded.CopyRelicIds(), Is.EqualTo(Enumerable.Range(0, 60)));
             Assert.That(Enumerable.Range(0, 4).Select(loaded.TraitTotal),
                 Is.EqualTo(new[] { 6, 2, 3, int.MaxValue }));
         }
@@ -70,7 +153,7 @@ namespace PokerDungeon.Tests.EditMode
         [Test]
         public void OnlyOwnedRelicsDeployedAlliesAndEncounteredEnemiesCount()
         {
-            var run = SiegeRun.Create(0, _json, null, 31);
+            var run = SiegeRunTests.WithSuit(0, _json, 40);
             var book = new SiegeCodex();
             Assert.That(book.Observe(run), Is.False);
             Assert.That(run.Offer.Any(book.KnowsRelic), Is.False);
@@ -93,7 +176,9 @@ namespace PokerDungeon.Tests.EditMode
 
         private SiegeRun AtShop(SiegeCodex book)
         {
-            var run = SiegeRun.Create(4, _json);
+            // The first c1 in this run comes from relic 8 during wave five.
+            var run = SiegeRun.Create(64, _json);
+            Assert.That(run.Offer, Does.Contain(24));
             run.Choose(24);
             for (int wave = 1; wave <= 4; wave++)
             {
@@ -154,7 +239,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(observed.Phase, Is.EqualTo(baseline.Phase));
             Assert.That(observed.Wave, Is.EqualTo(baseline.Wave));
             Assert.That(observed.Mana, Is.EqualTo(baseline.Mana));
-            Assert.That(observed.CastleHp, Is.EqualTo(baseline.CastleHp));
+            Assert.That(observed.Survivors, Is.EqualTo(baseline.Survivors));
             Assert.That(observed.Relics, Is.EqualTo(baseline.Relics));
             Assert.That(observed.Units.Select(u => (u.Id, u.Key, u.Hp)),
                 Is.EqualTo(baseline.Units.Select(u => (u.Id, u.Key, u.Hp))));
@@ -164,10 +249,10 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
-        public void AllFiveBossEncountersAndFinalRewardUseActualRunState()
+        public void FiveBossEncountersAndFourRewardsUseActualRunState()
         {
             var book = new SiegeCodex();
-            var run = SiegeRun.Create(678, _json, null, 42);
+            var run = SiegeRunTests.WithSuit(678, _json, 43);
             run.Choose(43);
             for (int wave = 1; wave <= 50; wave++)
             {
@@ -194,6 +279,14 @@ namespace PokerDungeon.Tests.EditMode
                 }
                 run.Tick(120);
                 if (wave % 10 != 0) continue;
+                if (wave == 50)
+                {
+                    Assert.That(run.Phase, Is.EqualTo("won"));
+                    Assert.That(run.EliteReward, Is.False);
+                    Assert.That(run.Offer, Is.Empty);
+                    book.Observe(run);
+                    break;
+                }
                 Assert.That(run.EliteReward, Is.True);
                 book.Observe(run);
                 Assert.That(run.Offer.Any(book.KnowsRelic), Is.False);
@@ -251,7 +344,7 @@ namespace PokerDungeon.Tests.EditMode
             var book = _store.Load();
             Assert.That(book.KnowsUnit("h0") && book.KnowsRelic(9), Is.True);
             Assert.That(book.TraitTotal(0), Is.Zero);
-            File.WriteAllText(_path, legacy.Replace("[9]", "[9,48]"));
+            File.WriteAllText(_path, legacy.Replace("[9]", "[9,60]"));
             Assert.That(_store.Load().CopyUnitKeys(), Is.Empty);
             File.WriteAllText(_path, legacy.Replace("[9]", "[9],\"Traits\":[0,-1,0,0]"));
             Assert.That(_store.Load().CopyUnitKeys(), Is.Empty);

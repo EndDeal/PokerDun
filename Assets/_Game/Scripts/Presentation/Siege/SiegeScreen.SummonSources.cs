@@ -8,6 +8,12 @@ namespace PokerDungeon.Presentation.Siege
     {
         private CanvasGroup _relicRoster;
         private const float RelicRosterAt=1.30f;
+        private const int RainbowLens=30;
+
+        // The lens changes the first hand summon in place. Keep the source ID for
+        // stats and effects, but only count genuinely additional allies as extras.
+        private static bool FromHand(int id) => id<0 || id==RainbowLens;
+        private string Promotion(string key) => $"{UnitName(key[0].ToString()+_run.Rank)} → {UnitName(key)}";
 
         // A mirror, the original and a different relic can all have the same unit key.
         private (int Id,string Key,int Count)[] SummonGroups() =>
@@ -17,19 +23,21 @@ namespace PokerDungeon.Presentation.Siege
 
         private static string SummonLine(string key,int count) => $"{UnitName(key)} ×{count}";
 
-        private static string SummonBreakdown((int Id,string Key,int Count)[] groups)
+        private string SummonBreakdown((int Id,string Key,int Count)[] groups)
         {
-            int basic=groups.Where(g=>g.Id<0).Sum(g=>g.Count);
+            int basic=groups.Where(g=>FromHand(g.Id)).Sum(g=>g.Count);
             int total=groups.Sum(g=>g.Count);
             var text=new System.Text.StringBuilder();
             text.Append($"<color={Gold}>족보 소환 {basic}마리</color>");
             foreach (var g in groups)
-                if (g.Id<0) text.Append('\n').Append(SummonLine(g.Key,g.Count));
+                if (g.Id==RainbowLens)
+                    text.Append($"\n<color={Lilac}>{Names[RainbowLens]} 승급</color>\n{Promotion(g.Key)}");
+                else if (g.Id<0) text.Append('\n').Append(SummonLine(g.Key,g.Count));
             if (basic<total)
             {
                 text.Append($"\n<color={Gold}>유물 소환 {total-basic}마리</color>");
                 foreach (var g in groups)
-                    if (g.Id>=0)
+                    if (!FromHand(g.Id))
                         text.Append($"\n<color={Lilac}>{Names[g.Id]}</color>   {SummonLine(g.Key,g.Count)}");
             }
             return text.ToString();

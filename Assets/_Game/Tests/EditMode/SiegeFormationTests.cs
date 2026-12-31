@@ -87,24 +87,32 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
-        public void DropOnAutomaticAllySwapsBothExactPositionsAtRadiusEight()
+        public void AutomaticAllyBlocksDropsThroughRadiusEightWithoutPinningEitherUnit()
         {
             var run = Prepare();
             var a = Allies(run)[0];
             var b = Allies(run)[1];
             var from = Feet(a);
             var to = Feet(b);
-            Assert.That(run.PlaceUnit(a.Id, to.X + 8, to.Y), Is.True);
-            Assert.That(Feet(a), Is.EqualTo(to));
-            Assert.That(Feet(b), Is.EqualTo(from));
-            Assert.That(run.IsPlaced(a.Id) && run.IsPlaced(b.Id), Is.True);
+            foreach (double dx in new[] { 0d, 7.999, 8 })
+            {
+                Assert.That(run.CanPlaceUnit(a.Id, to.X + dx, to.Y), Is.False);
+                Assert.That(run.PlaceUnit(a.Id, to.X + dx, to.Y), Is.False);
+                Assert.That(Feet(a), Is.EqualTo(from));
+                Assert.That(Feet(b), Is.EqualTo(to));
+                Assert.That(run.HasPlacements, Is.False);
+            }
             Deploy(run);
+            Assert.That(Feet(a), Is.EqualTo(from));
+            Assert.That(Feet(b), Is.EqualTo(to));
+            Kill(b);
+            Assert.That(run.CanPlaceUnit(a.Id, to.X, to.Y), Is.True);
+            Assert.That(run.PlaceUnit(a.Id, to.X, to.Y), Is.True);
             Assert.That(Feet(a), Is.EqualTo(to));
-            Assert.That(Feet(b), Is.EqualTo(from));
         }
 
         [Test]
-        public void OutsideRadiusMovesFreelyAndNearestFootWinsWhenTwoAreClose()
+        public void OutsideRadiusMovesFreelyButTwoNearbyAlliesBothKeepTheirPositions()
         {
             var run = Prepare();
             Fill(run, 12);
@@ -117,14 +125,16 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.PlaceUnit(b.Id, 58.001, 20), Is.True);
             Assert.That(Feet(a), Is.EqualTo((50d, 20d)));
             Assert.That(Feet(b), Is.EqualTo((58.001, 20d)));
-            Assert.That(run.PlaceUnit(c.Id, 56, 21), Is.True);
+            Assert.That(run.CanPlaceUnit(c.Id, 56, 21), Is.False);
+            Assert.That(run.PlaceUnit(c.Id, 56, 21), Is.False);
             Assert.That(Feet(a), Is.EqualTo((50d, 20d)));
-            Assert.That(Feet(b), Is.EqualTo(start));
-            Assert.That(Feet(c), Is.EqualTo((58.001, 20d)));
+            Assert.That(Feet(b), Is.EqualTo((58.001, 20d)));
+            Assert.That(Feet(c), Is.EqualTo(start));
+            Assert.That(run.IsPlaced(c.Id), Is.False);
         }
 
         [Test]
-        public void SameSpeciesSwapPersistsAndDeathReleasesOnlyTheFallenUnit()
+        public void SameSpeciesCollisionKeepsPinsAndDeathReleasesOnlyTheFallenUnit()
         {
             var run = Prepare();
             Fill(run, 20);
@@ -132,9 +142,10 @@ namespace PokerDungeon.Tests.EditMode
             int a = pair[0].Id, b = pair[1].Id;
             Assert.That(run.PlaceUnit(a, 49.25, 20.125), Is.True);
             Assert.That(run.PlaceUnit(b, 60.5, 54.75), Is.True);
-            Assert.That(run.PlaceUnit(a, 62, 55), Is.True);
-            Assert.That(Feet(pair[0]), Is.EqualTo((60.5, 54.75)));
-            Assert.That(Feet(pair[1]), Is.EqualTo((49.25, 20.125)));
+            Assert.That(run.CanPlaceUnit(a, 62, 55), Is.False);
+            Assert.That(run.PlaceUnit(a, 62, 55), Is.False);
+            Assert.That(Feet(pair[0]), Is.EqualTo((49.25, 20.125)));
+            Assert.That(Feet(pair[1]), Is.EqualTo((60.5, 54.75)));
             run.Fight();
             Kill(pair[0]);
             run.Tick(.02f);
@@ -144,7 +155,7 @@ namespace PokerDungeon.Tests.EditMode
             run.Reveal(-1);
             Assert.That(run.Phase, Is.EqualTo("prepare"));
             Assert.That(run.PlaceUnit(a, 100, 100), Is.False);
-            Assert.That(Feet(pair[1]), Is.EqualTo((49.25, 20.125)));
+            Assert.That(Feet(pair[1]), Is.EqualTo((60.5, 54.75)));
             Assert.That(run.IsPlaced(b), Is.True);
             Assert.That(Prepare().HasPlacements, Is.False);
         }
@@ -232,8 +243,8 @@ namespace PokerDungeon.Tests.EditMode
                 auto.Tick(.5f);
                 reset.Tick(.5f);
                 Assert.That(State(reset), Is.EqualTo(State(auto)));
-                Assert.That((reset.Wave, reset.Phase, reset.CastleHp, reset.Mana),
-                    Is.EqualTo((auto.Wave, auto.Phase, auto.CastleHp, auto.Mana)));
+                Assert.That((reset.Wave, reset.Phase, reset.Survivors, reset.Mana),
+                    Is.EqualTo((auto.Wave, auto.Phase, auto.Survivors, auto.Mana)));
             }
             Assert.That(auto.Phase, Is.Not.EqualTo("battle"));
         }

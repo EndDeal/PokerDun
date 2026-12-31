@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using PokerDungeon.Application.Siege;
+using UnityEngine;
+using static PokerDungeon.Presentation.Siege.SiegeLabels;
+
+namespace PokerDungeon.Presentation.Siege
+{
+    public sealed partial class SiegeScreen
+    {
+        private const string MusicPref = "Siege.Music";
+        private const string FxPref = "Siege.Effects";
+        private readonly Dictionary<string, AudioClip> _fxClips = new();
+        private readonly Dictionary<string, AudioSource> _score = new();
+        private readonly AudioSource[] _voices = new AudioSource[10];
+        private readonly float[] _gain = new float[10];
+        private bool _sound, _music;
+        private string _piece, _warning;
+        private float _duckUntil, _duck = 1, _nextCombatSound, _nextProc, _nextCat;
+        private int _hitIndex, _cardIndex, _accentIndex;
+        private SiegeRun _audibleRun;
+        private bool _rewardShown;
+        private static readonly string[] Deals = { "Deal0", "Deal1", "Deal2" };
+        private static readonly string[] Flips = { "Flip0", "Flip1", "Flip2" };
+        private static readonly string[] Hits = { "Hit0", "Hit1", "Hit2" };
+
+        private AudioSource NewVoice(int priority)
+        {
+            var voice = gameObject.AddComponent<AudioSource>();
+            voice.playOnAwake = false;
+            voice.spatialBlend = 0;
+            voice.priority = priority;
+            voice.volume = 0;
+            return voice;
+        }
+
+        private void SetupSound()
+        {
+            bool test = UnityEngine.Application.isBatchMode;
+            _music = test || PlayerPrefs.GetInt(MusicPref, 1) != 0;
+            _sound = test || PlayerPrefs.GetInt(FxPref, 1) != 0;
+            foreach (var clip in Resources.LoadAll<AudioClip>("SiegeAudio/Fx"))
+                _fxClips.Add(clip.name, clip);
+            foreach (var clip in Resources.LoadAll<AudioClip>("SiegeAudio/Music"))
+            {
+                var source = NewVoice(80);
+                source.clip = clip;
+                source.loop = clip.name is not ("Won" or "Lost");
+                _score.Add(clip.name, source);
+            }
+            for (int i = 0; i < _voices.Length; i++) _voices[i] = NewVoice(i < 3 ? 20 : 60);
+            SelectMusic("Title");
+        }
+
+        private string Track()
+        {
+            if (_run == null) return "Title";
+            if (_run.IsMarket) return "Merchant";
+            if (_run.Phase == "won") return "Won";
+            if (_run.Phase == "lost") return "Lost";
+            if (_run.Phase != "battle") return "Table";
+            return _run.Wave switch
+            {
+                30 => "Lance", 50 => "Emperor", 10 or 20 or 40 => "Elite", _ => "Battle"
+            };
+        }
+
+        private static void PlayOrResume(AudioSource source)
+        {
+            if (source.isPlaying) return;
+            if (source.loop && source.timeSamples > 0) source.UnPause();
+            else source.Play();
+        }
+
+        private void SelectMusic(string piece)
+        {
+            if (_piece == piece) return;
+            _piece = piece;
+            var next = _score[piece];
+            if (!next.loop) next.Stop();
+            if (_music) PlayOrResume(next);
+            if (piece == "Merchant")
+            {
+                Fx("Hello", .21f);
+                _nextCat = Time.unscaledTime + 1.3f;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_audibleRun != _run)
+            {
+                _audibleRun = _run;
+                _warning = null;
+                _rewardShown = false;
+                _duckUntil = 0;
+            }
+            SelectMusic(Track());
+            if (_run != null)
+            {
+                if (_run.EliteReward && !_rewardShown) Fx("Reward", .18f);
+                _rewardShown = _run.EliteReward;
+            }
+            bool quiet = _guide || _settings || _paused;
+            string warning = _run?.Phase == "battle" && _run.BossHit == 0 ? _run.BossTelegraph : null;
+            if (!quiet && warning != _warning)
+            {
+                _warning = warning;
+                if (warning != null)
+                {
+                    Fx(warning == "sun" ? "WarnSun" : "WarnLance", .28f, true);
+                    Duck(.47f);
+                }
+            }
+
+            float dt = Time.unscaledDeltaTime;
+            float target = quiet ? .42f : Time.unscaledTime < _duckUntil ? .53f : 1f;
+            _duck = Mathf.MoveTowards(_duck, target, dt * (target < _duck ? 12 : 1.65f));
+            // Fade a track out before pausing it. Frequent short waves then resume in the phrase.
+            float total = 0;
+            foreach (var pair in _score)
+            {
+                var voice = pair.Value;
+                if (!voice.isPlaying) continue;
+                float level = _music && pair.Key == _piece ? .45f * _duck : 0;
+                float rate = !voice.loop || pair.Key == _piece && target < 1 ? 4f : .9f;
+                voice.volume = Mathf.MoveTowards(voice.volume, level, dt * rate);
+                if (level == 0 && voice.volume == 0)
+                {
+                    if (voice.loop) voice.Pause();
+                    else voice.Stop();
+                }
+                total += voice.volume;
+            }
+            if (total > .45f)
+                foreach (var pair in _score) pair.Value.volume *= .45f / total;
+        }
+
+        private void Duck(float seconds)
+        {
+            if (_sound) _duckUntil = Mathf.Max(_duckUntil, Time.unscaledTime + seconds);
+        }
+
+        // Reserve three voices for the hand, heartbeats, player actions and boss tells.
+        // The gain budget prevents late-wave clusters from swamping these cues.
+        private void Fx(string name, float gain, bool priority = false)
+        {
+            if (!_sound || !isActiveAndEnabled) return;
+            if (!_fxClips.TryGetValue(name, out var clip))
+            {
+                Debug.LogError("Missing Siege effect " + name, this);
+                return;
+            }
+            int free = -1;
+            float used = 0;
+            for (int i = 0; i < _voices.Length; i++)
+            {
+                if (_voices[i].isPlaying) used += _gain[i];
+                else if (free < 0 && (priority || i >= 3)) free = i;
+            }
+            if (free < 0) return;
+            // A warning and a potion can still be ringing when the third sun strike lands.
+            // Reduce the older tails instead of losing the new attack to their combined gain.
+            if (priority && used + gain > .76f)
+            {
+                float scale = (.76f - gain) / used;
+                for (int i = 0; i < _voices.Length; i++)
+                {
+                    if (!_voices[i].isPlaying) continue;
+                    _gain[i] *= scale;
+                    _voices[i].volume = _gain[i];
+                }
+            }
+            if (!priority) gain = Mathf.Min(gain, .49f - used);
+            if (gain < .025f) return;
+            if (priority) _nextCombatSound = Time.unscaledTime + .18f;
+            var voice = _voices[free];
+            _gain[free] = voice.volume = gain;
+            voice.clip = clip;
+            voice.Play();
+        }
+
+        private void UiSound(string name)
+        {
+            if (name.StartsWith("Card", StringComparison.Ordinal) || name == "한 번에 공개") return;
+            string effect = name switch
+            {
+                "설정" or "정지" or "일시정지" => "Pause",
+                "족보" or "도감" => "Page",
+                "닫기" or "지나가기" or "취소" => "Dismiss",
+                "1배속" or "2배속" => "Speed",
+                "전투 시작" => "Start",
+                _ => "Click"
+            };
+            Fx(effect, .082f);
+        }
+
+        // Collapse coincident HP changes, guards and spell impacts into one audible event.
+        private void CombatSound(string name, float gain)
+        {
+            if (Time.unscaledTime < _nextCombatSound) return;
+            _nextCombatSound = Time.unscaledTime + .19f;
+            Fx(name, gain);
+        }
+
+        private void PlayHit()
+        {
+            if (Time.unscaledTime >= _nextCombatSound)
+                CombatSound(Hits[_hitIndex++ % Hits.Length], .068f);
+        }
+
+        private void SkillAudio(string kind)
+        {
+            if (Time.unscaledTime < _nextCombatSound) return;
+            string effect = kind switch
+            {
+                "crit" => _accentIndex++ % 2 == 0 ? "Crit" : "CritAlt",
+                "combo" => "Combo", "revive" => "Revive", "breath" => "Breath",
+                "cleave" => "Cleave", "bolt" => "Bolt", "area" => "Area", _ => null
+            };
+            if (effect == null) return;
+            CombatSound(effect, kind is "bolt" or "area" ? .055f : .12f);
+        }
+
+        private void SummonAudio(Actor actor)
+        {
+            int tier = UnitGrade(actor.Unit.Key) switch { >= 4 => 2, >= 2 => 1, _ => 0 };
+            Fx("Summon" + actor.Unit.Key[0] + tier, .17f + tier * .035f, true);
+            Duck(.20f);
+        }
+
+        private void ProcAudio(int id)
+        {
+            if (id != 9 && Time.unscaledTime < _nextProc) return;
+            _nextProc = Time.unscaledTime + .45f;
+            Fx(id == 9 ? "Crown" : _accentIndex++ % 2 == 0 ? "Proc" : "ProcAlt", id == 9 ? .14f : .082f, id == 9);
+        }
+
+        private void PurchaseAudio()
+        {
+            if (Time.unscaledTime < _nextCat) return;
+            _nextCat = Time.unscaledTime + 3;
+            Fx("Thanks", .13f);
+        }
+
+        private void ToggleMusic()
+        {
+            _music = !_music;
+            if (!UnityEngine.Application.isBatchMode) PlayerPrefs.SetInt(MusicPref, _music ? 1 : 0);
+            // A settings change must not repeat entry cues such as the merchant greeting.
+            if (_music && _score[_piece].loop) PlayOrResume(_score[_piece]);
+            Redraw();
+        }
+
+        private void ToggleSound()
+        {
+            _sound = !_sound;
+            if (!UnityEngine.Application.isBatchMode) PlayerPrefs.SetInt(FxPref, _sound ? 1 : 0);
+            if (!_sound)
+            {
+                foreach (var voice in _voices) voice.Stop();
+                _duckUntil = 0;
+            }
+            else Fx("Click", .12f);
+            Redraw();
+        }
+    }
+}

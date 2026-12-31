@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using PokerDungeon.Application.Siege;
 using UnityEngine;
 using static PokerDungeon.Presentation.Siege.SiegeLabels;
 
@@ -16,13 +17,21 @@ namespace PokerDungeon.Presentation.Siege
             return true;
         }
 
+        private void SummonMark(RectTransform face,float side)
+        {
+            var size=face.sizeDelta;
+            var mark=Pic(face,null,size.x*.5f,size.y+4,side,side,"#FFB638");
+            mark.name="SummoningSuit";
+            mark.localRotation=Quaternion.Euler(0,0,45);
+        }
+
         // Touch targets keep their two-row layout. Desktop uses one bottom strip.
         private const float ServiceScale=.75f;
         private const float HandScale=.88f;
 
         private void Hand()
         {
-            bool draw = _run.Phase != "prepare";
+            bool draw = _run.Phase != "prepare" || _turnSlot>=0;
             float scale=_desktop ? 1 : HandScale;
             var tray=Node(_controls,"HandTray",800,900-450*scale,1600,900);
             tray.localScale=Vector3.one*scale;
@@ -30,6 +39,7 @@ namespace PokerDungeon.Presentation.Siege
             if (draw) { DealHand(tray); return; }
             _dealing=false;
             var panel=_desktop ? DesktopPanel(tray) : TouchPanel(tray);
+            if (!_desktop) _touchCards=Node(panel,"CardRow",800,55,1600,110);
             int w=_desktop ? 42 : 56;
             float h=w*1.4f;
             var sources=_run.SummonCards.ToArray();
@@ -40,15 +50,12 @@ namespace PokerDungeon.Presentation.Siege
                 int source=card==null ? -1 : Array.IndexOf(sources,card);
                 float x=_desktop ? 80+i*57 : 64+i*72;
                 float y=(_desktop ? 781 : 55)-(active ? 4 : 0);
-                if (source>=0)
-                {
-                    Pic(panel,null,x,y,w+7,h+7,"#FFDE75");
-                    const float marker=11;
-                    var diamond = Pic(panel,null,x,y+h/2+3,marker,marker,"#FFCA50");
-                    diamond.localRotation = Quaternion.Euler(0,0,45);
-                }
-                var b=Pic(panel,"Face",x,y,w,h);
-                _playedCards[i]=b;
+                // Keep the frame and marker together when the summoning card rises.
+                var slot=Node(_desktop ? panel : _touchCards,"PlayedCard",x,y,w,h);
+                _playedCards[i]=slot;
+                if (active) Pic(slot,null,w*.5f,h*.5f,w+7,h+7,"#FFDE75").name="RankBorder";
+                var b=Pic(slot,"Face",w*.5f,h*.5f,w,h);
+                if (source>=0) SummonMark(b,11);
                 if(!active && _run.Rank>=0) b.GetComponent<UnityEngine.UI.Image>().color=Ink("#B7ACC0");
                 int c=Suits.IndexOf(card[1]);
                 string ink=c==0 || c==2 ? "#A72746" : "#21172E";
@@ -64,54 +71,99 @@ namespace PokerDungeon.Presentation.Siege
             }
             string rank=_run.Rank < 0 ? "" : Ranks[_run.Rank];
             var results=SummonGroups();
-            var groups=results.Where(g=>g.Id<0).ToArray();
+            var groups=results.Where(g=>FromHand(g.Id)).ToArray();
             string roster=SummonBreakdown(results);
             // A single summary replaces the repeated roster. Inspect it for the individual counts.
             var summary=Pic(panel,null,_desktop ? 196 : 822,_desktop ? 849 : 55,484,106,"#00000001");
             if (_desktop) summary.localScale=Vector3.one*.66f;
             _summaryFade=summary.gameObject.AddComponent<CanvasGroup>();
-            string headline="기본 소환 없음";
+            string headline="";
+            bool promoted=groups.Length>0 && groups[0].Id==RainbowLens;
             if (groups.Length>0)
             {
                 var first=groups[0];
                 Pic(summary,"Units/"+first.Key,54,54,85,85,"#FFFFFF",0).name="SummonPreview";
-                headline=SummonLine(first.Key,first.Count);
-                if (groups.Length>1) headline+=$"   외 {groups.Length-1}종";
+                if (promoted)
+                {
+                    rank+="  무지개 렌즈 승급";
+                    headline=Promotion(first.Key);
+                }
+                else
+                {
+                    headline=SummonLine(first.Key,first.Count);
+                    if (groups.Length>1) headline+=$"   외 {groups.Length-1}종";
+                }
             }
-            int center=groups.Length>0 ? 279 : 242;
-            Label(summary,rank,center,33,361,48,28,RankColor(_run.Rank),true);
-            Label(summary,headline,center,77,361,44,23);
+            if (_phoenixWave==_run.Wave && _run.PhoenixUsed)
+            {
+                roster="불사조 깃털을 썼습니다.\n배치와 물약을 바꿔 다시 싸우세요.\n"+roster;
+                Label(summary,"불사조 깃털 발동",279,30,366,47,29,Gold,true);
+                Label(summary,"다시 정비하세요",279,76,366,46,26);
+            }
+            else
+            {
+                int center=groups.Length>0 ? 279 : 242;
+                Label(summary,rank,center,33,361,48,promoted ? 24 : 28,RankColor(_run.Rank),true);
+                Label(summary,headline,center,77,361,44,23);
+            }
             Tip(summary,()=>roster);
             FormationControls(tray);
             bool wounded=_run.Units.Any(u=>u.Ally && u.Hp>0 && u.Hp<u.MaxHp);
             if (_desktop)
             {
-                var services=Node(tray,"Services",833,812,1250,172);
-                services.localScale=Vector3.one*ServiceScale;
-                for (int i=0;i<5;i++) ServiceTile(services,i,wounded);
+                AttachServices(tray,wounded);
                 DesktopActions(tray);
             }
             else
             {
-                ButtonAt(tray,"족보",1348,664,130,89,ShowGuide,true,White,27);
-                Pic(tray,null,800,809,1600/HandScale,182,"#181224");
-                for (int i=0;i<5;i++) ServiceTile(tray,i,wounded);
-                ButtonAt(tray,"전투 시작",1418,814,272,143,BeginBattle,true,Gold,30);
+                _touchGuide=ButtonAt(tray,"족보",1348,664,130,89,ShowGuide,true,White,27);
+                _touchBase=Pic(tray,null,800,809,1600/HandScale,182,"#181224");
+                AttachServices(tray,wounded);
+                _touchFight=ButtonAt(tray,"전투 시작",1418,814,272,143,BeginBattle,!Practice || _practiced,Gold,30);
+                if (Practice && _practiced) _practiceFight=_touchFight;
             }
+        }
+
+        private int _phoenixWave;
+
+        private void ReturnWithFeather()
+        {
+            _phoenixWave=_run.Wave;
+            _battleStart=_run.Mana;
+            _readySince=Time.unscaledTime;
+            _protectUntil=_readySince+.35f;
+            Array.Clear(_slotEffects,0,_slotEffects.Length);
+            ClearRelics();
+            ResetEliteFloor();
+            _nextCue.Clear();
+            _nextLabel=0;
+            Fx("Revive",.25f);
         }
 
         private void ShowGuide() { _guide=true; Redraw(); }
 
         private void BeginBattle()
         {
-            ClearEffects(); _battleStart=_run.Mana; _run.Fight(); RecordDiscoveries(); Redraw();
+            if (_run.Phase!="prepare" || _turnSlot>=0) return;
+            ClearEffects();
+            _battleStart=_run.Mana;
+            _run.Fight();
+            for (int slot=0;slot<BeltSize;slot++)
+            {
+                _slotEffects[slot]=_run.OpeningPotionAt(slot);
+                if (_slotEffects[slot]==SiegePotion.None) continue;
+                if (Practice) _practiceDrank=true;
+                ShowDrink(_slotEffects[slot],slot);
+            }
+            RecordDiscoveries();
+            Redraw();
         }
 
         private RectTransform TouchPanel(RectTransform tray)
         {
             var panel=Node(tray,"Hand",800,664,1600,110);
-            Pic(panel,null,800,panel.sizeDelta.y*.5f,1600/HandScale,panel.sizeDelta.y,"#211931");
-            Pic(panel,null,800,1,1600/HandScale,2,"#715485");
+            _touchBar=Pic(panel,null,800,panel.sizeDelta.y*.5f,1600/HandScale,panel.sizeDelta.y,"#211931");
+            _touchRule=Pic(panel,null,800,1,1600/HandScale,2,"#715485");
             return panel;
         }
 
@@ -139,17 +191,71 @@ namespace PokerDungeon.Presentation.Siege
             const int x=1432;
             ButtonAt(tray,"족보",1370,777,112,66,ShowGuide,true,White,23);
             var action=ButtonAt(tray,"전투 시작",x,847,237,66,
-                BeginBattle,true,White,23);
+                BeginBattle,!Practice || _practiced,White,23);
+            if (Practice && _practiced) _practiceFight=action;
             _primary=action.GetComponent<SiegeButton>();
-            void Shortcut(RectTransform button,string key)
+            RectTransform Shortcut(RectTransform button,string key)
             {
                 var label=button.GetComponentInChildren<TMPro.TMP_Text>().rectTransform;
                 label.anchoredPosition=Vector2.left*38;
                 label.sizeDelta=new Vector2(140,35);
                 var cap=Pic(button,null,193,33,59,26,"#1D132FD9");
                 Label(cap,key,29,13,55,24,15);
+                return cap;
             }
-            Shortcut(action,"Space");
+            _battleKeycap=Shortcut(action,"Space");
+        }
+
+        private RectTransform _pendingServices;
+        private int _builtServices, _serviceMask;
+        private bool _hadWounds;
+
+        private RectTransform NewServices(RectTransform parent)
+        {
+            if (!_desktop) return Node(parent,"TouchServices",800,450,1600,900);
+            var row=Node(parent,"Services",833,812,1250,172);
+            row.localScale=Vector3.one*ServiceScale;
+            return row;
+        }
+
+        // A hand can award mana or heal survivors. Invalidate previews only if a displayed
+        // price changes affordability or the heal label changes. Levels cannot change in draw.
+        private int ServiceMask(bool wounded)
+        {
+            int mask=wounded ? 32 : 0;
+            for (int i=0;i<4;i++) if (_run.Mana>=_run.UpgradeCost(i)) mask|=1<<i;
+            if (wounded && _run.Mana>=_run.HealCost) mask|=16;
+            return mask;
+        }
+
+        private void WarmService()
+        {
+            if (_builtServices==5) return;
+            if (!_pendingServices)
+            {
+                _hadWounds=_run.Units.Any(u=>u.Ally && u.Hp>0 && u.Hp<u.MaxHp);
+                _serviceMask=ServiceMask(_hadWounds);
+                _pendingServices=NewServices(_controls);
+                _pendingServices.gameObject.SetActive(false);
+            }
+            ServiceTile(_pendingServices,_builtServices++,_hadWounds);
+        }
+
+        private void AttachServices(RectTransform tray,bool wounded)
+        {
+            if (_pendingServices && _serviceMask!=ServiceMask(wounded))
+            {
+                Destroy(_pendingServices.gameObject);
+                _pendingServices=null;
+                _builtServices=0;
+            }
+            var row=_pendingServices ? _pendingServices : NewServices(tray);
+            if (_pendingServices) row.SetParent(tray,false);
+            // Immediate "reveal all" works even if no idle frame was available.
+            for (int i=_builtServices;i<5;i++) ServiceTile(row,i,wounded);
+            row.gameObject.SetActive(true);
+            _pendingServices=null;
+            _builtServices=0;
         }
 
         private void ServiceTile(RectTransform tray,int c,bool wounded)
@@ -158,7 +264,7 @@ namespace PokerDungeon.Presentation.Siege
             string tint=heal ? "#8DE6DD" : Tints[c];
             string name=heal ? "전체 회복" : $"{Symbols[c]} {Tribes[c]}";
             int cost=heal ? _run.HealCost : _run.UpgradeCost(c);
-            bool can=_run.Mana>=cost && (!heal || wounded);
+            bool can=_run.Mana>=cost && (!heal || wounded) && (!Practice || c==3 && !_practiced);
             int amount=Percent(_run.Relics.Contains(31) ? _data.SalveHeal : _data.Heal);
             float x=(_desktop ? 125 : 137)+250*c;
             float y=_desktop ? 86 : 809;
@@ -170,11 +276,13 @@ namespace PokerDungeon.Presentation.Siege
             Click(box,name,()=>{
                 int oldHp=_run.Units.Where(u=>u.Ally).Sum(u=>u.Hp);
                 if(heal) _run.Heal(); else _run.Upgrade(c);
+                Fx(heal ? "Heal" : "Upgrade"+c, .21f);
                 _practiced=true;
                 Redraw();
+                if (Practice) return;
                 string result = heal ? $"회복  +{_run.Units.Where(u=>u.Ally).Sum(u=>u.Hp)-oldHp} HP" :
                     $"{Tribes[c]}  Lv. {_run.Levels[c]}";
-                float center=_desktop ? 800+(33+(x-625)*ServiceScale)*_uiScale : 800+(x-800)*HandScale;
+                float center=_desktop ? 800+(33+(x-625)*ServiceScale)*_uiScale : 800+box.anchoredPosition.x*HandScale;
                 var pulse=Pic(_effects,null,Mathf.Max(center,319),_desktop ? 900-208*_uiScale : 601,252,57,"#171024EB");
                 pulse.localScale=Vector3.one*(HandScale*_uiScale);
                 Label(pulse,result,126,28,228,47,25,tint);
@@ -209,7 +317,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             _bars[c]=Gauge(box,120,48,201,tint);
             Label(box,primary,120,69,213,37,23,tint);
-            Pic(box,null,120,payY,218,height-99,can ? "#604099" : "#211B2D");
+            var priceBand=Pic(box,null,120,payY,218,height-99,can ? "#604099" : "#211B2D");
             Label(box,heal ? "회복" : "강화",58,payY,79,46,26,can ? White : "#CEC3DA");
             ManaLabel(box,167,payY,cost,true,can);
             string info=null;
@@ -217,6 +325,13 @@ namespace PokerDungeon.Presentation.Siege
             Tip(box,Info,c);
             var inspect=Pic(box,null,120,42.5f,240,85,"#00000001");
             Tip(inspect,Info,c);
+            if (Practice && can) MarkLesson(_practiceUpgrade=priceBand);
+            if (!_desktop)
+            {
+                _touchTiles[c]=box;
+                _touchPrices[c]=priceBand;
+                _touchInspect[c]=inspect;
+            }
         }
 
         private string Trait(int c) => c switch
@@ -227,7 +342,7 @@ namespace PokerDungeon.Presentation.Siege
             _ => $"{Percent(_data.CritChance)}% 확률로 {(_run.Relics.Contains(35) ? _data.EyeDamage : _data.CritDamage)}배 피해"
         };
 
-        // Before card five only the hand, preview and tutorial change. The roster and HUD stay intact.
+        // The panel changes on each reveal. Keep the HUD and other battlefield layers alive.
         private void RefreshHand()
         {
             HideTip();
@@ -237,8 +352,11 @@ namespace PokerDungeon.Presentation.Siege
             if (_coachLine)
             {
                 _coachLine.gameObject.SetActive(false);
-                Destroy(_coachLine.gameObject);
-                CoachLine();
+                if (_turnSlot<0)
+                {
+                    Destroy(_coachLine.gameObject);
+                    CoachLine();
+                }
             }
             LayoutControls(new Vector2(Screen.width,Screen.height));
         }
@@ -248,10 +366,39 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Phase!="draw") return;
             int firstNew=_run.Units.Count;
             _run.Reveal(slot);
+            Fx(slot<0 ? "OpenAll" : Flips[_cardIndex++%3], .20f, true);
+            if (_run.Phase=="prepare") Duck(.54f);
             if (_run.Phase=="draw") { RefreshHand(); return; }
             RecordDiscoveries();
+            if (_turnSlot>=0)
+            {
+                _firstTurnUnit=firstNew;
+                RefreshHand();
+                return;
+            }
+            PresentSummon(firstNew);
+        }
+
+        private void PresentSummon(int firstNew)
+        {
+            TraceState("summon");
             _readySince=Time.unscaledTime;
-            Redraw();
+            // The same run and wave are already displayed. Reveal only appends units.
+            HideTip();
+            _procFx.SetSiblingIndex(_controls.GetSiblingIndex());
+            PrepareField();
+            PreparePotionBelt();
+            if (ShowingInterest)
+            {
+                _income=Label(_topBar,$"이자 +{_run.InterestEarned}",0,28,98,41,20,"#9EF0C2");
+                _income.name="InterestIncome";
+                _income.rectTransform.anchorMin=_income.rectTransform.anchorMax=new Vector2(1,.5f);
+                _income.rectTransform.anchoredPosition=new Vector2(-153,0);
+            }
+            RefreshHand();
+            _refreshAt=0;
+            Stats();
+            ShowRelicCues();
             BeginSummon(firstNew);
             RefreshCoach();
         }

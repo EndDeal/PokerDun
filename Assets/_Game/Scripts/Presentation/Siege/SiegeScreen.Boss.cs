@@ -47,7 +47,7 @@ namespace PokerDungeon.Presentation.Siege
             if (_danger.gameObject.activeSelf!=show) _danger.gameObject.SetActive(show);
             if (_bossSign && _bossSign.gameObject.activeSelf!=show) _bossSign.gameObject.SetActive(show);
             if (!show) return;
-            _danger.Sync(_run);
+            _danger.Sync(_run,this);
             _castBar.rectTransform.localScale=new Vector3(_run.BossProgress,1,1);
             bool frozen=_run.FrostSecondsLeft>0;
             int beat=_run.BossHit+(frozen ? 4 : 0);
@@ -67,12 +67,13 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ShowPatternImpact(SiegeCue cue)
         {
-            var at=SiegeDanger.Project(cue.TargetX,cue.TargetY);
+            var at=PreparationPoint(cue.TargetX,cue.TargetY);
             bool spear=cue.Kind=="lance";
-            var start=spear ? SiegeDanger.Project(cue.X,cue.TargetY) : at;
+            var start=spear ? PreparationPoint(cue.X,cue.TargetY) : at;
             Flash(spear ? "lance" : cue.Amount==3 ? "sun3" : cue.Amount==2 ? "sun2" : "sun1",
                 start,at,spear ? "#B2EAFF" : "#FF766B",spear ? .25f : .17f);
-            PlayImpact(spear || cue.Amount==3);
+            Fx(spear ? "LanceHit" : "Sun"+(cue.Amount-1), spear || cue.Amount==3 ? .28f : .19f, true);
+            Duck(.25f);
         }
 
         private void BottleFlash(SiegeCue cue,Actor target)

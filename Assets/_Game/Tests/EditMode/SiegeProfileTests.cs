@@ -36,18 +36,19 @@ namespace PokerDungeon.Tests.EditMode
         {
             var profile = Profile(-1);
             Assert.That(profile.TraitTotal(clan), Is.EqualTo(goal - 1));
-            var before = SiegeRun.CreateForProfile(7, _json, null, profile, 12);
+            var before = SiegeRun.CreateForProfile(7, _json, null, profile, 3);
             var opening = before.Opening.ToArray();
-            Assert.That(opening, Is.All.LessThan(44));
+            Assert.That(opening.All(id => profile.CanOfferRelic(id, _balance)), Is.True);
+            Assert.That(opening.Any(id => id is >= 44 and <= 47), Is.False);
             profile.AddTraits(clan, 1);
             before.Choose(44 + clan);
             Assert.That(before.Offer, Is.EqualTo(opening));
             Assert.That(before.Relics, Is.Empty);
 
-            // The 29th eligible entry is first with shuffle seed 12.
-            var next = SiegeRun.CreateForProfile(7, _json, null, profile, 12);
+            // Seed 3 draws the newly unlocked favorite first in each 29-item pool.
+            var next = SiegeRun.CreateForProfile(7, _json, null, profile, 3);
             Assert.That(next.Offer[0], Is.EqualTo(44 + clan));
-            Assert.That(next.Offer.Count(id => id >= 44), Is.EqualTo(1));
+            Assert.That(next.Offer.Count(id => id is >= 44 and <= 47), Is.EqualTo(1));
             Assert.That(profile.Observe(next), Is.False);
             next.Choose(44 + clan);
             Assert.That(profile.Observe(next), Is.True);
@@ -71,9 +72,10 @@ namespace PokerDungeon.Tests.EditMode
         [Test]
         public void UnlockDuringARunDoesNotChangeTheMarketOrElitePoolUntilRestart()
         {
+            const int seed = 1;
             var profile = Profile(-1);
-            var active = SiegeRun.CreateForProfile(7, _json, null, profile, 6);
-            var baseline = SiegeRun.Create(7, _json, null, 6);
+            var active = SiegeRun.CreateForProfile(seed, _json, null, profile, 6);
+            var baseline = SiegeRun.Create(seed, _json, null, 6);
             active.Choose(0);
             baseline.Choose(0);
             for (int clan = 0; clan < 4; clan++) profile.AddTraits(clan, 1);
@@ -90,25 +92,25 @@ namespace PokerDungeon.Tests.EditMode
                 }
                 Assert.That(active.Cards, Is.EqualTo(baseline.Cards));
                 Assert.That(active.Phase, Is.EqualTo(baseline.Phase));
-                Assert.That(active.CastleHp, Is.EqualTo(baseline.CastleHp));
+                Assert.That(active.Survivors, Is.EqualTo(baseline.Survivors));
                 Assert.That(active.Mana, Is.EqualTo(baseline.Mana));
                 Assert.That(active.Units.Select(u => (u.Id, u.Key, u.Hp)),
                     Is.EqualTo(baseline.Units.Select(u => (u.Id, u.Key, u.Hp))));
             }
             Assert.That(active.EliteReward, Is.True);
             Assert.That(active.Offer, Is.EqualTo(baseline.Offer));
-            Assert.That(active.Offer, Is.EqualTo(new[] { 9, 43, 29 }));
-            var next = SiegeRun.CreateForProfile(7, _json, active.Opening, profile, 12);
+            Assert.That(active.Offer, Is.EqualTo(new[] { 57, 41, 9 }));
+            var next = SiegeRun.CreateForProfile(seed, _json, active.Opening, profile, 3);
             Assert.That(next.Opening.Intersect(active.Opening), Is.Empty);
             Assert.That(next.Opening[0], Is.EqualTo(47));
 
-            var unlocked = SiegeRun.CreateForProfile(7, _json, null, profile, 6);
+            var unlocked = SiegeRun.CreateForProfile(seed, _json, null, profile, 6);
             unlocked.Choose(0);
             PlayToFirstReward(unlocked, 0);
-            Assert.That(unlocked.Offer, Is.EqualTo(new[] { 9, 43, 47 }));
-            unlocked.Choose(47);
-            unlocked.Choose(43);
-            Assert.That(unlocked.Relics, Is.EqualTo(new[] { 0, 47 }));
+            Assert.That(unlocked.Offer, Is.EqualTo(new[] { 57, 45, 9 }));
+            unlocked.Choose(45);
+            unlocked.Choose(57);
+            Assert.That(unlocked.Relics, Is.EqualTo(new[] { 0, 45 }));
         }
 
         [Test]
@@ -121,7 +123,8 @@ namespace PokerDungeon.Tests.EditMode
                 var run = SiegeRun.CreateForProfile(seed, _json, null, profile);
                 Assert.That(run.Offer.Count, Is.EqualTo(3));
                 Assert.That(run.Offer.Distinct().Count(), Is.EqualTo(3));
-                Assert.That(run.Offer.All(id => id != 9 && _balance.Prices[id] == 0), Is.True);
+                Assert.That(run.Offer.All(id => id != 9 && !_balance.MarketOnlyRelics.Contains(id) &&
+                    run.RelicPrice(id) == 0), Is.True);
                 seen.UnionWith(run.Offer);
                 var opening = run.Opening.ToArray();
                 foreach (int id in opening) run.Choose(id);
@@ -131,30 +134,30 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(profile.CopyRelicIds(), Is.Empty);
         }
 
-        [TestCase(40, 10)]
-        [TestCase(44, 24)]
-        [TestCase(45, 14)]
-        [TestCase(46, 47)]
-        [TestCase(47, 7)]
+        [TestCase(40, 155)]
+        [TestCase(44, 11)]
+        [TestCase(45, 101)]
+        [TestCase(46, 24)]
+        [TestCase(47, 14)]
         public void OwnedFavoriteExcludesEveryOtherFavoriteFromEliteRewards(int id, int openingSeed)
         {
-            // Seed 7 puts two favorites at the front of the unfiltered elite pool.
+            // Every starting favorite must block the entire family at the first elite reward.
             var run = SiegeRun.CreateForProfile(7, _json, null, Profile(0), openingSeed);
             Assert.That(run.Offer[0], Is.EqualTo(id));
             run.Choose(id);
             PlayToFirstReward(run, id % 4);
-            Assert.That(run.Offer, Is.All.LessThan(40));
+            Assert.That(run.Offer.Any(x => x is >= 40 and <= 47), Is.False);
             Assert.That(run.Offer.Distinct().Count(), Is.EqualTo(3));
             run.Choose(id == 40 ? 44 : 40);
             Assert.That(run.EliteReward, Is.True);
             run.Choose(run.Offer[0]);
-            Assert.That(run.Relics.Where(x => x >= 40), Is.EqualTo(new[] { id }));
+            Assert.That(run.Relics.Where(x => x is >= 40 and <= 47), Is.EqualTo(new[] { id }));
         }
 
-        [TestCase(0, 70, 24, 4)]
-        [TestCase(1, 80, 14, 4)]
-        [TestCase(2, 90, 47, 4)]
-        [TestCase(3, 70, 7, 21)]
+        [TestCase(0, 70, 11, 4)]
+        [TestCase(1, 80, 101, 4)]
+        [TestCase(2, 90, 24, 4)]
+        [TestCase(3, 70, 14, 21)]
         public void OnlyTheMatchingUpgradeChangesTheNextDeal(int clan, int original, int openingSeed, int seed)
         {
             int id = 44 + clan;

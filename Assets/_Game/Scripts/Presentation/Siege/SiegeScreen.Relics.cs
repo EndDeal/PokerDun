@@ -11,6 +11,7 @@ namespace PokerDungeon.Presentation.Siege
         private sealed class RelicPulse
         {
             public int Id, Wave;
+            public bool Heard;
             public float Start;
             public string Phase;
             public RectTransform Root, Rim;
@@ -42,6 +43,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private void QueueRelic(SiegeRelicCue cue)
         {
+            // The feather announces the return to preparation on that screen.
+            if (cue.RelicId==39) return;
             // A kill can remove the actor before Tick returns. Snapshot the projected point,
             // but wait until after Redraw to bind to a new summon or the crown's HUD slot.
             foreach (var p in _pulses)
@@ -53,14 +56,14 @@ namespace PokerDungeon.Presentation.Siege
             _pendingRelics.Add((cue,point));
         }
 
-        private static bool Restores(int id) => id is 2 or 7 or 14 or 20 or 23 or 31;
+        private static bool Restores(int id) => id is 2 or 7 or 14 or 20 or 23 or 31 or 49 or 51 or 52 or 54 or 58;
         private static string RelicTint(int id) => id switch
         {
-            >=40 => Tints[id%4],
-            3 or 16 or 25 or 26 or 27 => "#81E8FF",
-            4 or 32 or 36 => "#95C7FF",
+            >=40 and <=47 => Tints[id%4],
+            3 or 16 or 25 or 26 or 27 or 48 or 50 or 53 or 55 or 56 => "#81E8FF",
+            4 or 32 or 36 or 59 => "#95C7FF",
             8 or 34 => "#72FFB2",
-            5 or 24 or 33 or 35 or 39 => "#FFA25C",
+            5 or 24 or 33 or 35 or 57 => "#FFA25C",
             _ => Restores(id) ? "#85FFB5" : Gold
         };
 
@@ -104,6 +107,7 @@ namespace PokerDungeon.Presentation.Siege
                     continue;
                 }
                 if (age<0 || !_relicIcons.TryGetValue(p.Id,out var icon)) continue;
+                if (!p.Heard) { p.Heard=true; ProcAudio(p.Id); }
                 if (!p.Rim || p.Rim.parent!=icon) BindPulse(p,icon);
                 float t=p.Id==9 ? Mathf.Clamp01((age-.47f)/.5f) : age/.66f;
                 p.Frame.alpha=Mathf.Min(1,(1-t)*2.75f);
@@ -142,8 +146,7 @@ namespace PokerDungeon.Presentation.Siege
             bool heal=Restores(id);
             // One HUD reaction per burst. Cap simultaneous heal markers in a crowded army.
             if (pulse.Targets.Count>=(heal ? 4 : 1)) return;
-            if (id is 32 or 39) point=new Vector2(76,510);
-            else if (unitId>0)
+            if (unitId>0)
             {
                 if (point==Vector2.zero)
                     foreach(var a in _actors)
@@ -154,8 +157,7 @@ namespace PokerDungeon.Presentation.Siege
             var root=Node(pulse.Root,"Target_"+unitId,point.x,point.y,0,0);
             var target=new RelicTarget { Root=root, UnitId=unitId };
             pulse.Targets.Add(target);
-            bool gate=id is 32 or 39;
-            Halo(root,0,heal ? -14 : -28,gate ? 306 : heal ? 78 : 118,gate ? 315 : heal ? 68 : 126,tint+(heal ? "54" : "A6"));
+            Halo(root,0,heal ? -14 : -28,heal ? 78 : 118,heal ? 68 : 126,tint+(heal ? "54" : "A6"));
             if (heal || id is 8 or 34)
             {
                 target.HasSpell=true;
@@ -173,8 +175,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             else
             {
-                float side=gate ? 76 : 36;
-                var badge=Pic(root,Icon(id),0,gate ? -46 : -79,side,side);
+                var badge=Pic(root,Icon(id),0,-79,36,36);
                 badge.name="RelicMark";
             }
         }

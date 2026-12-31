@@ -11,6 +11,7 @@ namespace PokerDungeon.Domain.Siege
     {
         private uint _state;
         public SiegeRandom(int seed) { _state = unchecked((uint)seed); }
+        public SiegeRandom Copy() => new SiegeRandom(unchecked((int)_state));
 
         public double Next()
         {
@@ -70,6 +71,19 @@ namespace PokerDungeon.Domain.Siege
                 cards = Generate(random, rank);
             } while (wave == 1 && cards.Select(c => c[1]).Distinct().Count() < 4);
 
+            // Compare two legal deals within the same hand class. Preferred suits are applied afterwards.
+            if (wave > 1 && rank != 9)
+            {
+                int charm = relics.FirstOrDefault(id => id is >= 48 and <= 51);
+                if (charm != 0)
+                {
+                    var alternate = Generate(random, rank);
+                    string target = charm is 48 or 51 ? "89T" : "JQK";
+                    int delta = alternate.Count(c => target.IndexOf(c[0]) >= 0) - cards.Count(c => target.IndexOf(c[0]) >= 0);
+                    if (charm <= 49 ? delta > 0 : delta < 0) cards = alternate;
+                }
+            }
+
             // Swap complete suits to favor the first summoning card without changing the hand.
             int priority = relics.FirstOrDefault(id => id is >= 40 and <= 47);
             int favored = priority == 0 ? -1 : priority % 4;
@@ -91,6 +105,10 @@ namespace PokerDungeon.Domain.Siege
             if (relics.Count >= 2) BiasSuits(random, balance, relics, cards, favored);
             return cards;
         }
+
+        // Active pairs replace, rather than stack with, the preceding tier.
+        public static int SynergyTier(int count) => count >= 6 ? 6 : count >= 4 ? 4 : count >= 2 ? 2 : 0;
+        public static int SynergyIndex(int count) => SynergyTier(count) / 2 - 1;
 
         public static int SynergyCount(SiegeBalance balance, IReadOnlyList<int> relics, int tag)
         {
@@ -117,7 +135,7 @@ namespace PokerDungeon.Domain.Siege
             double Rate(int tag, double[] rates)
             {
                 int count = SynergyCount(balance, relics, tag);
-                return count < 2 ? 1 : rates[count >= 4 ? 1 : 0];
+                return count < 2 ? 1 : rates[SynergyIndex(count)];
             }
             double red = Rate(4, balance.ColorWeight), black = Rate(5, balance.ColorWeight);
             var weights = new double[4];

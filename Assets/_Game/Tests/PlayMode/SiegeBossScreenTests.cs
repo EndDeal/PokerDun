@@ -103,23 +103,27 @@ namespace PokerDungeon.Tests.PlayMode
         public IEnumerator LanceAtThirty() => CheckBoss(678, 30, "lance", "심판의 창");
 
         [UnityTest]
-        public IEnumerator ThreeSunHitsAtFifty() => CheckBoss(2, 50, "sun", "태양 삼연참");
+        public IEnumerator ThreeSunHitsAtFifty() => CheckBoss(9, 50, "sun", "태양 삼연참");
 
         [UnityTest]
         public IEnumerator FrostSlotDelaysThirdSunHitWithoutDuplicatingDamage()
         {
-            // Seed 41 offers Frost in the final shop. Keep Guard in slot 0 as a control.
-            var run = Prepare(41, 49);
+            // In the eight-bottle rotation this route stocks Frost at wave 30.
+            var run = Prepare(9, 49, carryFrost: true);
             run.Fight();
             run.Tick(120f);
             Assert.That(run.Wave, Is.EqualTo(50));
-            Assert.That(run.ShopPotion, Is.EqualTo(SiegePotion.Frost));
-            Assert.That(run.BuyPotion(), Is.True);
+            Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.Frost));
             run.Choose(-1);
             run.Reveal(-1);
             var boss = run.Units.Single(u => u.Key == "king");
             var hits = new List<SiegeCue>();
-            var victims = new List<(SiegeUnit unit, int hp, float distanceSquared)>();
+            // Record incoming damage at risk. A lethal hit can leave a revived ally
+            // with more HP than it had before the strike.
+            int Received(SiegeUnit unit) =>
+                (int)typeof(SiegeUnit).GetField("Taken", Private).GetValue(unit) +
+                (int)typeof(SiegeUnit).GetField("Blocked", Private).GetValue(unit);
+            var victims = new List<(SiegeUnit unit, int hp, float distanceSquared, int received)>();
             run.Cue += cue =>
             {
                 if (cue.Kind != "sun") return;
@@ -130,7 +134,7 @@ namespace PokerDungeon.Tests.PlayMode
                 {
                     if (!u.Ally || u.Hp <= 0) continue;
                     float dx = u.X - cue.TargetX, dy = u.Y - cue.TargetY;
-                    victims.Add((u, u.Hp, dx * dx + dy * dy));
+                    victims.Add((u, u.Hp, dx * dx + dy * dy, Received(u)));
                 }
             };
             Bind(run);
@@ -203,22 +207,29 @@ namespace PokerDungeon.Tests.PlayMode
             int inside = victims.Count(v => v.distanceSquared <= radius * radius);
             Assert.That(inside, Is.InRange(1, victims.Count - 1));
             foreach (var v in victims)
-                Assert.That(v.hp - v.unit.Hp, Is.EqualTo(v.distanceSquared <= radius * radius ? expected : 0), $"Sun hit 3, unit {v.unit.Id}");
+                Assert.That(Received(v.unit) - v.received,
+                    Is.EqualTo(v.distanceSquared <= radius * radius ? System.Math.Min(expected, v.hp) : 0),
+                    $"Sun hit 3, unit {v.unit.Id}");
             Debug.Log($"[BossFrost] inside={inside} outside={victims.Count - inside} damage={expected}");
             for (int i = 0; i < 30; i++) Step(run);
             Assert.That(hits, Has.Count.EqualTo(3));
             Assert.That(run.Potions, Is.EqualTo(1));
         }
 
-        private SiegeRun Prepare(int seed, int target)
+        private SiegeRun Prepare(int seed, int target, bool carryFrost = false)
         {
             bool focus = seed == 678;
-            var run = SiegeRun.Create(seed, _json, null, 42);
+            var run = SiegeRun.Create(seed, _json, null, 3);
             Assert.That(run.Offer[0], Is.EqualTo(43));
             run.Choose(43);
             for (int wave = 1; wave <= target; wave++)
             {
                 Assert.That(run.Wave, Is.EqualTo(wave), $"seed {seed}, phase {run.Phase}");
+                if (carryFrost && wave == 30)
+                {
+                    Assert.That(run.ShopPotionAt(2), Is.EqualTo(SiegePotion.Frost));
+                    Assert.That(run.BuyPotion(2), Is.True);
+                }
                 if (run.IsMarket) run.Choose(run.Offer[0]);
                 run.Reveal(-1);
                 int reserve = wave % 5 == 4 ? 70 : 0;
@@ -315,7 +326,8 @@ namespace PokerDungeon.Tests.PlayMode
             CheckCleared(run);
             int atDeath = impacts.Count;
             run.Tick(120f);
-            Assert.That(run.EliteReward, Is.True);
+            Assert.That(run.EliteReward, Is.EqualTo(wave < 50));
+            Assert.That(run.Phase, Is.EqualTo(wave == 50 ? "won" : "offer"));
             Invoke("Redraw");
             Refresh();
             CheckCleared(run);
@@ -326,9 +338,10 @@ namespace PokerDungeon.Tests.PlayMode
         {
             float progress = run.BossProgress;
             float time = Read<float>("_clock");
-            yield return Press("설정");
-            yield return Press("정지");
+            yield return Press("1배속");
+            yield return Press("일시정지");
             Assert.That(Read<bool>("_paused"), Is.True);
+            Assert.That(Read<int>("_speed"), Is.EqualTo(2));
             // Enable normal Update for two paused frames so the pause assertion tests the real clock gate.
             _screen.enabled = true;
             yield return null;
@@ -337,9 +350,11 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Read<float>("_clock"), Is.EqualTo(time));
             Assert.That(run.BossProgress, Is.EqualTo(progress));
             Assert.That(CheckWarning(run, skill), Is.EqualTo(width).Within(.1f));
-            yield return Press("설정");
-            yield return Press("계속");
+            yield return Capture("QuickPause"+run.Wave);
+            yield return Press("전투 재개");
             Assert.That(Read<bool>("_paused"), Is.False);
+            Assert.That(Read<int>("_speed"), Is.EqualTo(2));
+            yield return Press("2배속");
             Refresh();
             Assert.That(run.BossProgress, Is.EqualTo(progress));
             Step(run);

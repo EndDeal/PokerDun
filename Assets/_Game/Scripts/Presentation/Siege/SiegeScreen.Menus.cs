@@ -11,29 +11,50 @@ namespace PokerDungeon.Presentation.Siege
     {
         private void Title()
         {
-            Pic(_modal,"Title",800,450,1600,900);
+            _titleArt=Pic(_modal,"Title",800,450,1600,900);
+            if (_difficultyOpen) { DifficultyPage(); return; }
+            if (_historyOpen) { HistoryPage(); return; }
             if (_codexOpen) { CodexPage(); return; }
             if (_settings) { Settings(); return; }
             var title=Node(_modal,"TitleMenu",800,450,1600,900);
             Dialog(title,1);
-            var logo=Label(title,"POKER DUNGEON",800,_desktop ? 300 : 336,790,150,_desktop ? 80 : 74,Gold,true);
+            var logo=Label(title,"POKER DUNGEON",800,_desktop ? 268 : 290,790,150,_desktop ? 80 : 74,Gold,true);
             logo.outlineColor=Ink("#27122B");
             logo.outlineWidth=.22f;
-            ButtonAt(title,"게임 시작",800,_desktop ? 459 : 504,288,_desktop ? 98 : 106,StartRun,true,Gold,28);
-            var book=ButtonAt(title,"도감",800,_desktop ? 562 : 619,288,_desktop ? 82 : 98,OpenCodex,true,Gold,27);
-            Pic(book,"CodexBook",84,_desktop ? 41 : 49,39,39);
-            ButtonAt(title,"설정",800,_desktop ? 656 : 730,288,_desktop ? 82 : 98,OpenSettings,true,White,26);
-            if (_desktop) ButtonAt(title,"게임 종료",800,750,288,82,QuitGame,true,"#E5D6EF",25);
+            int y=_desktop ? 406 : 432, step=_desktop ? 92 : 106, h=step-10;
+            ButtonAt(title,"게임 시작",800,y,510,h+10,StartFromTitle,true,Gold,28);
+            ButtonAt(title,"연습 전투",800,y+step+5,510,h,StartPractice,true,White,26);
+            var book=ButtonAt(title,"도감",669,y+2*step+5,248,h,OpenCodex,true,Gold,27);
+            Pic(book,"CodexBook",66,h/2,39,39);
+            ButtonAt(title,"전적",931,y+2*step+5,248,h,OpenHistory,true,Gold,27);
+            ButtonAt(title,"설정",_desktop ? 669 : 800,y+3*step+5,_desktop ? 248 : 510,h,OpenSettings,true,White,26);
+            if (_desktop) ButtonAt(title,"게임 종료",931,y+3*step+5,248,h,QuitGame,true,"#E5D6EF",25);
         }
 
-        private void StartRun()
+        private int _availableAtStart;
+
+        private void StartFromTitle()
         {
-            _coach=!_learned;
+            if (!_practiceDone) StartPractice();
+            else OpenDifficulty();
+        }
+
+        private void StartPractice() => StartSession(true);
+
+        private void StartSession(bool practice)
+        {
             FlushProfile();
-            _run = SiegeRun.CreateForProfile(Environment.TickCount,_json,_run?.Opening,_codex);
+            Array.Clear(_waveTips,0,_waveTips.Length);
+            _difficulty=Math.Min(_difficulty,_codex.HighestDifficulty);
+            _unlockedDifficulty=false;
+            _coach=practice || !_learned;
+            _run=practice ? SiegeRun.CreatePractice(_json) :
+                SiegeRun.CreateForProfile(Environment.TickCount,_json,_retryOpening,_codex,difficulty:_difficulty);
+            _retryOpening=null;
             _speed=1;
             _newUnlocks=0;
-            _practiced=false;
+            CaptureUnlockBaseline();
+            _practiced=_practiceSold=_practiceDrank=false;
             _settings = _guide = _paused = false;
             _clock = 0;
             _nextLabel=0; _nextCue.Clear();
@@ -43,7 +64,33 @@ namespace PokerDungeon.Presentation.Siege
             Redraw();
         }
 
+        private bool _screenRecovery;
+
         private void Redraw()
+        {
+            // Repeat only presentation. The command that changed the run has already completed.
+            _turnSlot=-1;
+            if (_saleConfirm) _saleConfirm.gameObject.SetActive(false);
+            _saleConfirm=null;
+            _screenRecovery=false;
+            for (int attempt=1;attempt<=2;attempt++)
+            {
+                try
+                {
+                    DrawAndLayout();
+                    Presented();
+                    return;
+                }
+                catch (Exception error)
+                {
+                    TraceState("redraw-"+attempt+" "+error.GetType().Name);
+                    Debug.LogError($"[Siege] Redraw attempt={attempt} wave={_run?.Wave} phase={_run?.Phase}\n{error}",this);
+                }
+            }
+            ShowRecovery();
+        }
+
+        private void DrawAndLayout()
         {
             CloseFormation();
             Clear(_formationFloor);
@@ -59,13 +106,61 @@ namespace PokerDungeon.Presentation.Siege
             LayoutControls(new Vector2(Screen.width,Screen.height));
         }
 
+        // Keep the offer playable without unit, castle, merchant or relic artwork.
+        private void ShowRecovery()
+        {
+            _screenRecovery=true;
+            _battleOnScreen=null;
+            TraceState("fallback");
+            Clear(_controls);
+            Clear(_modal);
+            var panel=Pic(_modal,null,800,450,1600,900,"#110B22F5");
+            panel.GetComponent<Image>().raycastTarget=true;
+            bool offer=_run?.Phase=="offer";
+            if (!offer)
+            {
+                Label(panel,"화면을 불러오지 못했어요",800,357,1250,78,40,Gold,true);
+                Label(panel,"진행하던 판은 그대로예요. 다시 시도해 주세요.",800,443,1320,58,28,White);
+            }
+            ButtonAt(panel,"화면 다시 표시",800,offer ? 751 : 573,386,90,Redraw);
+            if (_desktop) Label(panel,"Esc 키로 다시 시도",800,offer ? 833 : 654,660,52,24,Lilac);
+            if (offer) Label(panel,"아래에서 골라 계속 플레이할 수 있어요.",800,77,1250,53,24,Lilac);
+            if (_run?.Phase!="offer") return;
+            bool shop=_run.IsMarket;
+            Label(panel,shop ? $"보부상     보유 마력 {_run.Mana}" : "유물 선택",800,151,920,65,36,Gold);
+            for (int i=0;i<_run.Offer.Count;i++)
+            {
+                int id=_run.Offer[i], price=_run.RelicPrice(id);
+                string caption=!shop ? Names[id] : !_run.BoughtRelic ? $"{Names[id]}     마력 {price}" :
+                    _run.Relics.Contains(id) ? $"{Names[id]}     구매 완료" : "판매 종료";
+                ButtonAt(panel,caption,800,248+i*96,780,82,()=>ChooseOffer(id),
+                    !shop || (!_run.BoughtRelic && _run.Mana>=price));
+            }
+            if (!shop) return;
+            for(int i=0;i<SiegeRun.ShopPotionCount;i++)
+            {
+                int slot=i;
+                ButtonAt(panel,$"{PotionName(_run.ShopPotionAt(i))}  마력 {_run.PotionPriceAt(i)}",
+                    444+356*i,536,344,82,()=>BuyStock(slot),_run.CanBuyPotionAt(slot),Gold,21);
+                if (_run.CanSellPotionAt(slot))
+                    ButtonAt(panel,$"{PotionName(_run.PotionAt(slot))} 판매",1445,260+i*93,281,76,()=>AskSale(slot),true,Lilac,22);
+            }
+            ButtonAt(panel,LeaveCaption,800,640,386,86,LeaveShop,!Practice || _practiceSold);
+        }
+
         private void DrawScreen()
         {
             HideTip();
+            ClearShopTurn();
             _offerArt=null;
+            ResetChoiceFocus();
             _offerIntro=_offerIdle=null;
             _coachLine=null;
             _holdFocus=false;
+            _pendingServices=null;
+            _builtServices=0;
+            _battleKeycap=null;
+            _touchFight=_titleArt=_modalDim=null;
             Clear(_controls);
             Clear(_modal);
             if (_run==null) { Title(); return; }
@@ -83,7 +178,6 @@ namespace PokerDungeon.Presentation.Siege
                 ResetEffects();
             }
             UpdateCastle();
-            EndSummon();
             _relicIcons.Clear();
             SyncUnits();
             if (_guide)
@@ -120,7 +214,9 @@ namespace PokerDungeon.Presentation.Siege
 
         private void Shade()
         {
-            Pic(_modal,null,800,450,1600,900,"#080611DC").GetComponent<Image>().raycastTarget = true;
+            _modalDim=Pic(_modal,null,800,450,1600,900,"#080611DC");
+            _modalDim.GetComponent<Image>().raycastTarget=true;
+            CoverView(_modalDim);
         }
 
         private string RelicCopy(int id) => Effect(id, _data, _data.SummonStatPercent(id));
@@ -130,11 +226,15 @@ namespace PokerDungeon.Presentation.Siege
         private float _offerSince;
         // Tiny Tileset timings. The first motion plays once, then the original four-frame idle loops.
         private static readonly int[] MerchantEnds={90,190,300,410,520,640};
+        private static readonly int[] MerchantTalkEnds={140,260,380,500,640,800};
+        private int[] _offerEnds;
         private static readonly int[] ChestEnds={80,170,250,350,460,600};
 
         private void OfferArt(RectTransform display,bool reward)
         {
-            _offerIntro=Strip(reward ? "RewardChest" : "MerchantWave");
+            bool thanked=!reward && (_run.BoughtRelic || _run.BoughtPotion);
+            _offerEnds=reward ? ChestEnds : thanked ? MerchantTalkEnds : MerchantEnds;
+            _offerIntro=Strip(reward ? "RewardChest" : thanked ? "MerchantTalk" : "MerchantWave");
             _offerIdle=Strip(reward ? "RewardOpened" : "MerchantIdle");
             _offerSince=_fxTime;
             if (!reward)
@@ -161,10 +261,12 @@ namespace PokerDungeon.Presentation.Siege
 
         private void AnimateOffer()
         {
+            AnimateChoiceFocus();
             if (!_offerArt) return;
+            if (_turningCount>0) AnimateShopCards();
             bool reward=_run.EliteReward;
             int elapsed=Mathf.Max(0,(int)((_fxTime-_offerSince)*1000));
-            var ends=reward ? ChestEnds : MerchantEnds;
+            var ends=_offerEnds;
             int i=0;
             while(i<ends.Length && elapsed>=ends[i]) i++;
             var pose=i<ends.Length ? _offerIntro[i] :
@@ -172,13 +274,48 @@ namespace PokerDungeon.Presentation.Siege
             if (_offerArt.sprite!=pose) _offerArt.sprite=pose;
         }
 
+        private void ChooseOffer(int id)
+        {
+            if (_run.IsMarket)
+            {
+                if (!_run.BuyRelic(id)) return;
+                _turnAfterPurchase=true;
+                if (Practice) _protectUntil=Time.unscaledTime+ShopTurnSeconds;
+                PurchaseAudio();
+            }
+            else _run.Choose(id);
+            int tier = 0;
+            foreach (int tag in _data.RelicSynergies[id])
+            {
+                int count = _run.SynergyCount(tag);
+                if (count is 2 or 4 or 6) tier = Mathf.Max(tier, count);
+            }
+            Fx(tier == 0 ? "Relic" : tier == 2 ? "Set2" : "Set4", .22f);
+            RecordDiscoveries();
+            Redraw();
+        }
+
+        private void LeaveShop()
+        {
+            if (Practice) { FinishPractice(); return; }
+            _run.Choose(-1);
+            if (_coach && _run.Wave>=5) { _coach=false; RememberLesson(true); }
+            Redraw();
+        }
+
+        private string LeaveCaption => Practice ? "실전으로" :
+            _run.BoughtRelic || _run.BoughtPotion ? "계속" : "지나가기";
+
         private void Offers()
         {
+            bool turn=_turnAfterPurchase;
+            _turnAfterPurchase=false;
             Shade();
             var display=Node(_modal,"Offer",800,450,1600,900);
             bool free=!_run.IsMarket;
             Dialog(display,free ? .90f : .95f);
             string title=_run.EliteReward ? BossRole(_run.Wave)+" 보상" : free ? "시작 유물 선택" : "보부상의 유물";
+            if (Practice) title=free ? _run.EliteReward ? "성왕 보상" : "연습 전투" : "보부상 거래 연습";
             if (_run.EliteReward || !free) OfferArt(display,_run.EliteReward);
             Label(display,title,!free ? 984 : _run.EliteReward ? 838 : 800,73,866,67,39,Gold,true);
             if (!free)
@@ -186,21 +323,28 @@ namespace PokerDungeon.Presentation.Siege
                 _mana=ManaLabel(display,984,139,_run.Mana);
                 ShopPotion(display);
             }
-            else if (_run.EliteReward) Label(display,_run.Wave==_data.Layouts.Length ?
-                "이번 판 결과에 추가" : "무료 선택",800,139,360,48,25,"#9DF0CC");
-            else if (_coach)
-                LessonStep(display,1,"이번 판에 쓸 유물 한 개 선택",823);
+            else if (!Practice && _run.EliteReward) Label(display,"무료 선택",800,139,360,48,25,"#9DF0CC");
+            else if (!Practice && _coach)
+                LessonStep(display,1,"이번 판에 쓸 유물을 하나 고르세요.",823);
+            // Opening choices have the full width. Rewards leave room for the trophy.
+            int cardSpacing = _run.EliteReward ? 445 : 510;
+            var choices=Practice && free && !_run.EliteReward ? new RectTransform[3] : null;
             for (int i=0; i<3; i++)
             {
                 int id=_run.Offer[i], cost=_run.RelicPrice(id);
-                var card=Pic(display,"RelicFrame",free ? 355+i*445 : 582+i*400,433,406,502);
-                if (!free) card.localScale=Vector3.one*.935f;
-                Click(card,"Relic"+i,() => {
-                    if (free) _run.Choose(id);
-                    else if (!_run.BuyRelic(id)) return;
-                    RecordDiscoveries();
-                    Redraw();
-                },free || (!_run.BoughtRelic && _run.Mana>=cost));
+                int centerX = free ? 800 + (i - 1) * cardSpacing : 582 + i * 400;
+                var card=Pic(display,"RelicFrame",centerX,433,406,502);
+                if (!free)
+                {
+                    card.localScale=Vector3.one*ShopCardScale;
+                    if (_run.BoughtRelic && !_run.Relics.Contains(id))
+                    {
+                        ClosedShopCard(card,i,turn);
+                        continue;
+                    }
+                }
+                bool affordable=_run.Mana>=cost;
+                Click(card,"Relic"+i,()=>ChooseOffer(id),free || (!_run.BoughtRelic && affordable));
                 int grade=RelicGrade(id);
                 string color=GradeColors[grade];
                 Halo(card,203,83,218,147,color+"66");
@@ -210,22 +354,37 @@ namespace PokerDungeon.Presentation.Siege
                 Pic(card,null,203,222,260,2,color+"66");
                 var body=Label(card,RelicCopy(id),203,302,352,149,26);
                 body.lineSpacing=24;
-                Pic(card,null,203,419,286,64,"#171126");
-                if (free) Label(card,"선택",203,419,255,52,27,color);
-                else if (_run.BoughtRelic) Label(card,_run.Relics.Contains(id) ? "구매 완료" : "판매 종료",203,419,266,53,26,_run.Relics.Contains(id) ? Gold : Lilac);
+                // Paint the price and availability on top of the hover shade.
+                AddChoiceFocus(card,i);
+                Pic(card,null,203,419,free || _run.BoughtRelic ? 286 : 354,64,
+                    free || _run.BoughtRelic ? "#171126" : affordable ? "#173534" : "#321D30");
+                if (free)
+                {
+                    var select=Label(card,"선택",203,419,255,52,27,color);
+                    if (choices!=null) choices[i]=select.rectTransform;
+                }
+                else if (_run.BoughtRelic) Label(card,"구매 완료",203,419,266,53,26,Gold);
                 else
                 {
                     bool sale=cost<_data.Prices[id];
-                    if (sale) SaleTag(card,154,418,_data.Prices[id]);
-                    ManaLabel(card,sale ? 283 : 209,419,cost,true,cost<=_run.Mana);
+                    if (sale) SaleTag(card,108,418,_data.Prices[id]);
+                    Label(card,affordable ? "구매" : "부족",sale ? 229 : 155,419,77,44,24,
+                        affordable ? "#93F4CD" : "#FFACA9").name="BuyStatus";
+                    ManaLabel(card,sale ? 325 : 252,419,cost,true,affordable);
                 }
                 OfferSynergies(card,id);
+                if (Practice && i==0 && (free || !_run.BoughtRelic)) _practiceRelic=card;
             }
+            if (free && Practice)
+                PracticePrompt(display,_run.EliteReward ? 6 : 1,_run.EliteReward ?
+                    "성왕을 이겼어! 보상 유물을 하나 골라 봐." : "반갑다냥! 원하는 유물을 하나 골라 봐.",choices);
             if (!free)
             {
-                ButtonAt(display,_run.BoughtRelic || _run.BoughtPotion ? "계속" : "지나가기",985,816,290,94,
-                    ()=>{ _run.Choose(-1); if (_coach && _run.Wave>=5) { _coach=false; RememberLesson(true); } Redraw(); });
-                if (_coach && _run.Wave==5) Label(display,"7 / 7   유물과 물약 하나씩 구매 가능",591,817,489,46,22,Gold).name="MarketHint";
+                var leave=ButtonAt(display,LeaveCaption,Practice ? 1422 : 985,Practice ? 830 : 816,
+                    290,94,LeaveShop,!Practice || _practiceSold);
+                RerollButton(display);
+                if (Practice) PracticeShopPrompt(display,leave);
+                else if (_coach && _run.Wave==5) Label(display,"7 / 7   유물은 하나만 살 수 있어요",601,817,450,46,22,Gold).name="MarketHint";
             }
         }
 
@@ -236,31 +395,7 @@ namespace PokerDungeon.Presentation.Siege
             Pic(panel,null,x+42,y,44,3,"#FF796F").localRotation=Quaternion.Euler(0,0,12);
         }
 
-        private void ShopPotion(RectTransform display)
-        {
-            bool bought=_run.BoughtPotion, full=_run.Potions>=_data.PotionCapacity;
-            string line=_run.BoughtRelic ? "좋은 물건을 골랐군!" : _run.BoughtPotion ? "한 병이면 든든하지." :
-                _run.SaleSlot>=0 ? "오늘은 하나만 특가야!" : "쓸 만한 게 좀 있지.";
-            var speech=Pic(display,"Panel",208,81,357,104);
-            Label(speech,line,178,52,322,56,23,Gold);
-            var bottle=Pic(display,"Button",208,658,344,212);
-            Click(bottle,"물약 구매",()=>{ if (_run.BuyPotion()) Redraw(); },_run.CanBuyPotion);
-            var kind=_run.ShopPotion;
-            Bottle(bottle,kind,62,56,57);
-            Label(bottle,PotionName(kind),203,52,218,52,29,PotionTint(kind),true);
-            Label(bottle,PotionSummary(kind),172,107,324,58,26);
-            Tip(bottle,()=>PotionHint(kind),kind:TipKind.MarketPotion);
-            bottle.GetComponent<SiegeButton>().InspectOnHold=true;
-            if (bought || full) Label(bottle,bought ? "구매 완료" : "보유 한도",172,161,300,47,25,Lilac);
-            else
-            {
-                bool sale=_run.CurrentPotionPrice<_data.PotionPrice;
-                if (sale) SaleTag(bottle,120,162,_data.PotionPrice);
-                ManaLabel(bottle,sale ? 256 : 179,162,_run.CurrentPotionPrice,true,_run.CanBuyPotion);
-            }
-            PotionInventory(display,166,813,72);
-            Label(display,$"{_run.Potions}/{_data.PotionCapacity}",322,813,80,49,26,Lilac);
-        }
+
 
         private static string RankColor(int rank) => GradeColors[Domain.Siege.SiegeHand.Grade(rank)];
 
@@ -277,22 +412,16 @@ namespace PokerDungeon.Presentation.Siege
             int c=Suits.IndexOf(card[1]);
             int w=big ? 78 : 44, h=big ? 108 : 64;
             string ink=c==0 || c==2 ? "#AB1C42" : "#21172F";
-            if (source)
+            if (used)
             {
                 Pic(parent,null,x,y,w+(big ? 12 : 8),h+(big ? 12 : 8),"#FFA833");
-                Pic(parent,null,x,y,w+(big ? 7 : 4),h+(big ? 7 : 4),"#FFE277");
+                Pic(parent,null,x,y,w+(big ? 7 : 4),h+(big ? 7 : 4),"#FFE277").name="RankBorder";
             }
             var face=Pic(parent,"Face",x,y,w,h,used ? "#FFFFFF" : "#93899E");
             face.name=big ? "ResultCard" : "Example";
             Label(face,card[0]=='T' ? "10" : card[0].ToString(),w*.5f,h*.28f,w-3,h*.47f,big ? 36 : 23,ink);
             Label(face,Symbols[c].ToString(),w*.5f,h*.69f,w-3,h*.5f,big ? 41 : 26,ink);
-            if (source)
-            {
-                int side=big ? 14 : 10;
-                var mark=Pic(face,null,w*.5f,h+4,side,side,"#FFB638");
-                mark.name="SummoningSuit";
-                mark.localRotation=Quaternion.Euler(0,0,45);
-            }
+            if (source) SummonMark(face,big ? 14 : 10);
             return face;
         }
 
@@ -302,7 +431,7 @@ namespace PokerDungeon.Presentation.Siege
             var page=Pic(_modal,"Panel",800,450,1544,848);
             Dialog(page,.92f);
             Label(page,"포커 족보",166,61,257,68,36,Gold,true);
-            Label(page,"금색 카드의 문양으로 소환 종족 결정",735,62,868,49,25,Lilac);
+            Label(page,"금테는 족보에 쓰인 카드    마름모는 종족을 정하는 카드",735,62,868,49,25,Lilac);
             ButtonAt(page,"닫기",1413,63,160,76,()=>{_guide=false;Redraw();},true,White,28);
             string[] examples={"AK952","77Q93","KK773","888J2","45678","KJ752","777KK","9999A","56789","TJQKA"};
             int[] used={1,2,4,3,5,5,5,4,5,5};
@@ -376,21 +505,27 @@ namespace PokerDungeon.Presentation.Siege
         {
             Shade();
             if (_desktop) { DesktopSettings(); return; }
+            if (_diagnosticPage) { DiagnosticsPage(); return; }
             int pauseRow=_run==null ? 0 : 107;
             var box=Pic(_modal,"Panel",800,450,590,497+pauseRow);
             box.localScale=Vector3.one*.89f;
             Label(box,"설정",295,74,470,60,36,Gold,true);
-            ButtonAt(box,_sound ? "효과음 켬" : "효과음 끔",295,170,426,94,ToggleSound,true,White,28);
+            ButtonAt(box,_music ? "음악 켬" : "음악 끔",182,170,207,94,ToggleMusic,true,White,26);
+            ButtonAt(box,_sound ? "효과음 켬" : "효과음 끔",408,170,207,94,ToggleSound,true,White,26);
             if (_run!=null)
                 ButtonAt(box,_paused ? "계속" : "정지",295,277,426,94,TogglePause,_run.Phase=="battle",Gold,28);
-            ButtonAt(box,_coach ? "첫 안내 켬" : "첫 안내 끔",295,277+pauseRow,426,94,ToggleCoach,true,White,28);
-            ButtonAt(box,"닫기",295,394+pauseRow,239,90,CloseSettings,true,White,26);
+            ButtonAt(box,Practice ? "연습 진행 중" : _coach ? "첫 안내 켬" : "첫 안내 끔",295,277+pauseRow,426,94,ToggleCoach,!Practice,White,28);
+            ButtonAt(box,"진단 기록",182,394+pauseRow,207,90,()=>{ _diagnosticPage=true; Redraw(); },true,Lilac,25);
+            ButtonAt(box,"닫기",408,394+pauseRow,207,90,CloseSettings,true,White,26);
         }
 
         private void Battle()
         {
             _actions=Node(_controls,"BattleActions",800,450,1600,900);
             BuildBossSign();
+            var pause=ButtonAt(_actions,_paused ? "계속" : "일시정지",1211,846,150,_desktop ? 76 : 88,
+                TogglePause,true,_paused ? Gold : White,23);
+            if (_paused) pause.name="전투 재개";
             ButtonAt(_actions,_speed+"배속",1366,846,132,_desktop ? 76 : 88,()=>{_speed=3-_speed;Redraw();},true,White,23);
             ButtonAt(_actions,"족보",1511,846,132,_desktop ? 76 : 88,()=>{_guide=true;Redraw();},true,Gold,23);
         }
@@ -398,28 +533,36 @@ namespace PokerDungeon.Presentation.Siege
         private void Result()
         {
             Shade();
+            SettleHistory();
+            if (ShowNextUnlock()) return;
             bool won = _run.Phase=="won";
             var p = Pic(_modal,"Panel",800,450,990,600);
             Dialog(p,.90f);
-            Label(p,won ? "최종 보스 처치" : _run.CastleHp>0 ? BossRole(_run.Wave)+" 탈출" : "마왕성 함락",495,91,782,106,55,won ? Gold : "#FF98A7",true);
-            Label(p,$"웨이브  {_run.Wave} / {_data.Layouts.Length}",300,175,330,60,30);
-            Label(p,$"남은 성 체력  {_run.CastleHp}",690,175,344,60,30);
-            int i = 0;
-            foreach (int id in _run.Relics)
+            Label(p,won ? "최종 보스 처치" : "아군 전멸",495,91,782,106,55,won ? Gold : "#FF98A7",true);
+            Label(p,$"라운드  {_run.Wave} / {_data.Layouts.Length}",300,175,330,60,30);
+            Label(p,$"생존 아군  {_run.Survivors}마리",690,175,344,60,30);
+            int count=_run.Relics.Count;
+            float pitch=Mathf.Min(86f,896f/Mathf.Max(1,count));
+            float side=Mathf.Min(62f,pitch-6);
+            for (int i=0;i<count;i++)
             {
-                int row=i/8, column=i%8, count=Mathf.Min(8,_run.Relics.Count-row*8);
-                var icon=Pic(p,Icon(id),495+86*(column-(count-1)*.5f),264+row*72,62,62);
-                i++;
+                int id=_run.Relics[i];
+                var icon=Pic(p,Icon(id),495+pitch*(i-(count-1)*.5f),305,side,side);
                 icon.name="ResultRelic"+id;
                 string info=OwnedRelicInfo(id,RelicGrade(id));
                 Tip(icon,()=>info);
             }
-            if (_newUnlocks!=0)
+            int opened=_codex.AvailableDiscoveryRelics(_data)-_availableAtStart;
+            if (_newUnlocks!=0 || opened>0)
             {
                 var clans=Enumerable.Range(0,4).Where(c=>(_newUnlocks & (1<<c))!=0).Select(c=>Tribes[c]);
-                Label(p,string.Join("  ",clans)+"   강화 유물 해금",495,409,876,50,25,Gold);
+                string line=_newUnlocks==0 ? "" : string.Join("  ",clans)+"   강화 유물 해금";
+                if (opened>0) line+=(_newUnlocks==0 ? "" : "     ")+$"새 유물 {opened}종 해금";
+                Label(p,line,495,409,876,50,25,Gold);
             }
-            ButtonAt(p,"다시 도전",_desktop ? 206 : 334,504,270,100,StartRun);
+            Label(p,_historyFailed ? "전적 저장 실패" : _unlockedDifficulty ?
+                DifficultyName(_run.Difficulty+1)+" 해금" : DifficultyName(_run.Difficulty),495,213,850,36,23,Lilac);
+            ButtonAt(p,"다시 도전",_desktop ? 206 : 334,504,270,100,OpenDifficulty);
             ButtonAt(p,"타이틀",_desktop ? 495 : 656,504,270,100,ReturnToTitle,true,White,26);
             if (_desktop) ButtonAt(p,"게임 종료",784,504,270,100,QuitGame,true,White,26);
         }

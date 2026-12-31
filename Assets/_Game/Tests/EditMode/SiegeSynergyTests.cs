@@ -23,9 +23,25 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
+        public void EnemyHealthRampsAfterTheFirstKingAndStopsIncreasingItsBonusAtThirty()
+        {
+            double[] original = { .92,1.08,1.17,1.37,1.64,1.94,2.34,2.8,3.32,3.78,
+                3.81,4.04,4.44,4.76,5.14,5.46,5.8,6.1,6.46,6.88,
+                6.95,7.28,7.81,8.41,9.04,9.66,10.23,10.84,11.43,12.1,
+                12.18,12.54,13,13.5,14.02,14.5,15,15.56,16.04,16.71,
+                16.86,17.36,17.92,18.48,19.06,19.64,20.24,20.84,21.46,28.5 };
+            for (int wave = 1; wave <= original.Length; ++wave)
+            {
+                int increments = Math.Min(20, Math.Max(0, wave - 10));
+                Assert.That(_balance.LifeScale[wave - 1],
+                    Is.EqualTo(original[wave - 1] * (1 + .004 * increments)).Within(.000051), $"Wave {wave}");
+            }
+        }
+
+        [Test]
         public void EveryRelicHasTwoDistinctTagsAndAllEightTopTiersAreReachable()
         {
-            Assert.That(_balance.RelicSynergies.Length, Is.EqualTo(48));
+            Assert.That(_balance.RelicSynergies.Length, Is.EqualTo(60));
             Assert.That(_balance.Prices.Length, Is.EqualTo(_balance.RelicSynergies.Length));
             foreach (int[] pair in _balance.RelicSynergies)
             {
@@ -34,7 +50,7 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(pair, Is.All.InRange(0, 7));
             }
             for (int tag = 0; tag < 8; tag++)
-                Assert.That(_balance.RelicSynergies.Count(p => p.Contains(tag)), Is.GreaterThanOrEqualTo(4));
+                Assert.That(_balance.RelicSynergies.Count(p => p.Contains(tag)), Is.GreaterThanOrEqualTo(6));
             for (int clan = 0; clan < 4; clan++)
             {
                 int growthRelic = 44 + clan;
@@ -62,9 +78,9 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [TestCase("ClanWeight", "[1]")]
-        [TestCase("ColorWeight", "[0,2]")]
-        [TestCase("TimeHeal", "[0.2,1.2]")]
-        [TestCase("InterestCap", "[0,25]")]
+        [TestCase("ColorWeight", "[0,2,2.5]")]
+        [TestCase("TimeHeal", "[0.2,0.45,1.2]")]
+        [TestCase("InterestCap", "[0,25,40]")]
         [TestCase("LifeScale", "[1,1]")]
         [TestCase("PowerScale", "[1,1]")]
         [TestCase("Layouts", "[\"kkk\"]")]
@@ -121,7 +137,7 @@ namespace PokerDungeon.Tests.EditMode
             {
                 var matches = Enumerable.Range(0, _balance.RelicSynergies.Length).Where(id => _balance.RelicSynergies[id].Contains(tag));
                 int unrelated = Enumerable.Range(0, _balance.RelicSynergies.Length).First(id => !_balance.RelicSynergies[id].Contains(tag));
-                for (int count = 0; count <= Math.Min(matches.Count(), 5); count++)
+                for (int count = 0; count <= Math.Min(matches.Count(), 7); count++)
                 {
                     var selected = matches.Take(count).Concat(new[] { unrelated }).ToArray();
                     var fixture = WithRelics(selected);
@@ -143,15 +159,21 @@ namespace PokerDungeon.Tests.EditMode
         [TestCase(3)]
         [TestCase(4)]
         [TestCase(5)]
-        public void SuitSetsIncreaseTheirShareAtTwoAndFourWithoutChangingTheHand(int tag)
+        public void SuitSetsIncreaseTheirShareAtTwoFourAndSixWithoutChangingTheHand(int tag)
         {
-            // Pick four different secondary tags. Neither suit-favoring items nor the die may bias the control.
-            var ids = Enumerable.Range(0, 40).Where(id => id != 18 && _balance.RelicSynergies[id].Contains(tag))
-                .GroupBy(id => _balance.RelicSynergies[id].Single(t => t != tag))
-                .Select(group => group.First()).Take(4).ToArray();
-            Assert.That(ids.Length, Is.EqualTo(4));
-            var tiers = Enumerable.Range(0, 5).Select(n => ids.Take(n).ToArray()).ToArray();
-            var hits = new int[5];
+            // No die, preferred suits or rank charms. The fifth item never triggers another suit set.
+            int[] ids = tag switch
+            {
+                0 => new[] { 5, 7, 17, 19, 22, 24 },
+                1 => new[] { 0, 1, 3, 5, 8, 21 },
+                2 => new[] { 9, 12, 16, 17, 38, 29 },
+                3 => new[] { 1, 13, 24, 25, 38, 28 },
+                4 => new[] { 6, 7, 12, 26, 58, 14 },
+                _ => new[] { 2, 6, 8, 13, 4, 35 }
+            };
+            Assert.That(SiegeHand.SynergyCount(_balance, ids, tag), Is.EqualTo(6));
+            var tiers = Enumerable.Range(0, 7).Select(n => ids.Take(n).ToArray()).ToArray();
+            var hits = new int[7];
             var rng = new Random(483726);
             for (int sample = 0; sample < 640; sample++)
             {
@@ -160,12 +182,12 @@ namespace PokerDungeon.Tests.EditMode
                 var control = SiegeHand.Deal(new SiegeRandom(seed), _balance, wave, 0, tiers[0]);
                 int rank = SiegeHand.Evaluate(control);
                 string[] lower = null;
-                for (int tier = 0; tier <= 4; tier++)
+                for (int tier = 0; tier <= 6; tier++)
                 {
                     var cards = SiegeHand.Deal(new SiegeRandom(seed), _balance, wave, 0, tiers[tier]);
                     if (tier == 1) Assert.That(cards, Is.EqualTo(control));
-                    if (tier == 2) lower = cards;
-                    if (tier == 3) Assert.That(cards, Is.EqualTo(lower));
+                    if (tier == 2 || tier == 4) lower = cards;
+                    if (tier == 3 || tier == 5) Assert.That(cards, Is.EqualTo(lower));
                     Assert.That(SiegeHand.Evaluate(cards), Is.EqualTo(rank));
                     Assert.That(cards.Distinct().Count(), Is.EqualTo(5));
                     for (int i = 0; i < cards.Length; i++)
@@ -178,6 +200,7 @@ namespace PokerDungeon.Tests.EditMode
             }
             Assert.That(hits[2], Is.GreaterThan(hits[0]), $"Tag {tag} should favor its suits at two");
             Assert.That(hits[4], Is.GreaterThan(hits[2]), $"Tag {tag} should favor its suits at four");
+            Assert.That(hits[6], Is.GreaterThan(hits[4]), $"Tag {tag} should favor its suits at six");
         }
 
         [Test]
@@ -201,16 +224,19 @@ namespace PokerDungeon.Tests.EditMode
         [TestCase(3, 257)]
         [TestCase(4, 257)]
         [TestCase(5, 257)]
+        [TestCase(6, 257)]
+        [TestCase(6, 457)]
+        [TestCase(7, 457)]
         [TestCase(4, 79)]
         [TestCase(4, 0)]
         public void InterestPaysOnceOnTheLastCardAndUsesTheOpeningBalance(int count, int amount)
         {
-            var run = WithRelics(new[] { 3, 19, 26, 27, 32 }.Take(count).ToArray());
+            var run = WithRelics(new[] { 3, 19, 26, 27, 32, 16, 28 }.Take(count).ToArray());
             typeof(SiegeRun).GetProperty("Mana").SetValue(run, amount);
             for (int slot = 4; slot > 0; slot--) run.Reveal(slot);
             Assert.That(run.InterestEarned, Is.Zero);
             Assert.That(run.Mana, Is.EqualTo(amount));
-            int cap = count < 2 ? 0 : _balance.InterestCap[count < 4 ? 0 : 1];
+            int cap = count < 2 ? 0 : count < 4 ? 10 : count < 6 ? 25 : 40;
             int expected = Math.Min(cap, amount * _balance.InterestPercent / 100);
             run.Reveal(0);
             run.Reveal(-1);
@@ -227,9 +253,11 @@ namespace PokerDungeon.Tests.EditMode
         [TestCase(3)]
         [TestCase(4)]
         [TestCase(5)]
+        [TestCase(6)]
+        [TestCase(7)]
         public void TimeSetRestoresOnlyTheFirstCasualtyEachWave(int count)
         {
-            var run = WithRelics(new[] { 21, 22, 29, 31, 39 }.Take(count).ToArray());
+            var run = WithRelics(new[] { 21, 22, 29, 31, 39, 34, 53 }.Take(count).ToArray());
             var fallen = typeof(SiegeRun).GetMethod("Fallen", Private);
             int revivals = 0;
             run.Cue += e => { if (e.Kind == "revive") revivals++; };
@@ -241,7 +269,7 @@ namespace PokerDungeon.Tests.EditMode
                 var foe = run.Units.First(u => !u.Ally);
                 var victim = run.Units.First(u => u.Ally);
                 int hp = victim.MaxHp;
-                int expected = count < 2 ? 0 : (int)Math.Ceiling(hp * _balance.TimeHeal[count < 4 ? 0 : 1]);
+                int expected = count < 2 ? 0 : (int)Math.Ceiling(hp * (count < 4 ? .2 : count < 6 ? .45 : .7));
                 void Defeat()
                 {
                     typeof(SiegeUnit).GetProperty("Hp").SetValue(victim, 0);

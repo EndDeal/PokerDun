@@ -20,7 +20,7 @@ namespace PokerDungeon.Tests.PlayMode
 
         private SiegeRun SelectWave(int seed,int wave)
         {
-            int openingSeed=seed switch { 1=>3, _=>42 };
+            int openingSeed=seed switch { 0=>32, 1=>2, _=>3 };
             var run=SiegeRun.Create(seed,_json,null,openingSeed);
             run.Choose(seed switch { 0=>27, 1=>41, _=>43 });
             for (int n=1;n<=wave;n++)
@@ -28,8 +28,11 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(run.Wave,Is.EqualTo(n));
                 if (run.IsMarket)
                 {
-                    bool stock=seed==678 && (wave==30 && (n==25 || n==30) || wave==50 && (n==35 || n==45));
-                    if (stock) Assert.That(run.BuyPotion(),Is.True);
+                    if (seed==678 && (wave==30 && n==25 || wave==50 && n==45))
+                    {
+                        Assert.That(run.BuyPotion(0),Is.True);
+                        Assert.That(run.BuyPotion(2),Is.True);
+                    }
                     run.Choose(run.RelicPrice(run.Offer[0])<=run.Mana ? run.Offer[0] : -1);
                 }
                 if (n==wave) return run;
@@ -43,7 +46,7 @@ namespace PokerDungeon.Tests.PlayMode
         private static void Battle(SiegeRun run,int seed)
         {
             run.Reveal(-1);
-            if (seed==678 && (run.Wave%5!=4 || run.Mana>=run.UpgradeCost(3)+70)) run.Upgrade(3);
+            if ((seed==678 || seed==32) && (run.Wave%5!=4 || run.Mana>=run.UpgradeCost(3)+70)) run.Upgrade(3);
             run.Fight();
         }
 
@@ -57,6 +60,14 @@ namespace PokerDungeon.Tests.PlayMode
             try
             {
                 Time.captureFramerate=25;
+                if (Environment.GetCommandLineArgs().Contains("-siegeImpactClip"))
+                {
+                    yield return Shot(678,10,"01-king",6.0f);
+                    yield return Shot(678,40,"02-cross",6.0f);
+                    yield return Shot(13,1,"03-hit",3.0f,1.3f);
+                    Debug.Log("[SiegeReel] "+_directory);
+                    yield break;
+                }
                 if (Environment.GetCommandLineArgs().Contains("-siegeRankClip"))
                 {
                     yield return Shot(2,1,"09-normal",3.12f);
@@ -77,12 +88,12 @@ namespace PokerDungeon.Tests.PlayMode
                 yield return Shot(1,4,"04-revive",1.95f,2.72f);
                 yield return Shot(13,1,"05-impact",2.57f,1.43f);
                 yield return Shot(678,7,"05-towers",1.13f,0);
-                var probe=SelectWave(678,20);
-                Battle(probe,678);
+                var probe=SelectWave(32,20);
+                Battle(probe,32);
                 int ticks=0;
                 while (!probe.CrownActive && probe.Phase=="battle" && ticks<2400) { probe.Tick(1/60f); ticks++; }
                 Assert.That(probe.CrownActive,Is.True);
-                yield return Shot(678,20,"06-crown",2.41f,Mathf.Max(0,ticks/60f-1.32f));
+                yield return Shot(32,20,"06-crown",2.41f,Mathf.Max(0,ticks/60f-1.32f));
                 Debug.Log("[SiegeReel] "+_directory);
             }
             finally { Time.captureFramerate=previous; }
@@ -98,6 +109,7 @@ namespace PokerDungeon.Tests.PlayMode
                 funds=run.Mana;
                 run.Tick(start);
             }
+            else if (wave==10 || wave==40) run.Reveal(-1);
             else if (seed==2) for(int i=0;i<4;i++) run.Reveal(i);
 
             var host=new GameObject("Siege capture");
@@ -152,6 +164,11 @@ namespace PokerDungeon.Tests.PlayMode
                             Assert.That(run.PotionAt(slot),Is.EqualTo(SiegePotion.None));
                             used++;
                         }
+                    }
+                    else if (wave==10 || wave==40)
+                    {
+                        if (run.Phase=="prepare" && Time.unscaledTime-from>1.95f)
+                            type.GetMethod("BeginBattle",Private).Invoke(screen,null);
                     }
                     else if (name=="00-deal")
                     {

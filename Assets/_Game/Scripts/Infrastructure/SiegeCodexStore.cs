@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security;
@@ -13,6 +14,7 @@ namespace PokerDungeon.Infrastructure
         private const int Version = 1;
         private const int MaxBytes = 16384;
         private readonly string _path;
+        private readonly Action<string, string, string> _replace;
 
         [DataContract]
         private sealed class Record
@@ -20,12 +22,16 @@ namespace PokerDungeon.Infrastructure
             [DataMember(IsRequired = true)] public int Version;
             [DataMember(IsRequired = true)] public string[] Units;
             [DataMember(IsRequired = true)] public int[] Relics;
+            [DataMember] public int HighestDifficulty;
             [DataMember] public int[] Traits; // Absent on discovery-only saves.
         }
 
-        public SiegeCodexStore(string filePath)
+        public SiegeCodexStore(string filePath) : this(filePath, File.Replace) { }
+
+        internal SiegeCodexStore(string filePath, Action<string, string, string> replace)
         {
             _path = filePath;
+            _replace = replace;
         }
 
         public SiegeCodex Load()
@@ -76,12 +82,50 @@ namespace PokerDungeon.Infrastructure
                     book.AddTraits(clan, record.Traits[clan]);
                 }
             }
+            if (record.HighestDifficulty < 0 || record.HighestDifficulty > 12) return null;
+            for (int d = 0; d < record.HighestDifficulty; d++) book.CompleteDifficulty(d);
             return book;
+        }
+
+        private Task<bool> _lastSave;
+
+        // Capture the mutable book on the game thread. Only private arrays and file I/O
+        // cross the thread boundary. Queue snapshots in discovery order for this store.
+        private static Record Snapshot(SiegeCodex book) => new Record
+        {
+            Version = Version,
+            Units = book.CopyUnitKeys(),
+            HighestDifficulty = book.HighestDifficulty,
+            Relics = book.CopyRelicIds(),
+            Traits = new[] { book.TraitTotal(0), book.TraitTotal(1), book.TraitTotal(2), book.TraitTotal(3) }
+        };
+
+        public Task<bool> SaveAsync(SiegeCodex book)
+        {
+            if (book == null || string.IsNullOrWhiteSpace(_path)) return Task.FromResult(false);
+            var record = Snapshot(book);
+            _lastSave = _lastSave == null || _lastSave.IsCompleted
+                ? Task.Run(() => Write(record))
+                : _lastSave.ContinueWith(_ => Write(record), TaskScheduler.Default);
+            return _lastSave;
         }
 
         public bool Save(SiegeCodex book)
         {
             if (book == null || string.IsNullOrWhiteSpace(_path)) return false;
+            // A failed queued write must not poison the synchronous retry of a newer snapshot.
+            var pending = _lastSave;
+            if (pending != null)
+            {
+                try { pending.GetAwaiter().GetResult(); }
+                catch (Exception) when (pending.IsFaulted || pending.IsCanceled) { /* Retry below. */ }
+                _lastSave = null;
+            }
+            return Write(Snapshot(book));
+        }
+
+        private bool Write(Record record)
+        {
             string temp = null;
             try
             {
@@ -90,13 +134,6 @@ namespace PokerDungeon.Infrastructure
                 var previous = Read(path, out bool unsupported);
                 if (unsupported) return false;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var record = new Record
-                {
-                    Version = Version,
-                    Units = book.CopyUnitKeys(),
-                    Relics = book.CopyRelicIds(),
-                    Traits = new[] { book.TraitTotal(0), book.TraitTotal(1), book.TraitTotal(2), book.TraitTotal(3) }
-                };
                 temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
@@ -105,8 +142,7 @@ namespace PokerDungeon.Infrastructure
                 }
 
                 // Never rotate a broken primary over the last readable backup.
-                if (File.Exists(path)) File.Replace(temp, path, previous == null ? null : backup);
-                else File.Move(temp, path);
+                SiegeSaveFile.Commit(temp, path, previous == null ? null : backup, _replace);
                 temp = null;
                 // Keep the first discovery recoverable even before the next successful save.
                 if (!File.Exists(backup))

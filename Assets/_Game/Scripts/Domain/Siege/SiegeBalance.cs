@@ -18,18 +18,50 @@ namespace PokerDungeon.Domain.Siege
         [DataMember] public int Speed { get; private set; }
         [DataMember] public int Range { get; private set; }
         [DataMember] public int Height { get; private set; }
-        [DataMember] public int Breach { get; private set; }
         [DataMember] public int Count { get; private set; }
         [DataMember] public bool Back { get; private set; }
         [DataMember] public bool Area { get; private set; }
+        [DataMember] public int FirstHitPercent { get; private set; }
+        [DataMember] public int FirstHealPercent { get; private set; }
+        [DataMember] public int FirstDelayMs { get; private set; }
+        public bool HasSignature => FirstHitPercent>0 || FirstHealPercent>0 || FirstDelayMs>0;
+
+        internal void ValidateSignature()
+        {
+            bool hits = Key is "h7" or "h8" or "h9" or "d8" or "s7" or "s8" or "s9";
+            bool heals = Key is "c8" or "c9" or "d9";
+            bool slows = Key is "d7" or "c7" or "h9";
+            if ((hits ? FirstHitPercent is < 10 or > 30 : FirstHitPercent != 0) ||
+                (heals ? FirstHealPercent is < 3 or > 6 : FirstHealPercent != 0) ||
+                (slows ? FirstDelayMs is < 1 or > 300 : FirstDelayMs != 0))
+                throw new InvalidDataException("Invalid first attack skill for " + Key);
+        }
         [DataMember] public bool Dragon { get; private set; }
     }
 
     [DataContract]
     public sealed class SiegeBalance
     {
+        // IDs index the resource names, persisted discoveries and the 64-bit history mask.
+        public const int RelicCount = 60;
+        [DataMember(IsRequired = true)] public int ColdStreakMana { get; private set; }
+        [DataMember(IsRequired = true)] public double DuelBonus { get; private set; }
+        [DataMember(IsRequired = true)] public double FirstPotionHeal { get; private set; }
+        [DataMember(IsRequired = true)] public double EliteStrikeReduction { get; private set; }
+        [DataMember(IsRequired = true)] public int RageSeconds { get; private set; }
+        [DataMember(IsRequired = true)] public double RageBonus { get; private set; }
+        [DataMember(IsRequired = true)] public int RegenSeconds { get; private set; }
+        [DataMember(IsRequired = true)] public double RegenHeal { get; private set; }
+        [DataMember(IsRequired = true)] public int[] DiscoveryRelics { get; private set; }
+        [DataMember(IsRequired = true)] public int[] UnlockGoals { get; private set; }
+        [DataMember(IsRequired = true)] public int[] DifficultyLife { get; private set; }
+        [DataMember(IsRequired = true)] public int[] DifficultyPower { get; private set; }
+        [DataMember(IsRequired = true)] public int CharmMana { get; private set; }
+        [DataMember(IsRequired = true)] public double CharmHeal { get; private set; }
+        [DataMember(IsRequired = true)] public int EchoMana { get; private set; }
+        [DataMember(IsRequired = true)] public double LastHeal { get; private set; }
+        [DataMember(IsRequired = true)] public int BottleMana { get; private set; }
         [DataMember(IsRequired = true)] public int StartMana { get; private set; }
-        [DataMember(IsRequired = true)] public int CastleHp { get; private set; }
         [DataMember(IsRequired = true)] public int UpgradeCost { get; private set; }
         [DataMember(IsRequired = true)] public int UpgradeStep { get; private set; }
         [DataMember(IsRequired = true)] public int DiscountUpgrade { get; private set; }
@@ -44,7 +76,34 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public int TripleMana { get; private set; }
         [DataMember(IsRequired = true)] public int KillMana { get; private set; }
         [DataMember(IsRequired = true)] public int KingMana { get; private set; }
-        [DataMember(IsRequired = true)] public int[] Prices { get; private set; }
+        [DataMember(IsRequired = true)] public int[] GradePrices { get; private set; }
+        [DataMember(IsRequired = true)] public int[] MarketOnlyRelics { get; private set; }
+        [DataMember(IsRequired = true)] public int EliteHighGradeWeight { get; private set; }
+        public int[] Prices { get; private set; }
+
+        // Discovery gates move independently of the permanent IDs in saved runs.
+        public int DiscoveryGoal(int id)
+        {
+            if ((uint)id >= RelicCount) throw new ArgumentOutOfRangeException(nameof(id));
+            int index = Array.IndexOf(DiscoveryRelics, id);
+            return index < 0 ? 0 : UnlockGoals[index];
+        }
+
+        public static int RelicGrade(int id) => id switch
+        {
+            3 or 16 or 25 or 26 or 27 or 31 => 0,
+            14 or 22 or 23 or 28 or 32 or 38 => 1,
+            5 or 7 or 10 or 11 or 12 or 13 or 15 or 19 or 20 or 24 or 37 => 2,
+            0 or 6 or 8 or 17 or 21 or 29 or 33 or 35 or 36 => 3,
+            4 or 30 or 40 or 41 or 42 or 43 or 44 or 45 or 46 or 47 => 4,
+            1 or 2 or 18 or 34 or 39 => 5,
+            >= 48 and <= 51 => 4,
+            52 or 53 or 55 or 56 or 59 => 3,
+            57 or 58 => 4,
+            54 => 5,
+            9 => 6,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(id))
+        };
         [DataMember(IsRequired = true)] public int BellSummonPercent { get; private set; }
         [DataMember(IsRequired = true)] public int MirrorSummonPercent { get; private set; }
         [DataMember(IsRequired = true)] public int[] SuitFavoritePercent { get; private set; }
@@ -65,6 +124,9 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public int[] InterestCap { get; private set; }
         [DataMember(IsRequired = true)] public int InterestPercent { get; private set; }
         [DataMember(IsRequired = true)] public double[] RankThresholds { get; private set; }
+        [DataMember(IsRequired = true)] public string PracticeLayout { get; private set; }
+        [DataMember(IsRequired = true)] public int PracticeKingHp { get; private set; }
+        [DataMember(IsRequired = true)] public int PracticeKingAttack { get; private set; }
         [DataMember(IsRequired = true)] public string[] Layouts { get; private set; }
         [DataMember(IsRequired = true)] public double[] LifeScale { get; private set; }
         [DataMember(IsRequired = true)] public double[] PowerScale { get; private set; }
@@ -88,6 +150,7 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public double MeleeWaitSeconds { get; private set; }
         [DataMember(IsRequired = true)] public double BlockedReach { get; private set; }
         [DataMember(IsRequired = true)] public double GuardTime { get; private set; }
+        [DataMember(IsRequired = true)] public double EliteStrikeDamage { get; private set; }
         [DataMember(IsRequired = true)] public double LanceWindup { get; private set; }
         [DataMember(IsRequired = true)] public double LanceHalfWidth { get; private set; }
         [DataMember(IsRequired = true)] public double LanceDamage { get; private set; }
@@ -124,12 +187,13 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public int HornThreshold { get; private set; }
         [DataMember(IsRequired = true)] public double AxeAttack { get; private set; }
         [DataMember(IsRequired = true)] public double SpearAttack { get; private set; }
-        [DataMember(IsRequired = true)] public int PhoenixHp { get; private set; }
         [DataMember(IsRequired = true)] private SiegeStats[] Units { get; set; }
 
         [DataMember(IsRequired = true)] public double FirstApproachSeconds { get; private set; }
         [DataMember(IsRequired = true)] public int PotionPrice { get; private set; }
+        [DataMember(IsRequired = true)] public int PotionSellPrice { get; private set; }
         [DataMember(IsRequired = true)] public int PotionCapacity { get; private set; }
+        [DataMember(IsRequired = true)] public int RerollCost { get; private set; }
         [DataMember(IsRequired = true)] public int SaleChance { get; private set; }
         [DataMember(IsRequired = true)] public int SalePercent { get; private set; }
         [DataMember(IsRequired = true)] public double PotionHeal { get; private set; }
@@ -191,6 +255,9 @@ namespace PokerDungeon.Domain.Siege
                 case 'k': return "knight";
                 case 'g': return "guard";
                 case 'm': return "mage";
+                case 'a': return "raider";
+                case 'b': return "bastion";
+                case 'p': return "bomber";
                 case 'r': return "king";
                 default: throw new InvalidDataException("Unknown enemy " + symbol);
             }
@@ -198,8 +265,13 @@ namespace PokerDungeon.Domain.Siege
 
         private static bool ValidPercent(int value) => value > 0 && value <= 100;
 
+        private static bool Ascending<T>(T[] values) where T:IComparable<T> =>
+            values[0].CompareTo(values[1])<=0 && values[1].CompareTo(values[2])<=0;
+
         private void Validate()
         {
+            if (!(EliteStrikeDamage > 0 && EliteStrikeDamage <= 1))
+                throw new InvalidDataException("Invalid EliteStrikeDamage");
             if (!(LanceWindup > 0 && LanceWindup <= 10 && LanceRecovery > 0 && LanceRecovery <= 10 &&
                 LanceHalfWidth > 0 && LanceHalfWidth <= 116 && LanceDamage > 0 && LanceDamage <= 5 &&
                 ThrustDamage > 0 && ThrustDamage < LanceDamage))
@@ -211,9 +283,12 @@ namespace PokerDungeon.Domain.Siege
                 throw new InvalidDataException("Invalid solar combo timing, radius or damage");
             if (!(FirstApproachSeconds > 0 && FirstApproachSeconds < double.PositiveInfinity))
                 throw new InvalidDataException("Invalid FirstApproachSeconds");
+            if (RerollCost <= 0) throw new InvalidDataException("Invalid RerollCost");
             if (PotionPrice <= 0 || PotionCapacity < 1 || SaleChance < 0 || SaleChance > 100 ||
                 SalePercent <= 0 || SalePercent >= 100)
                 throw new InvalidDataException("Invalid merchant stock or discount");
+            if (PotionSellPrice <= 0 || PotionSellPrice > PotionPrice)
+                throw new InvalidDataException("Invalid potion sell price");
             if (PotionCapacity != 3 || LightningTargets < 1 || LightningTargets > 3)
                 throw new InvalidDataException("Expected three potion slots and one to three lightning targets");
             if (!(PotionHeal > 0 && PotionHeal <= 1 && PotionFire > 0 && PotionFire <= 1 &&
@@ -225,21 +300,45 @@ namespace PokerDungeon.Domain.Siege
             if (TraitGoals?.Length != 4 || TraitGoals.Any(goal => goal <= 0) || GrowthFavoriteBase < 25 ||
                 GrowthFavoriteStep <= 0 || GrowthFavoriteLimit > 100 || GrowthFavoriteBase >= GrowthFavoriteLimit)
                 throw new InvalidDataException("Invalid trait milestones or growth relic probabilities");
-            if (Prices?.Length != 48 || Prices.Any(p => p < 0) || Prices.Count(p => p > 0) < 6 ||
-                Prices.Skip(40).Any(p => p != 0) || Prices.Count(p => p == 0) < 8)
-                throw new InvalidDataException("Invalid relic Prices or offer pools");
+            if (ColdStreakMana < 1 || ColdStreakMana > 10000 || RageSeconds is < 1 or > 60 || RegenSeconds is < 1 or > 60 ||
+                !(DuelBonus > 0 && DuelBonus <= 1 && FirstPotionHeal > 0 && FirstPotionHeal <= 1 &&
+                  EliteStrikeReduction > 0 && EliteStrikeReduction < 1 && RageBonus > 0 && RageBonus <= 1 &&
+                  RegenHeal > 0 && RegenHeal <= 1))
+                throw new InvalidDataException("Invalid discovery relic or timed potion parameters");
+            if (DiscoveryRelics?.Length != 12 || DiscoveryRelics.Distinct().Count() != DiscoveryRelics.Length ||
+                DiscoveryRelics.Any(id => (uint)id >= RelicCount || id is 9 or 16 or 22 or 25 or (>= 44 and < 48)) ||
+                UnlockGoals?.Length != DiscoveryRelics.Length || UnlockGoals.Any(v => v < 1 || v > RelicCount - DiscoveryRelics.Length))
+                throw new InvalidDataException("Invalid discovery relic IDs or unlock goals");
+            if (DifficultyLife?.Length != 13 || DifficultyPower?.Length != 13 ||
+                Enumerable.Range(1, 12).Any(i => DifficultyLife[i] <= DifficultyLife[i - 1] ||
+                    DifficultyPower[i] <= DifficultyPower[i - 1]) ||
+                DifficultyLife.Concat(DifficultyPower).Any(v => v < 1 || v > 300) ||
+                CharmMana <= 0 || EchoMana <= 0 || BottleMana <= 0 ||
+                !(CharmHeal > 0 && CharmHeal <= 1 && LastHeal > 0 && LastHeal <= 1))
+                throw new InvalidDataException("Invalid siege difficulty, discovery goal or charm effect");
+            if (GradePrices?.Length != 7 || GradePrices.Any(p => p <= 0 || p > 10000) ||
+                GradePrices.Skip(1).Where((price, index) => price <= GradePrices[index]).Any())
+                throw new InvalidDataException("GradePrices must increase across all seven grades");
+            if (MarketOnlyRelics == null || MarketOnlyRelics.Length > 24 ||
+                MarketOnlyRelics.Any(id => id < 0 || id >= 40 || id == 9 || id == 25 || id == 22 || id == 16) ||
+                MarketOnlyRelics.Distinct().Count() != MarketOnlyRelics.Length || DiscoveryRelics.Any(MarketOnlyRelics.Contains))
+                throw new InvalidDataException("Invalid MarketOnlyRelics or insufficient free rewards");
+            if (EliteHighGradeWeight < 1 || EliteHighGradeWeight > 100)
+                throw new InvalidDataException("Invalid EliteHighGradeWeight");
+            Prices = Enumerable.Range(0, RelicCount).Select(id => GradePrices[RelicGrade(id)]).ToArray();
             if (RelicSynergies?.Length != Prices.Length || RelicSynergies.Any(pair =>
                     pair?.Length != 2 || pair[0] == pair[1] || pair.Any(tag => tag < 0 || tag >= 8)) ||
-                Enumerable.Range(0, 8).Any(tag => RelicSynergies.Count(p => p.Contains(tag)) < 4))
-                throw new InvalidDataException("Expected two distinct tags per relic and four sources per synergy");
-            if (RedMoonAttackPercent?.Length != 2 || !RedMoonAttackPercent.All(ValidPercent) ||
-                RedMoonAttackPercent[1] < RedMoonAttackPercent[0])
-                throw new InvalidDataException("Invalid RedMoonAttackPercent for two or four relics");
-            if (ClanWeight?.Length != 2 || ColorWeight?.Length != 2 ||
+                Enumerable.Range(0, 8).Any(tag => RelicSynergies.Count(p => p.Contains(tag)) < 6))
+                throw new InvalidDataException("Expected two distinct tags per relic and six sources per synergy");
+            if (RedMoonAttackPercent?.Length != 3 || !RedMoonAttackPercent.All(ValidPercent) ||
+                RedMoonAttackPercent[1] < RedMoonAttackPercent[0] || RedMoonAttackPercent[2] < RedMoonAttackPercent[1])
+                throw new InvalidDataException("Invalid RedMoonAttackPercent for two, four or six relics");
+            if (ClanWeight?.Length != 3 || ColorWeight?.Length != 3 ||
                 ClanWeight.Concat(ColorWeight).Any(v => !(v >= 1 && v <= 5)) ||
-                TimeHeal?.Length != 2 || TimeHeal.Any(v => !(v > 0 && v <= 1)) ||
-                InterestCap?.Length != 2 || InterestCap.Any(v => v <= 0) || !ValidPercent(InterestPercent))
-                throw new InvalidDataException("Invalid two- or four-relic synergy values");
+                TimeHeal?.Length != 3 || TimeHeal.Any(v => !(v > 0 && v <= 1)) ||
+                InterestCap?.Length != 3 || InterestCap.Any(v => v <= 0) || !ValidPercent(InterestPercent) ||
+                !Ascending(ClanWeight) || !Ascending(ColorWeight) || !Ascending(TimeHeal) || !Ascending(InterestCap))
+                throw new InvalidDataException("Invalid two-, four- or six-relic synergy values");
             if (SuitFavoritePercent?.Length != 4 || SuitFavoritePercent.Any(p => p < 25 || p > 100))
                 throw new InvalidDataException("Expected four SuitFavoritePercent values in 25..100 for hcds");
             if (!ValidPercent(BellSummonPercent) || !ValidPercent(MirrorSummonPercent) ||
@@ -257,6 +356,9 @@ namespace PokerDungeon.Domain.Siege
             if (!(MeleeWaitSeconds > 0) || double.IsInfinity(MeleeWaitSeconds) ||
                 !(BlockedReach >= 0) || double.IsInfinity(BlockedReach))
                 throw new InvalidDataException("Invalid MeleeWaitSeconds or BlockedReach");
+            if (string.IsNullOrEmpty(PracticeLayout) || PracticeLayout.Count(c => c == 'r') != 1 ||
+                PracticeKingHp <= 0 || PracticeKingAttack <= 0)
+                throw new InvalidDataException("Expected one practice king and positive practice stats");
             if (Layouts?.Length != 50 || LifeScale?.Length != 50 || PowerScale?.Length != 50 ||
                 Layouts.Where((s,i) => string.IsNullOrEmpty(s) || s.Count(c => c == 'r') != ((i+1)%10 == 0 ? 1 : 0)).Any() ||
                 LifeScale.Any(v => !(v > 0)) || PowerScale.Any(v => !(v > 0)))
@@ -266,18 +368,19 @@ namespace PokerDungeon.Domain.Siege
             if (RankThresholds?.Length != 10 || RankThresholds[9] != 1 ||
                 RankThresholds.Where((v, i) => !(v >= (i == 0 ? 0 : RankThresholds[i - 1]))).Any())
                 throw new InvalidDataException("Invalid cumulative RankThresholds");
-            if (CastleHp <= 0 || StartMana < 0 || HealCost <= 0 || DiscountHeal <= 0 ||
+            if (StartMana < 0 || HealCost <= 0 || DiscountHeal <= 0 ||
                 UpgradeCost <= 0 || DiscountUpgrade <= 0 || DiscountUpgrade >= UpgradeCost ||
                 DiscountUpgradeLevels <= 0 || UpgradeStep < 0 || CandleLosses <= 0)
-                throw new InvalidDataException("Invalid siege economy or castle configuration");
-            if (Units?.Length != 44) throw new InvalidDataException("Expected 44 unit types");
+                throw new InvalidDataException("Invalid siege economy configuration");
+            if (Units?.Length != 47) throw new InvalidDataException("Expected 47 unit types");
             _byKey = new Dictionary<string, SiegeStats>();
             foreach (var unit in Units)
             {
                 if (unit == null || string.IsNullOrEmpty(unit.Key) || _byKey.ContainsKey(unit.Key) ||
                     unit.Hp <= 0 || unit.Attack <= 0 || !(unit.Interval > 0) || unit.Speed <= 0 ||
-                    unit.Range <= 0 || unit.Height <= 0 || (unit.Key.Length == 2 ? unit.Count : unit.Breach) <= 0)
+                    unit.Range <= 0 || unit.Height <= 0 || (unit.Key.Length == 2 && unit.Count <= 0))
                     throw new InvalidDataException("Invalid or duplicate siege unit " + unit?.Key);
+                unit.ValidateSignature();
                 _byKey.Add(unit.Key, unit);
             }
             foreach (var clan in SiegeHand.Clans)
@@ -288,6 +391,8 @@ namespace PokerDungeon.Domain.Siege
                     if (this[key].Count != SiegeHand.SummonCount(rank))
                         throw new InvalidDataException("Hand count does not match summoning cards for " + key);
                 }
+            foreach (char extra in "abp") RequireUnit(EnemyKey(extra));
+            foreach (char symbol in PracticeLayout) RequireUnit(EnemyKey(symbol));
             foreach (var layout in Layouts)
             {
                 if (string.IsNullOrEmpty(layout)) throw new InvalidDataException("Empty wave layout");

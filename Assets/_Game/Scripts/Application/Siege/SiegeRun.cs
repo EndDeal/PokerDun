@@ -8,7 +8,7 @@ namespace PokerDungeon.Application.Siege
     public readonly struct SiegeRelicCue
     {
         public int RelicId { get; }
-        public int UnitId { get; } // Zero for effects on the hand, army, mana or castle.
+        public int UnitId { get; } // Zero for effects on the hand, army, mana or run.
 
         internal SiegeRelicCue(int relicId, int unitId)
         {
@@ -28,6 +28,7 @@ namespace PokerDungeon.Application.Siege
         private readonly SiegeBalance _balance;
         private readonly int _seed;
         private readonly int[] _market;
+        private int _nextMarket;
         private readonly int[] _eligibleRelics;
         private readonly List<int> _offer = new List<int>();
         private readonly List<int> _relics = new List<int>();
@@ -37,13 +38,18 @@ namespace PokerDungeon.Application.Siege
         private SiegeRandom _combat;
         private string[] _hand;
         private bool _raisedRank;
-        private int _swappedRelic;
+        private int _swappedRelic = -1;
         private readonly List<int> _summonSources = new List<int>();
         private int _nextId;
         private int _cold;
+        private int _coinHands;
         private int _retained;
         private bool _discountUsed;
 
+        public int Difficulty { get; }
+        private char _echoFace;
+        private bool _survivorUsed;
+        public bool IsPractice { get; }
         public int Wave { get; private set; } = 1;
         public bool EliteReward { get; private set; }
         public bool CrownActive { get; private set; }
@@ -51,7 +57,16 @@ namespace PokerDungeon.Application.Siege
         private bool _kingDefeated, _timeUsed;
         public int SynergyCount(int tag) => SiegeHand.SynergyCount(_balance, _relics, tag);
         public int Mana { get; private set; }
-        public int CastleHp { get; private set; }
+        public int Survivors
+        {
+            get
+            {
+                int count = 0;
+                foreach (var unit in _units)
+                    if (unit.Ally && unit.Hp > 0) count++;
+                return count;
+            }
+        }
         public int Rank { get; private set; } = -1;
         public int Clan { get; private set; } = -1;
         public int[] Levels { get; } = new int[4];
@@ -66,6 +81,9 @@ namespace PokerDungeon.Application.Siege
         public IReadOnlyList<SiegeUnit> Units => _units;
         public IReadOnlyList<int> Opening { get; }
         public int HealCost => Has(26) && !_discountUsed ? _balance.DiscountHeal : _balance.HealCost;
+
+        public static SiegeRun CreatePractice(string json) =>
+            new SiegeRun(678, SiegeBalance.Parse(json), null, null, practice: true);
 
         public static SiegeRun Create(int seed, string json) => Create(seed, json, null);
 
@@ -82,12 +100,15 @@ namespace PokerDungeon.Application.Siege
         }
 
         public static SiegeRun CreateForProfile(int seed, string json, IReadOnlyList<int> previousOpening,
-            SiegeCodex profile, int? openingSeed = null) =>
-            new SiegeRun(seed, SiegeBalance.Parse(json), previousOpening, openingSeed, profile);
+            SiegeCodex profile, int? openingSeed = null, int difficulty = 1) =>
+            new SiegeRun(seed, SiegeBalance.Parse(json), previousOpening, openingSeed, profile, difficulty: difficulty);
 
         private SiegeRun(int seed, SiegeBalance balance, IReadOnlyList<int> previousOpening, int? openingSeed,
-            SiegeCodex profile = null)
+            SiegeCodex profile = null, bool practice = false, int difficulty = 1)
         {
+            if ((uint)difficulty >= balance.DifficultyLife.Length) throw new ArgumentOutOfRangeException(nameof(difficulty));
+            Difficulty = difficulty;
+            IsPractice = practice;
             _seed = seed;
             SummonSources = _summonSources.AsReadOnly();
             _balance = balance;
@@ -96,28 +117,22 @@ namespace PokerDungeon.Application.Siege
             _potionStock = PotionStock(seed);
             _lightningTargets = new SiegeUnit[balance.LightningTargets];
             Mana = balance.StartMana;
-            CastleHp = balance.CastleHp;
             var random = new SiegeRandom(seed ^ 91221);
             // Freeze unlocks at the start of a run. Discoveries this run cannot change its reward stream.
-            _eligibleRelics = Enumerable.Range(0, balance.Prices.Length).Where(i => i != 9 &&
-                (i < 44 || profile != null && profile.TraitTotal(i - 44) >= balance.TraitGoals[i - 44])).ToArray();
-            var pool = _eligibleRelics;
-            var eligible = pool.Where(i => balance.Prices[i] == 0 &&
+            var codex = profile ?? new SiegeCodex();
+            var pool = Enumerable.Range(0, balance.Prices.Length)
+                .Where(id => codex.CanOfferRelic(id, balance)).ToArray();
+            _eligibleRelics = pool.Where(id => !balance.MarketOnlyRelics.Contains(id)).ToArray();
+            var eligible = _eligibleRelics.Where(i => i != 9 &&
                 (previousOpening == null || !previousOpening.Contains(i)));
 
             // Keep the seeded market stream at its original position even with an independent opening.
             var free = random.Shuffle(eligible.ToArray());
             if (openingSeed.HasValue) free = new SiegeRandom(openingSeed.Value).Shuffle(eligible.ToArray());
-            Opening = free.Take(3).ToArray();
+            // All three practice choices preserve a single summon from the fixed royal flush.
+            Opening = IsPractice ? new[] { 25, 22, 16 } : free.Take(3).ToArray();
 
-            // The former all-suit replay shuffled three extra entries before drawing the market.
-            if (previousOpening != null && previousOpening.Count > 0 &&
-                previousOpening.All(i => i >= 40) && free.Any(i => i >= 40))
-            {
-                random.Next();
-                random.Next();
-            }
-            _market = random.Shuffle(pool.Where(i => balance.Prices[i] > 0).ToArray());
+            _market = random.Shuffle(pool);
             BeginWave();
         }
 
@@ -128,42 +143,63 @@ namespace PokerDungeon.Application.Siege
 
         public int SummonStatPercent(int relicId, string unitKey = null) => _balance.SummonStatPercent(relicId, unitKey);
 
+        // One specialist replaces one regular soldier. Keep boss waves and the four portrait slots intact.
+        public string Layout(int wave)
+        {
+            if (IsPractice && wave == 1) return _balance.PracticeLayout;
+            string layout = _balance.Layouts[wave - 1];
+            if (Difficulty < 2 || wave < 4 || wave % 10 == 0) return layout;
+            int type = (wave - 4) % 3;
+            int slot = layout.IndexOf("kgm"[type]);
+            if (slot < 0) return layout;
+            char[] roster = layout.ToCharArray();
+            roster[slot] = "abp"[type];
+            return new string(roster);
+        }
+
         private void BeginWave()
         {
             _combat = new SiegeRandom(unchecked(_seed ^ (97103 * Wave)));
-            _hand = null;
+            _hand = IsPractice && Wave == 1 ? new[] { "Ts", "Js", "Qs", "Ks", "As" } : null;
             Array.Clear(_cards, 0, _cards.Length);
             _summons.Clear();
             _summonSources.Clear();
             Rank = Clan = -1;
             SummonCards = Array.Empty<string>();
             _discountUsed = false;
+            Rerolled = false;
             BoughtRelic = false;
             SaleSlot = -1;
             InterestEarned = 0;
             _kingDefeated = _timeUsed = CrownActive = false;
+            EliteStrikeState = 0;
             if (Wave == 1) _offer.AddRange(Opening);
             if (Wave % 5 == 0)
             {
-                // Show all 15 wares once. Refill later shops from unpurchased wares only.
-                int start = (Wave / 5 - 1) * 3;
-                var stock = start < _market.Length ? _market.Skip(start).Concat(_market.Take(start)) :
-                    new SiegeRandom(unchecked(_seed ^ Wave * 45361)).Shuffle(_market.ToArray());
-                _offer.AddRange(stock.Where(id => !Has(id)).Take(3));
+                StockMarket(false);
+                StockShopPotions();
                 // Separate from the stock, hand and combat streams. Stable until leaving the stall.
                 var sale = new SiegeRandom(unchecked(_seed ^ (Wave * 107173 + 947)));
                 // Mix neighbouring test seeds before using the generator's first, strongly correlated draw.
                 sale.Next();
                 sale.Next();
                 if (sale.Next() < _balance.SaleChance / 100.0)
-                    SaleSlot = (int)(sale.Next() * (_offer.Count + 1));
+                {
+                    // Keep the original draw, then let each added item replace it with
+                    // probability 1 / (items seen). Every slot ends up equally likely.
+                    int original = _offer.Count + 1;
+                    SaleSlot = sale.Pick(original);
+                    for (int i = original; i < _offer.Count + ShopPotionCount; i++)
+                        if (sale.Pick(i + 1) == i) SaleSlot = i;
+                }
             }
             Phase = _offer.Count > 0 ? "offer" : "draw";
 
             _units.RemoveAll(u => !u.Ally || u.Hp <= 0);
             _retained = _units.Count;
             foreach (var unit in _units) unit.Retain();
-            var layout = _balance.Layouts[Wave - 1];
+            _survivorUsed = false;
+            var layout = Layout(Wave);
             for (int i = 0; i < layout.Length; i++)
             {
                 var key = SiegeBalance.EnemyKey(layout[i]);
@@ -174,27 +210,98 @@ namespace PokerDungeon.Application.Siege
             Deploy();
         }
 
+        private bool CanAcquire(int id)
+        {
+            if (Has(id)) return false;
+            if (id is >= 40 and <= 47) return !_relics.Any(owned => owned is >= 40 and <= 47);
+            if (id is >= 48 and <= 51) return !_relics.Any(owned => owned is >= 48 and <= 51);
+            return true;
+        }
+
         private void OfferEliteReward()
         {
-            // The crown is a choice, never an extra automatic reward. Other slots use free relics.
-            var pool = _eligibleRelics.Where(id => !Has(id) && _balance.Prices[id] == 0).ToArray();
+            // Draw without replacement. The crown has the same weight as every epic or higher.
+            Span<int> weights = stackalloc int[_eligibleRelics.Length];
+            int total = 0;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                int id = _eligibleRelics[i];
+                weights[i] = !CanAcquire(id) ? 0 : SiegeBalance.RelicGrade(id) >= 3 ? _balance.EliteHighGradeWeight : 1;
+                total += weights[i];
+            }
             var random = new SiegeRandom(unchecked(_seed ^ (Wave * 34061)));
+            random.Next();
+            random.Next();
             _offer.Clear();
-            if (!Has(9)) _offer.Add(9);
-            // A favorite reserves the first hand summon. A second one could never take effect.
-            bool hasFavorite = _relics.Any(id => id >= 40);
-            _offer.AddRange(random.Shuffle(pool).Where(id => id < 40 || !hasFavorite)
-                .Take(3 - _offer.Count));
+            for (int slot = 0; slot < 3; slot++)
+            {
+                if (total <= 0) throw new InvalidOperationException("Insufficient elite rewards");
+                int pick = random.Pick(total);
+                for (int i = 0; i < weights.Length; i++)
+                {
+                    pick -= weights[i];
+                    if (pick >= 0) continue;
+                    _offer.Add(_eligibleRelics[i]);
+                    total -= weights[i];
+                    weights[i] = 0;
+                    break;
+                }
+            }
             SaleSlot = -1;
             BoughtRelic = false;
             EliteReward = true;
             Phase = "offer";
         }
 
+        public int RerollCost => _balance.RerollCost;
+        public bool Rerolled { get; private set; }
+        public bool CanReroll => IsMarket && !IsPractice && !BoughtRelic && !Rerolled && Mana >= RerollCost;
+
+        public bool TryReroll()
+        {
+            if (!CanReroll) return false;
+            // Commit all three cards together. Discounts belong to slots, not items.
+            StockMarket(true);
+            Mana -= RerollCost;
+            Rerolled = true;
+            return true;
+        }
+
+        private void StockMarket(bool replacing)
+        {
+            // Use the original run-wide permutation until every eligible item has been shown.
+            int cursor = _nextMarket;
+            int count = 0;
+            var next = new int[3];
+            while (count < next.Length && cursor < _market.Length)
+            {
+                int id = _market[cursor++];
+                if (CanAcquire(id)) next[count++] = id;
+            }
+
+            if (count < next.Length)
+            {
+                // Extra paid draws can exhaust the permutation. Reuse only older stock,
+                // with a private stream so potions, discounts, cards and combat are untouched.
+                var random = new SiegeRandom(unchecked(_seed ^ (Wave * 83431 + (replacing ? 101 : 0))));
+                var recycled = random.Shuffle((int[])_market.Clone());
+                foreach (int id in recycled)
+                {
+                    if (!CanAcquire(id) || _offer.Contains(id) || Array.IndexOf(next, id, 0, count) >= 0) continue;
+                    next[count++] = id;
+                    if (count == next.Length) break;
+                }
+            }
+            if (count != next.Length) throw new InvalidOperationException("Insufficient merchant stock");
+            _nextMarket = cursor;
+            _offer.Clear();
+            _offer.AddRange(next);
+        }
+
         public bool IsMarket => Phase=="offer" && Wave%5==0 && !EliteReward;
         public bool BoughtRelic { get; private set; }
         public int SaleSlot { get; private set; } = -1;
-        public int CurrentPotionPrice => PriceForSlot(_offer.Count, _balance.PotionPrice);
+        public int CurrentPotionPrice => PotionPriceAt(0);
 
         private int PriceForSlot(int index, int price) => IsMarket && SaleSlot==index
             ? Math.Max(1, (int)((long)price * (100 - _balance.SalePercent) / 100)) : price;
@@ -206,7 +313,7 @@ namespace PokerDungeon.Application.Siege
             return IsMarket ? PriceForSlot(index, _balance.Prices[id]) : 0;
         }
 
-        // The stall stays open for its independent potion purchase.
+        // Relic and potion purchases share the same visit but have separate stock.
         public bool BuyRelic(int id)
         {
             if (!IsMarket || BoughtRelic || !_offer.Contains(id) || Has(id)) return false;
@@ -220,7 +327,7 @@ namespace PokerDungeon.Application.Siege
 
         public void Choose(int relicId)
         {
-            if (Phase != "offer") return;
+            if (Phase != "offer" || (IsPractice && IsMarket)) return;
             if (relicId == -1)
             {
                 if (Wave == 1 || EliteReward) return;
@@ -237,6 +344,7 @@ namespace PokerDungeon.Application.Siege
             _offer.Clear();
             SaleSlot = -1;
             BoughtRelic = false;
+            Rerolled = false;
             if (EliteReward)
             {
                 EliteReward = false;
@@ -271,11 +379,21 @@ namespace PokerDungeon.Application.Siege
             int greed = SynergyCount(7);
             if (greed >= 2)
             {
-                InterestEarned = Math.Min(_balance.InterestCap[greed >= 4 ? 1 : 0],
+                InterestEarned = Math.Min(_balance.InterestCap[SiegeHand.SynergyIndex(greed)],
                     Mana * _balance.InterestPercent / 100);
                 Mana += InterestEarned;
             }
             _cold = Rank <= 1 ? _cold + 1 : 0;
+            // Track pairs of low hands separately from the deal's anti-streak counter.
+            if (Has(56))
+            {
+                _coinHands = Rank <= 2 ? _coinHands + 1 : 0;
+                if (_coinHands == 2)
+                {
+                    _coinHands = 0;
+                    GrantMana(56, _balance.ColdStreakMana);
+                }
+            }
             int firstSpawn = _units.Count;
             for (int i = 0; i < _summons.Count; i++)
                 Spawn(_summons[i], _summonSources[i]);
@@ -286,6 +404,13 @@ namespace PokerDungeon.Application.Siege
                 Mana += gain;
                 if (gain > 0) Trigger(16);
             }
+            if (Has(48) && visible.Count(c => "89T".Contains(c[0])) >= 2) GrantMana(48, _balance.CharmMana);
+            if (Has(49) && visible.Count(c => "JQK".Contains(c[0])) >= 2) TeamHeal(_balance.CharmHeal, 49);
+            if (Has(50) && visible.All(c => !"JQK".Contains(c[0]))) GrantMana(50, _balance.CharmMana);
+            if (Has(51) && visible.All(c => !"89T".Contains(c[0]))) TeamHeal(_balance.CharmHeal, 51);
+            if (Has(52) && visible[0][1] == visible[4][1]) TeamHeal(_balance.CharmHeal * 2, 52);
+            if (Has(53) && visible.Any(card => card[0] == _echoFace)) GrantMana(53, _balance.EchoMana);
+            _echoFace = visible[0][0];
             if (Has(25) && Rank >= 3)
             {
                 Mana += _balance.TripleMana;
@@ -298,6 +423,33 @@ namespace PokerDungeon.Application.Siege
             if (_swappedRelic >= 0) Trigger(_swappedRelic);
             for (int i = 0; i < _summonSources.Count; i++)
                 if (_summonSources[i] >= 0) Trigger(_summonSources[i], _units[firstSpawn + i]);
+        }
+
+        private void GrantMana(int id, int amount)
+        {
+            Mana += amount;
+            Trigger(id);
+        }
+
+        private void CheckEmptyBelt()
+        {
+            if (Has(55) && Array.TrueForAll(_potions, item => item == SiegePotion.None))
+                GrantMana(55, _balance.BottleMana);
+        }
+
+        private void CheckLastSurvivor()
+        {
+            if (_survivorUsed || !Has(54)) return;
+            SiegeUnit last = null;
+            foreach (var unit in _units)
+            {
+                if (!unit.Ally || unit.Hp <= 0) continue;
+                if (last != null) return;
+                last = unit;
+            }
+            if (last == null || !last.Heal(_balance.LastHeal)) return;
+            _survivorUsed = true;
+            Trigger(54, last);
         }
 
         public int UpgradeCost(int clan)
@@ -354,8 +506,10 @@ namespace PokerDungeon.Application.Siege
         public void Fight()
         {
             if (Phase != "prepare") return;
+            CaptureRetry();
             StartBattle();
             Phase = "battle";
+            UseOpeningPotions();
         }
 
         public void Tick(float seconds)

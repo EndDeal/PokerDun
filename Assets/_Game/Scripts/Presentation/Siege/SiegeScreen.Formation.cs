@@ -9,21 +9,29 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private const int NoPointer=int.MinValue;
-        private RectTransform _formationFloor, _resetArmy, _swapHint;
+        private RectTransform _formationFloor, _resetArmy;
         private Image _dragFigure, _dropShadow;
         private CanvasGroup _heldActor;
         private int _dragPointer=NoPointer, _picked=-1;
         private bool DraggingArmy => _dragPointer!=NoPointer;
         private bool CanPlace => _run?.Phase=="prepare" && !_guide && !_settings && !_paused && !_codexOpen;
 
-        // Feet and pointer use the same continuous projection. Neither axis is rounded.
-        private float PreparationHeight => _desktop ? 2.26f : 2.05f;
+        // The same ground remains under the actors when the hand tray disappears.
+        // Fit the full depth between the back parapet and the near edge above the controls.
+        private const float FieldLeft=246, FieldStep=3.68f, FieldSkew=.35f, FieldSlope=.26f;
+        private float PreparationTop => _desktop ? 292 : 252;
+        private float PreparationBottom => _desktop ? 700 : 626;
+        private float PreparationHeight => (PreparationBottom-PreparationTop)/(126-10);
+        private int _formationWave;
+        private float _formationClock;
         // Give a crowded line more of the available width, keeping the map invertible
         // and stable while the player moves units. Never feed display spacing into combat.
         private float _backWidth=94, _frontStart=116;
 
         private void FitArmy()
         {
+            _formationWave=_run.Wave;
+            _formationClock=_clock;
             int back=0, count=0;
             foreach (var unit in _run.Units)
             {
@@ -38,7 +46,9 @@ namespace PokerDungeon.Presentation.Siege
             _frontStart=_backWidth+gap;
         }
 
-        private float ProjectDepth(float x) => x<=138 ? (x-44)*_backWidth/94 :
+        // Beyond the two allied ranks, continue to the gate and the invader entrance.
+        private float ProjectDepth(float x) => x<44 ? x-44 : x>240 ? 196+(x-240)*.55f :
+            x<=138 ? (x-44)*_backWidth/94 :
             x<=160 ? _backWidth+(x-138)*(_frontStart-_backWidth)/22 :
             _frontStart+(x-160)*(196-_frontStart)/80;
 
@@ -46,10 +56,11 @@ namespace PokerDungeon.Presentation.Siege
             d<=_frontStart ? 138+(d-_backWidth)*22/(_frontStart-_backWidth) :
             160+(d-_frontStart)*80/(196-_frontStart);
 
-        private Vector2 PreparationPoint(float x,float y)
+        internal Vector2 PreparationPoint(float x,float y)
         {
             float depth=ProjectDepth(x);
-            return new Vector2(246+depth*3.08f+(y-10)*.35f,360+(y-10)*PreparationHeight-depth*.19f);
+            return new Vector2(FieldLeft+depth*FieldStep+(y-10)*FieldSkew,
+                PreparationTop+(y-10)*PreparationHeight-depth*FieldSlope);
         }
 
         private Vector2 FieldPoint(Vector2 screen)
@@ -60,8 +71,10 @@ namespace PokerDungeon.Presentation.Siege
 
         private bool DropPoint(Vector2 p,out Vector2 world)
         {
-            float dx=p.x-246, dy=p.y-360, det=3.08f*PreparationHeight+.35f*.19f;
-            world=new Vector2(UnprojectDepth((dx*PreparationHeight-dy*.35f)/det),10+(dy*3.08f+dx*.19f)/det);
+            float dx=p.x-FieldLeft, dy=p.y-PreparationTop, height=PreparationHeight;
+            float det=FieldStep*height+FieldSkew*FieldSlope;
+            world=new Vector2(UnprojectDepth((dx*height-dy*FieldSkew)/det),
+                10+(dy*FieldStep+dx*FieldSlope)/det);
             if (world.x<43.999f || world.x>240.001f || world.y<9.999f || world.y>126.001f) return false;
             world=new Vector2(Mathf.Clamp(world.x,44,240),Mathf.Clamp(world.y,10,126));
             return true;
@@ -114,20 +127,27 @@ namespace PokerDungeon.Presentation.Siege
                 _dropShadow.sprite=Footprint();
                 _dragFigure=Pic(_formationFloor,null,0,0,1,1).GetComponent<Image>();
                 _dragFigure.name="HeldUnit";
-                _swapHint=Pic(_formationFloor,null,0,0,119,37,"#1A122DEC");
-                _swapHint.name="SwapHint";
-                Label(_swapHint,"자리 교환",59,18,108,33,21,Gold);
+                _dragFigure.rectTransform.pivot=new Vector2(.5f,0);
             }
-            _dragFigure.sprite=actor.Figure.sprite;
-            _dragFigure.rectTransform.sizeDelta=actor.Root.sizeDelta;
+            _dragFigure.rectTransform.sizeDelta=actor.Figure.rectTransform.sizeDelta;
+            _dragFigure.rectTransform.localScale=actor.Figure.rectTransform.localScale;
             if (!actor.Root.TryGetComponent(out _heldActor)) _heldActor=actor.Root.gameObject.AddComponent<CanvasGroup>();
             _heldActor.alpha=.24f;
             _formationFloor.gameObject.SetActive(true);
         }
 
+        private void UpdateHeldPose(Actor actor)
+        {
+            _dragFigure.sprite=actor.Figure.sprite;
+            _dragFigure.rectTransform.anchoredPosition=
+                _dropShadow.rectTransform.anchoredPosition+actor.Figure.rectTransform.anchoredPosition;
+        }
+
         private void CloseFormation()
         {
             if (_heldActor) _heldActor.alpha=1;
+            if (_practiceDrop) _practiceDrop.transform.parent.gameObject.SetActive(false);
+            if (DraggingArmy) CountEliteRisk();
             _heldActor=null;
             _picked=-1;
             _dragPointer=NoPointer;
@@ -161,19 +181,19 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (e.pointerId!=_dragPointer || !CanPlace) return;
             var p=FieldPoint(e.position);
-            var foot=new Vector2(p.x-800,450-p.y);
-            bool valid=DropPoint(p,out var world);
-            var target=valid ? _run.SwapTarget(_picked,world.x,world.y) : null;
-            _swapHint.gameObject.SetActive(target!=null);
-            if (target!=null)
+            var held=_actorById[_picked];
+            bool valid=DropPoint(p,out var world) && _run.CanPlaceUnit(_picked,world.x,world.y);
+            _dropShadow.rectTransform.anchoredPosition=CanvasPoint(p);
+            bool exposed=false;
+            if (_run.ElitePattern!=0)
             {
-                var point=PreparationPoint(target.X,target.Y);
-                foot=new Vector2(point.x-800,450-point.y);
-                _swapHint.anchoredPosition=foot+Vector2.up*(_dragFigure.rectTransform.sizeDelta.y+21);
+                exposed=valid && _run.InEliteStrike(world.x,world.y);
+                CountEliteRisk(valid ? _picked : -1,exposed);
             }
-            _dropShadow.rectTransform.anchoredPosition=foot;
-            _dropShadow.color=valid ? Ink(target==null ? "#FFDC89C4" : "#6AF4C9") : Ink("#F65045");
-            _dragFigure.rectTransform.anchoredPosition=foot+Vector2.up*(_dragFigure.rectTransform.sizeDelta.y*.5f);
+            else if (Practice && _practiceWarning && _practiceWarning.gameObject.activeSelf)
+                exposed=PreviewPracticeDrop(valid,world.y);
+            _dropShadow.color=!valid || exposed ? Ink("#F65045") : Ink("#FFDC89C4");
+            UpdateHeldPose(held);
             _dragFigure.color=valid ? Color.white : Ink("#FF968BCC");
         }
 
@@ -184,6 +204,7 @@ namespace PokerDungeon.Presentation.Siege
             CloseFormation();
             if (!CanPlace || !DropPoint(FieldPoint(e.position),out var world)) return;
             if (!_run.PlaceUnit(id,world.x,world.y)) return;
+            Fx("Place", .14f);
             SyncUnits();
             _resetArmy.gameObject.SetActive(true);
         }
@@ -191,13 +212,16 @@ namespace PokerDungeon.Presentation.Siege
         private void RestoreFormation()
         {
             if (!CanPlace || DraggingArmy || !_run.ResetFormation()) return;
+            if (Practice) _skipMove=false;
+            Fx("Place", .14f);
             SyncUnits();
             _resetArmy.gameObject.SetActive(false);
         }
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused && DraggingArmy) CloseFormation();
+            if (!focused) InterruptTouches();
+            TraceState(focused ? "focus" : "blur");
         }
     }
 }

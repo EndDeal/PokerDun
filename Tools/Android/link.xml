@@ -1,0 +1,16 @@
+<linker>
+  <!-- DataContractJsonSerializer reads non-public setters and the private save record. -->
+  <assembly fullname="PokerDungeon.Domain">
+    <type fullname="PokerDungeon.Domain.Siege.SiegeBalance" preserve="all"/>
+    <type fullname="PokerDungeon.Domain.Siege.SiegeStats" preserve="all"/>
+  </assembly>
+  <assembly fullname="PokerDungeon.Application">
+    <type fullname="PokerDungeon.Application.Siege.SiegeHistory" preserve="all"/>
+    <type fullname="PokerDungeon.Application.Siege.SiegeRecord" preserve="all"/>
+    <type fullname="PokerDungeon.Application.Siege.SiegeFighterRecord" preserve="all"/>
+  </assembly>
+  <assembly fullname="PokerDungeon.Infrastructure">
+    <type fullname="PokerDungeon.Infrastructure.SiegeCodexStore" preserve="all"/>
+    <type fullname="PokerDungeon.Infrastructure.SiegeCodexStore/Record" preserve="all"/>
+  </assembly>
+</linker>

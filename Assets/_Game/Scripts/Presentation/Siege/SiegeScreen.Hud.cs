@@ -12,76 +12,11 @@ namespace PokerDungeon.Presentation.Siege
     {
         private int _battleStart;
         private TextMeshProUGUI _income, _stage;
-        private RectTransform _lifeBar;
+        private TextMeshProUGUI _survivorCount;
+        private int _shownSurvivors;
         private readonly RectTransform[] _bars = new RectTransform[5];
         private readonly int[] _current = new int[5], _maximum = new int[5];
-        private AudioSource _audio;
-        private AudioClip _clickSound, _strikeSound, _summonSound, _guardSound, _rankCrash;
-        private float _lastImpact;
-        private bool _sound;
         private float _refreshAt;
-
-        private void SetupSound()
-        {
-            _audio = gameObject.AddComponent<AudioSource>();
-            _audio.spatialBlend = 0;
-            _clickSound = AudioClip.Create("Card flick",2205,1,44100,false);
-            var random = new System.Random(19);
-            var noise = new float[2205];
-            for(int i=1;i<noise.Length;i++)
-                noise[i]=.7f*noise[i-1]+(float)(random.NextDouble()-.5)*.14f*Mathf.Exp(-i/390f);
-            _clickSound.SetData(noise,0);
-            _strikeSound = Thump(random, .11f, .25f, 145);
-            _summonSound = Thump(random, .34f, .33f, 96);
-            // Short, inharmonic metal impact with a fast attack and a damped tail.
-            var ping = new float[11025];
-            for (int i = 0; i < ping.Length; i++)
-            {
-                float t = i / 44100f;
-                float ring = Mathf.Sin(2 * Mathf.PI * 1140 * t) + .48f * Mathf.Sin(2 * Mathf.PI * 2631 * t)
-                    + .22f * Mathf.Sin(2 * Mathf.PI * 3883 * t);
-                ping[i] = .14f * ring * Mathf.Min(1, t * 1000) * Mathf.Exp(-24 * t);
-            }
-            _guardSound = AudioClip.Create("Shield impact", ping.Length, 1, 44100, false);
-            _guardSound.SetData(ping, 0);
-            // An isolated low impact with a short noise tail. Independent of combat and shuffle seeds.
-            _rankCrash=AudioClip.Create("Royal impact",30870,1,44100,false);
-            var samples=new float[_rankCrash.samples];
-            float rumble=0;
-            for(int i=0;i<samples.Length;i++)
-            {
-                float t=i/44100f;
-                float n=(float)random.NextDouble()*2-1;
-                rumble=.945f*rumble+.055f*n;
-                float slam=Mathf.Sin(6.283f*(45*t+3*(1-Mathf.Exp(-27*t))));
-                samples[i]=(.32f*slam*Mathf.Exp(-7*t)+(.7f*rumble+.11f*n)*Mathf.Exp(-5*t))
-                    *Mathf.Min(t*700,1)*Mathf.Min(1,(samples.Length-i)/1102f);
-            }
-            _rankCrash.SetData(samples,0);
-        }
-
-        private static AudioClip Thump(System.Random random,float seconds,float volume,float freq)
-        {
-            int n=(int)(44100*seconds);
-            var clip=AudioClip.Create("Impact",n,1,44100,false);
-            var samples=new float[n];
-            for(int i=0; i<n; i++)
-            {
-                float t=(float)i/n;
-                float click=(float)(random.NextDouble()-.5)*Mathf.Exp(-17*t);
-                float body=Mathf.Sin(6.283f*freq*seconds*(t-.32f*t*t));
-                samples[i]=(body+click)*volume*Mathf.Exp(-6*t);
-            }
-            clip.SetData(samples,0);
-            return clip;
-        }
-
-        private void PlayImpact(bool summon)
-        {
-            if (!_sound || !summon && Time.unscaledTime<_lastImpact+.125f) return;
-            _lastImpact=Time.unscaledTime;
-            _audio.PlayOneShot(summon ? _summonSound : _strikeSound);
-        }
 
         private static string Icon(int id) => "Relics/"+(id is >=40 and <=43 ? "Suit"+(id-40) : id.ToString());
 
@@ -110,7 +45,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!price)
             {
                 var hit=Pic(badge,null,half,center,half*2,54,"#00000001");
-                Tip(hit,()=>"보유 마력\n용사 처치와 유물로 획득\n유물과 물약 구매, 강화와 회복에 사용");
+                Tip(hit,()=>"보유 마력\n적을 쓰러뜨리거나 유물로 얻어요.\n상점, 종족 강화, 전체 회복에 써요.");
             }
             return value;
         }
@@ -133,16 +68,17 @@ namespace PokerDungeon.Presentation.Siege
 
         private string WaveTip(int wave)
         {
+            if (Practice) return "연습 전투\n성왕 ×1    왕국 검사 ×1";
             int index=wave-1;
             if (_waveTips[index]!=null) return _waveTips[index];
-            var enemies=_data.Layouts[index].Select(SiegeBalance.EnemyKey)
+            var enemies=_run.Layout(wave).Select(SiegeBalance.EnemyKey)
                 .GroupBy(key=>key).OrderByDescending(group=>group.Key=="king")
                 .Select(group=>$"{UnitName(EnemyEntry(group.Key,wave))} ×{group.Count()}").ToArray();
             string title=wave%10==0 ? BossRole(wave) : Waves[index];
             if (wave%5==0) title+="  보부상";
             string line=string.Join("    ",enemies.Take(2));
             if (enemies.Length>2) line+="\n"+string.Join("    ",enemies.Skip(2));
-            return _waveTips[index]=$"<color={Gold}>{wave}웨이브  {title}</color>\n"+line;
+            return _waveTips[index]=$"<color={Gold}>{wave}라운드  {title}</color>\n"+line;
         }
 
         private void WaveTarget(RectTransform parent,float x,float y,float width,int wave)
@@ -171,10 +107,26 @@ namespace PokerDungeon.Presentation.Siege
             Pic(badge,null,w/2f,h-3,w-52,2,"#D5A565");
         }
 
+        private const float RelicStart=40, RelicPitch=60, RelicSide=52;
+        private RectTransform _waveTrack;
+
+        // Fit the track beside a single left-anchored inventory. The logical strip
+        // widens on desktop and landscape phones, often leaving the track centered.
+        private void FitWaveTrack()
+        {
+            if (!_waveTrack) return;
+            float lastEdge=RelicStart+RelicPitch*(_iconCount-1)+RelicSide*.5f;
+            const float crestHalfWidth=281, gap=16;
+            float shift=Mathf.Max(0,lastEdge+gap+crestHalfWidth-_strip.rect.width*.5f);
+            // Shifted crests sit below the top row rather than behind the mana counter.
+            _waveTrack.anchoredPosition=new Vector2(shift,shift>0 ? -26 : 2);
+        }
+
         private void WaveTrack(RectTransform strip)
         {
             const int step=52;
             var row=Node(strip,"WaveTrack",800,25,550,52);
+            _waveTrack=row;
             Crest(row,275,13,562,66);
             Pic(row,null,260,23,468,3,"#5A465E");
             int start=(_run.Wave-1)/10*10;
@@ -280,11 +232,12 @@ namespace PokerDungeon.Presentation.Siege
             Crest(bar,800,28,572,74);
             Crest(bar,1268,32,274,60);
             Crest(bar,1543,32,76,62);
-            _hp=Label(bar,"",126,24,216,35,22,"#FFB0B8");
-            _lifeBar=Gauge(bar,126,49,190,"#F06788");
-            Label(bar,$"WAVE  {_run.Wave:00} / {_data.Layouts.Length}",673,28,227,46,24,Gold,true);
+            _survivorCount=Label(bar,"",126,35,216,48,26,"#A4F3D0");
+            _survivorCount.name="Survivors";
+            _shownSurvivors=-1;
+            Label(bar,Practice ? "연습 전투" : $"라운드  {_run.Wave:00} / {_data.Layouts.Length}",673,28,227,46,24,Gold,true);
             Pic(bar,null,790,28,2,21,"#655070");
-            Label(bar,(_run.Wave%10==0 ? BossRole(_run.Wave)+"  " : "")+Waves[_run.Wave-1],935,28,276,44,24);
+            Label(bar,Practice ? "엘리트   성왕" : (_run.Wave%10==0 ? BossRole(_run.Wave)+"  " : "")+Waves[_run.Wave-1],935,28,276,44,24);
             WaveTarget(bar,800,28,516,_run.Wave);
             _mana=ManaLabel(bar,1268,28,_run.Mana);
             _income=null;
@@ -295,7 +248,8 @@ namespace PokerDungeon.Presentation.Siege
             }
 
             var strip=Node(_controls,"RelicStrip",800,83,1600,54);
-            WaveTrack(strip);
+            _waveTrack=null;
+            if (!Practice) WaveTrack(strip);
             // Status names and hit boxes stay above the progress crest.
             bar.SetAsLastSibling();
             Gear(bar,1543,31);
@@ -306,35 +260,34 @@ namespace PokerDungeon.Presentation.Siege
                 PotionInventory(bar,BeltX,BeltY,BeltPitch);
             PinHud(bar);
             PinHud(strip);
-            // Keep the middle clear of relics even when all sixteen slots are full.
+            // Keep icons directly under RelicStrip so inspection and proc FX share a target.
             _iconCount=_run.Relics.Count;
             int n=0;
             foreach(int id in _run.Relics)
             {
                 int firstLayer=strip.childCount;
-                bool right=n>=8;
-                float x=(right ? 1151 : 39)+58*(n++%8);
+                float x=RelicStart+RelicPitch*n++;
                 int grade=RelicGrade(id);
                 string color=GradeColors[grade];
-                Pic(strip,null,x,52,52,44,"#100D1CB5");
-                Pic(strip,null,x,74,35,3,color);
-                var relic=Pic(strip,Icon(id),x,51,50,50);
+                Pic(strip,null,x,53,54,46,"#100D1CB5");
+                Pic(strip,null,x,77,35,3,color);
+                var relic=Pic(strip,Icon(id),x,53,RelicSide,RelicSide);
                 _relicIcons[id]=relic;
                 string info=OwnedRelicInfo(id,grade);
                 Tip(relic,()=>info);
                 for (int i=firstLayer;i<strip.childCount;i++)
                 {
                     var child=(RectTransform)strip.GetChild(i);
-                    child.anchorMin=child.anchorMax=new Vector2(right ? 1 : 0,.5f);
-                    child.anchoredPosition+=Vector2.right*(right ? -800 : 800);
+                    child.anchorMin=child.anchorMax=new Vector2(0,.5f);
+                    child.anchoredPosition+=Vector2.right*800;
                 }
             }
             ActiveSynergies();
             InvaderPortraits();
             if (_run.Wave%10==9 && _run.Phase!="offer")
             {
-                var warning=Pic(_controls,null,1358,147,425,46,"#310F24DC");
-                Label(warning,$"다음 웨이브에 {BossRole(_run.Wave+1)} 등장",212,23,408,41,21,"#FFCB80");
+                var warning=Pic(_controls,null,1358,160,425,46,"#310F24DC");
+                Label(warning,$"다음 라운드에 {BossRole(_run.Wave+1)} 등장",212,23,408,41,21,"#FFCB80");
             }
             if (live)
             {
@@ -350,8 +303,12 @@ namespace PokerDungeon.Presentation.Siege
             if (_refreshAt>Time.unscaledTime) return;
             _refreshAt=Time.unscaledTime+.08f;
             _mana.text=_run.Mana.ToString();
-            _hp.text=$"마왕성  {_run.CastleHp} / 100";
-            _lifeBar.localScale=new Vector3(_run.CastleHp/100f,1,1);
+            int living=_run.Survivors;
+            if (_shownSurvivors!=living)
+            {
+                _shownSurvivors=living;
+                _survivorCount.SetText("아군 {0}마리",living);
+            }
             if (_run.Phase=="battle")
             {
                 UpdateInvaders();

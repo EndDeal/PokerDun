@@ -12,6 +12,34 @@ namespace PokerDungeon.Presentation.Siege
         private readonly List<SiegeFlash> _flashes = new();
 
         private float _nextGuardSound;
+        private Actor _signatureSource;
+        private Vector2 _signatureImpact;
+        private RectTransform _signatureBadge;
+
+        private const float ImpactSeconds=.17f;
+
+        private void RegisterImpact(Actor target,float x,float y,float size,int damage)
+        {
+            bool critical=target.PendingCritical>0;
+            bool heavy=critical || damage>=target.Unit.MaxHp*.32f;
+            bool dense=_actors.Count>20;
+            float force=heavy ? 10 : 7;
+            if (dense) force*=.76f;
+            if (target.Unit.Key=="king") force*=.58f;
+            // Never displace the actor root, the inspection target or its health bar.
+            target.HitUntil=_fxTime+ImpactSeconds;
+            target.HitStrength=force;
+            if (!_hitSparks)
+            {
+                var plane=Layer("HitSparks");
+                plane.SetSiblingIndex(_effects.GetSiblingIndex());
+                _hitSparks=plane.gameObject.AddComponent<SiegeHitSparks>();
+                _hitSparks.raycastTarget=false;
+            }
+            float side=target.Unit.Ally ? -1 : 1;
+            var point=new Vector2(x-800-side*size*.12f,450-y+size*.46f);
+            _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense);
+        }
 
         private void Guard(Actor target)
         {
@@ -19,7 +47,7 @@ namespace PokerDungeon.Presentation.Siege
             target.GuardUntil=Time.unscaledTime+.32f;
             if (_sound && Time.unscaledTime>=_nextGuardSound)
             {
-                _audio.PlayOneShot(_guardSound);
+                CombatSound(_accentIndex++%2 == 0 ? "Guard" : "GuardAlt", .105f);
                 _nextGuardSound=Time.unscaledTime+.23f;
             }
             int size=_desktop ? 40 : 50;
@@ -50,6 +78,63 @@ namespace PokerDungeon.Presentation.Siege
             if (shield) Destroy(shield.gameObject);
         }
 
+        private static Vector2 SkillPoint(Actor actor) =>
+            actor.Point-Vector2.up*(actor.Root.sizeDelta.y*.41f);
+
+        private static string SignatureTint(string key) => key switch
+        {
+            "h7"=>"#FF9054", "h8"=>"#67ADFF", "h9"=>"#DFDAFF",
+            "c7"=>"#60EFEE", "c8"=>"#FF628E", "c9"=>"#7CFFDA",
+            "d7"=>"#F5B67E", "d8"=>"#FF753D", "d9"=>"#FFDD72",
+            "s7"=>"#FF503E", "s8"=>"#D6A1FF", _=>"#FF4764"
+        };
+
+        private void ShowSignature(Actor source,Actor target)
+        {
+            // Signature, optional fork, then the ordinary splash all arrive synchronously.
+            // Suppress just that splash, even when this frame already has too many effects.
+            _signatureSource=source;
+            _signatureImpact=SkillPoint(target);
+            int active=0;
+            foreach (var flash in _flashes)
+                if (flash && flash.gameObject.activeSelf && flash.IsSignature) active++;
+            if (active>=(_actors.Count>20 ? 3 : 5)) { _signatureImpact=default; return; }
+            var key=source.Unit.Key;
+            string tint=SignatureTint(key);
+            var start=SkillPoint(source);
+            Flash(key,start,_signatureImpact,tint,.43f);
+            if (_majorCue && _majorCue.gameObject.activeSelf) return;
+
+            float x=Mathf.Clamp(start.x,378,1306);
+            float y=Mathf.Clamp(source.Point.y-source.Root.sizeDelta.y-50,264,620);
+            // Move above the back row in crowded fights. Do not cover the top boss timer.
+            foreach (var other in _actors)
+                if (other.Unit.Hp>0 && Mathf.Abs(other.Point.x-x)<195 && other.Point.y>y-45)
+                    y=Mathf.Max(264,Mathf.Min(y,other.Point.y-other.Root.sizeDelta.y-45));
+            _nextLabel=_clock+.49f;
+            _signatureBadge=_majorCue=Pic(_effects,null,x,y,268,60,"#140F24F5");
+            _signatureBadge.name="Signature";
+            Pic(_signatureBadge,null,134,2,250,3,tint);
+            Pic(_signatureBadge,null,8,30,10,10,tint).localRotation=Quaternion.Euler(0,0,45);
+            Pic(_signatureBadge,null,260,30,10,10,tint).localRotation=Quaternion.Euler(0,0,45);
+            var label=Label(_signatureBadge,SiegeLabels.Special(key),134,31,228,54,32,"#FFF3D6",true);
+            label.name="SignatureName";
+            ReserveMajorCue();
+            Float(_signatureBadge,.86f,12);
+        }
+
+        private void ReserveMajorCue()
+        {
+            for(int i=_floatingText.Count-1;i>=0;i--)
+            {
+                var other=_floatingText[i];
+                if (!other) continue;
+                var gap=other.anchoredPosition-_majorCue.anchoredPosition;
+                if (CrossesSkillLabel(gap,other.sizeDelta.x,other.sizeDelta.y>60))
+                    RetireFloat(i);
+            }
+        }
+
         private void ShowCue(SiegeCue cue)
         {
             if (!isActiveAndEnabled || _run.Phase!="battle") return;
@@ -60,9 +145,22 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (!_actorById.TryGetValue(cue.ActorId,out var actor) ||
                 !_actorById.TryGetValue(cue.TargetId,out var target)) return;
+            if (cue.Kind=="signature") { ShowSignature(actor,target); return; }
+            if (cue.Kind=="chain")
+            {
+                if (_signatureSource==actor && _signatureImpact!=default)
+                    Flash("chain",_signatureImpact,SkillPoint(target),SignatureTint("h8"),.38f);
+                return;
+            }
             if (cue.Kind is "potionFrost" or "potionHeal" or "potionFire" or "potionAcid" or "potionLightning")
             {
                 BottleFlash(cue,target);
+                return;
+            }
+            SkillAudio(cue.Kind);
+            if (_signatureSource==actor && cue.Kind is "area" or "breath" or "bolt")
+            {
+                _signatureSource=null;
                 return;
             }
             if (cue.Kind=="crit") { target.PendingCritical+=cue.Amount; return; }
@@ -72,9 +170,8 @@ namespace PokerDungeon.Presentation.Siege
             if (limited && !major && cue.Kind!="revive") return;
             _nextCue[cue.Kind]=_clock+(cue.Kind=="bolt" ? .065f : major ? .54f : .34f);
 
-            Vector2 At(Actor a) => a.Point-Vector2.up*(a.Root.sizeDelta.y*.41f);
-            var start=At(actor);
-            var end=At(target);
+            var start=SkillPoint(actor);
+            var end=SkillPoint(target);
             var (name,color) = cue.Kind switch
             {
                 "cleave" => (SiegeLabels.Special(SiegeLabels.EnemyEntry("king",_run.Wave)),_run.Wave==50 ? "#FF8280" : "#FFE093"),
@@ -85,6 +182,7 @@ namespace PokerDungeon.Presentation.Siege
                 _ => ("","#CF9CFF")
             };
             Flash(cue.Kind,start,end,color,major ? .36f : .19f);
+            if (cue.Kind=="breath" && _signatureBadge && _majorCue==_signatureBadge) return;
             if (name.Length==0 || limited || !major && _nextLabel>_clock) return;
             _nextLabel=_clock+(major ? .49f : .27f);
             if (major)
@@ -94,14 +192,7 @@ namespace PokerDungeon.Presentation.Siege
                 float x=Mathf.Clamp(start.x,164,1436);
                 float y=Mathf.Max(186,start.y-actor.Root.sizeDelta.y*.61f-39);
                 _majorCue=Pic(_effects,null,x,y,260,67,"#190F28");
-                for(int i=_floatingText.Count-1;i>=0;i--)
-                {
-                    var other=_floatingText[i];
-                    if (!other) continue;
-                    var gap=other.anchoredPosition-_majorCue.anchoredPosition;
-                    if (CrossesSkillLabel(gap,other.sizeDelta.x,other.sizeDelta.y>60))
-                        RetireFloat(i);
-                }
+                ReserveMajorCue();
                 Label(_majorCue,name,130,33,231,56,35,color,true);
                 Float(_majorCue,.85f,16);
                 return;

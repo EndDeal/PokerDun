@@ -13,7 +13,7 @@ namespace PokerDungeon.Tests.EditMode
 {
     public sealed class SiegeRunTests
     {
-        internal const int CrownSeed = 678;
+        internal const int CrownSeed = 32;
         private const float Step = 1f / 60f;
         private string _json;
 
@@ -33,33 +33,35 @@ namespace PokerDungeon.Tests.EditMode
             run.Fight();
             Assert.That(run.Phase, Is.EqualTo("offer"));
             Assert.That(run.Wave, Is.EqualTo(1));
-            Assert.That(run.CastleHp, Is.EqualTo(100));
-            Assert.That(run.Offer, Is.EqualTo(new[] { 18, 17, 40 }));
+            Assert.That(run.Survivors, Is.Zero);
+            Assert.That(run.Offer, Is.EqualTo(new[] { 18, 17, 42 }));
             Assert.That(run.Relics, Is.Empty);
             AssertHidden(run);
             Assert.That(run.Units.Select(u => u.Key), Is.EquivalentTo(new[] { "knight", "knight", "knight", "mage" }));
 
             run.Choose(41); // Free but not offered.
             Assert.That(run.Phase, Is.EqualTo("offer"));
-            run.Choose(40);
+            run.Choose(42);
             run.Choose(17);
             Assert.That(run.Phase, Is.EqualTo("draw"));
             Assert.That(run.Offer, Is.Empty);
-            Assert.That(run.Relics, Is.EqualTo(new[] { 40 }));
+            Assert.That(run.Relics, Is.EqualTo(new[] { 42 }));
             Assert.That(run.Mana, Is.EqualTo(80));
         }
 
         [TestCase(false, 28)]
-        [TestCase(true, 32)]
+        [TestCase(true, 44)]
         public void OpeningPoolIncludesAllAndOnlyEligibleFreeRelics(bool unlocked, int expectedCount)
         {
             var balance = SiegeBalance.Parse(_json);
             var profile = new SiegeCodex();
             if (unlocked)
                 for (int clan = 0; clan < 4; clan++) profile.AddTraits(clan, balance.TraitGoals[clan]);
+            if (unlocked)
+                for (int i=0; i<balance.UnlockGoals.Max(); i++) profile.DiscoverRelic(i);
             var prices = balance.Prices;
             var eligible = Enumerable.Range(0, prices.Length)
-                .Where(i => i != 9 && prices[i] == 0 && (i < 44 || unlocked)).ToArray();
+                .Where(i => i != 9 && !balance.MarketOnlyRelics.Contains(i) && profile.CanOfferRelic(i, balance)).ToArray();
             Assert.That(eligible.Length, Is.EqualTo(expectedCount));
             var seen = new bool[prices.Length];
             for (int seed = 0; seed < 256; seed++)
@@ -81,7 +83,7 @@ namespace PokerDungeon.Tests.EditMode
             for (int seed = 0; seed < 64; seed++)
             {
                 var run = SiegeRun.Create(seed, _json, previous);
-                if (seed == 0) Assert.That(run.Opening, Is.EqualTo(new[] { 30, 13, 17 }));
+                if (seed == 0) Assert.That(run.Opening, Is.EqualTo(new[] { 56, 13, 17 }));
                 Assert.That(run.Opening.Count, Is.EqualTo(3));
                 Assert.That(run.Opening.Distinct().Count(), Is.EqualTo(3));
                 Assert.That(run.Opening.Intersect(previous), Is.Empty);
@@ -97,12 +99,12 @@ namespace PokerDungeon.Tests.EditMode
         {
             var first = SiegeRun.Create(17, _json, null, 42);
             var other = SiegeRun.Create(1, _json, null, 42);
-            Assert.That(first.Opening, Is.EqualTo(new[] { 43, 29, 27 }));
+            Assert.That(first.Opening, Is.EqualTo(new[] { 57, 40, 29 }));
             Assert.That(other.Opening, Is.EqualTo(first.Opening));
             Assert.That(SiegeRun.Create(17, _json, null, 89).Opening[0], Is.EqualTo(2));
-            Assert.That(SiegeRun.Create(17, _json, null, 2).Opening[0], Is.EqualTo(30));
+            Assert.That(SiegeRun.Create(17, _json, null, 16).Opening[0], Is.EqualTo(30));
             var standard = SiegeRun.Create(17, _json);
-            Assert.That(standard.Opening, Is.EqualTo(new[] { 28, 27, 17 }));
+            Assert.That(standard.Opening, Is.EqualTo(new[] { 30, 29, 17 }));
             Assert.That(SiegeRun.Create(17, _json, null, 17 ^ 91221).Opening, Is.EqualTo(standard.Opening));
         }
 
@@ -113,10 +115,9 @@ namespace PokerDungeon.Tests.EditMode
             var mixed = new[] { 13, 30, 43 };
             foreach (var previous in new[] { null, suits, mixed })
             {
-                int[] expected = previous == null ? new[] { 5, 36, 6 } :
-                    previous == suits ? new[] { 35, 39, 33 } : new[] { 32, 33, 8 };
+                int[] expected = previous == null ? new[] { 36, 19, 24 } : new[] { 27, 29, 15 };
                 foreach (var run in new[] { SiegeRun.Create(0, _json, previous),
-                    SiegeRun.Create(0, _json, previous, 31) })
+                    SiegeRun.Create(0, _json, previous, 83) })
                 {
                     run.Choose(run.Offer[0]);
                     for (int wave = 1; wave <= 4; wave++)
@@ -349,7 +350,7 @@ namespace PokerDungeon.Tests.EditMode
             };
             FinishBattle(run);
             Assert.That(guards, Is.Positive);
-            Assert.That(criticals, Is.EqualTo(new[] { 12, 21 }));
+            Assert.That(criticals, Is.EqualTo(new[] { 9, 18 }), string.Join(",", criticals));
         }
 
         [Test]
@@ -426,8 +427,8 @@ namespace PokerDungeon.Tests.EditMode
         public void ReplayRotatesOffersAndPromotesOnlyTheFirstHandSummon()
         {
             var first = SiegeRun.Create(0, _json);
-            var run = SiegeRun.Create(0, _json, first.Offer, 12);
-            Assert.That(run.Offer, Is.EqualTo(new[] { 30, 41, 14 }));
+            var run = SiegeRun.Create(0, _json, first.Offer, 11);
+            Assert.That(run.Offer, Is.EqualTo(new[] { 30, 16, 14 }));
             Assert.That(run.Offer.Intersect(first.Offer), Is.Empty);
             run.Choose(30);
             run.Reveal(-1);
@@ -459,7 +460,7 @@ namespace PokerDungeon.Tests.EditMode
             var ids = run.Units.Where(u => u.Key.Length == 2).Select(u => u.Id).ToArray();
             FinishBattle(run);
             Assert.That(run.Mana, Is.EqualTo(62), "Four kills at 8 mana each.");
-            Assert.That(run.CastleHp, Is.EqualTo(100));
+            Assert.That(run.Survivors, Is.Positive);
             Assert.That(run.Levels[2], Is.EqualTo(1));
             var wounded = run.Units.First(u => ids.Contains(u.Id) && u.Hp < u.MaxHp);
             var expected = Math.Min(wounded.MaxHp, wounded.Hp + (int)Math.Ceiling(wounded.MaxHp * .3));
@@ -470,26 +471,76 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
-        public void TenPurchasesFiveMandatoryRewardsAndACrownStartingAtTheSecondKing()
+        public void PotionTradesDoNotRerollHandsInvadersCombatOrEliteRewards()
+        {
+            var traded = Start(CrownSeed, 43);
+            var baseline = Start(CrownSeed, 43);
+            var actualHits = new List<SiegeCue>();
+            var expectedHits = new List<SiegeCue>();
+            traded.Cue += actualHits.Add;
+            baseline.Cue += expectedHits.Add;
+            for (int wave = 1; wave <= 10; wave++)
+            {
+                Assert.That(traded.Wave, Is.EqualTo(wave));
+                if (wave == 5)
+                {
+                    // Sell the guard, buy a full-price bottle, then sell it. Net mana is zero.
+                    Assert.That(traded.SellPotion(0), Is.True);
+                    Assert.That(traded.PotionPriceAt(2), Is.EqualTo(30));
+                    Assert.That(traded.BuyPotion(2), Is.True);
+                    Assert.That(traded.SellPotion(0), Is.True);
+                    Assert.That(traded.Potions, Is.Zero);
+                    Assert.That(baseline.Potions, Is.EqualTo(1));
+                }
+                Assert.That(traded.Mana, Is.EqualTo(baseline.Mana));
+                Assert.That(traded.Offer, Is.EqualTo(baseline.Offer));
+                Assert.That(traded.SaleSlot, Is.EqualTo(baseline.SaleSlot));
+                if (traded.IsMarket)
+                {
+                    traded.Choose(traded.Offer[0]);
+                    baseline.Choose(baseline.Offer[0]);
+                }
+                traded.Reveal(-1);
+                baseline.Reveal(-1);
+                Assert.That(traded.Cards, Is.EqualTo(baseline.Cards));
+                Assert.That(traded.Summons, Is.EqualTo(baseline.Summons));
+                Assert.That(traded.Units.Select(u => (u.Id, u.Key, u.Hp, u.X, u.Y)),
+                    Is.EqualTo(baseline.Units.Select(u => (u.Id, u.Key, u.Hp, u.X, u.Y))));
+                UpgradeArmy(traded, true);
+                UpgradeArmy(baseline, true);
+                FinishBattle(traded);
+                FinishBattle(baseline);
+                Assert.That(actualHits, Is.EqualTo(expectedHits), $"Combat events in wave {wave}");
+                Assert.That(traded.Survivors, Is.EqualTo(baseline.Survivors));
+                actualHits.Clear();
+                expectedHits.Clear();
+            }
+            Assert.That(traded.EliteReward && baseline.EliteReward, Is.True);
+            Assert.That(traded.Offer, Is.EqualTo(baseline.Offer));
+            Assert.That(traded.Mana, Is.EqualTo(baseline.Mana));
+        }
+
+        [Test]
+        public void TenPurchasesFourMandatoryRewardsAndACrownStartingAtTheSecondKing()
         {
             var cues = new List<SiegeRelicCue>();
             var run = PlayFifty(_json, true, false, cues);
-            Assert.That(run.CastleHp, Is.EqualTo(100));
-            Assert.That(run.Mana, Is.EqualTo(163));
+            Assert.That(run.Survivors, Is.Positive);
+            Assert.That(run.Mana, Is.EqualTo(207));
             Assert.That(run.Levels, Is.EqualTo(new[] { 0, 0, 0, 18 }));
             Assert.That(run.Relics, Has.Member(9));
             Assert.That(cues.Count(c => c.RelicId == 9), Is.EqualTo(4));
         }
 
         [Test]
-        public void DistributedUpgradesCanWinWhileDecliningTheCrownFiveTimes()
+        public void DistributedUpgradesCanWinWithoutRollingTheCrown()
         {
             var events = new List<SiegeRelicCue>();
             var run = PlayFifty(_json, false, false, events);
-            Assert.That(run.CastleHp, Is.EqualTo(100));
-            // Lower losses save three 5-mana heals at waves 34, 44 and 47 on this route.
-            Assert.That(run.Mana, Is.EqualTo(320));
-            Assert.That(run.Levels, Is.EqualTo(new[] { 0, 0, 1, 16 }));
+            Assert.That(run.Survivors, Is.Positive);
+            // Seed 20 earns 4618 mana and pays for 46 heals once the new first strikes are active.
+            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 46 * run.HealCost));
+            Assert.That(run.Levels, Is.EqualTo(new[] { 1, 0, 0, 14 }));
             Assert.That(run.Levels.Count(level => level > 0), Is.GreaterThan(1));
             Assert.That(run.Relics, Has.No.Member(9));
             Assert.That(events.Any(e => e.RelicId == 9), Is.False);
@@ -499,7 +550,7 @@ namespace PokerDungeon.Tests.EditMode
             List<SiegeRelicCue> events = null, List<string> history = null)
         {
             var balance = SiegeBalance.Parse(json);
-            var run = WithSuit(takeCrown ? CrownSeed : 2, json, 43);
+            var run = WithSuit(takeCrown ? CrownSeed : 20, json, 43);
             var stock = new HashSet<int>();
             var kings = new List<int>();
             var purchases = new List<int>();
@@ -526,22 +577,28 @@ namespace PokerDungeon.Tests.EditMode
                     Assert.That(choices.Distinct().Count(), Is.EqualTo(3));
                     Assert.That(choices.Intersect(run.Relics), Is.Empty);
                     Assert.That(run.IsMarket, Is.True);
-                    Assert.That(run.SaleSlot, Is.InRange(-1, choices.Length));
+                    Assert.That(SiegeRun.ShopPotionCount, Is.EqualTo(3));
+                    Assert.That(run.SaleSlot, Is.InRange(-1, choices.Length + SiegeRun.ShopPotionCount - 1));
                     for (int index = 0; index < choices.Length; index++)
                     {
                         int id = choices[index];
                         int price = balance.Prices[id];
                         Assert.That(price, Is.Positive);
                         Assert.That(run.RelicPrice(id), Is.EqualTo(index == run.SaleSlot ? price * 75 / 100 : price));
-                        if (wave <= 25) Assert.That(stock.Add(id), Is.True, $"Repeated stock at wave {wave}");
-                        else Assert.That(stock, Has.Member(id));
+                        Assert.That(stock.Add(id), Is.True, $"Repeated stock at wave {wave}");
                     }
-                    Assert.That(run.CurrentPotionPrice, Is.EqualTo(run.SaleSlot == choices.Length
-                        ? balance.PotionPrice * 75 / 100 : balance.PotionPrice));
+                    Assert.That(Enumerable.Range(0, 3).Select(run.ShopPotionAt).Distinct().Count(), Is.EqualTo(3));
+                    for (int index = 0; index < SiegeRun.ShopPotionCount; index++)
+                    {
+                        Assert.That(run.ShopPotionAt(index), Is.Not.EqualTo(SiegePotion.None));
+                        Assert.That(run.PotionPriceAt(index), Is.EqualTo(run.SaleSlot == choices.Length + index
+                            ? balance.PotionPrice * 75 / 100 : balance.PotionPrice));
+                    }
+                    Assert.That(run.CurrentPotionPrice, Is.EqualTo(run.PotionPriceAt(0)));
                     int charge = run.RelicPrice(choices[0]);
                     int mana = run.Mana;
                     int count = run.Relics.Count;
-                    run.Choose(9);
+                    run.Choose(-2);
                     Assert.That(run.Offer, Is.EqualTo(choices));
                     run.Choose(choices[0]);
                     run.Choose(choices[1]);
@@ -560,11 +617,21 @@ namespace PokerDungeon.Tests.EditMode
                 UpgradeArmy(run, takeCrown);
                 history?.Add(string.Join(" ", run.Cards));
                 FinishBattle(run);
-                history?.Add($"{run.Phase}/{run.CastleHp}/{run.Mana}/" +
+                history?.Add($"{run.Phase}/{run.Survivors}/{run.Mana}/" +
                     string.Join(",", run.Units.Select(u => $"{u.Id}:{u.Key}:{u.Hp}")));
                 if (wave % 10 != 0) continue;
 
                 Assert.That(run.Wave, Is.EqualTo(wave));
+                if (wave == 50)
+                {
+                    Assert.That(run.Phase, Is.EqualTo("won"));
+                    Assert.That(run.Offer, Is.Empty);
+                    Assert.That(run.EliteReward || run.IsMarket, Is.False);
+                    var final = run.Relics.ToArray();
+                    run.Choose(9);
+                    Assert.That(run.Relics, Is.EqualTo(final));
+                    break;
+                }
                 Assert.That(run.Phase, Is.EqualTo("offer"));
                 Assert.That(run.EliteReward, Is.True);
                 Assert.That(run.IsMarket, Is.False);
@@ -573,10 +640,11 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(reward.All(id => run.RelicPrice(id) == 0), Is.True);
                 Assert.That(reward.Distinct().Count(), Is.EqualTo(3));
                 Assert.That(reward.Intersect(run.Relics), Is.Empty);
-                Assert.That(reward, Is.All.LessThan(40), "A second suit favorite could not take effect.");
-                Assert.That(reward.All(id => balance.Prices[id] == 0), Is.True);
+                Assert.That(reward.Any(id => id is >= 40 and <= 47), Is.False, "A second suit favorite could not take effect.");
+                Assert.That(reward.Intersect(balance.MarketOnlyRelics), Is.Empty);
                 Assert.That(run.Relics.Contains(9), Is.EqualTo(takeCrown && wave > 10));
-                if (!run.Relics.Contains(9)) Assert.That(reward[0], Is.EqualTo(9));
+                if (takeCrown && wave == 10) Assert.That(reward[0], Is.EqualTo(9));
+                else Assert.That(reward, Has.No.Member(9));
 
                 int before = run.Mana;
                 int owned = run.Relics.Count;
@@ -597,17 +665,17 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(run.EliteReward, Is.False);
                 Assert.That(run.Offer, Is.Empty);
                 rewards.Add(pick);
-                Assert.That(run.Phase, Is.EqualTo(wave == 50 ? "won" : "draw"));
+                Assert.That(run.Phase, Is.EqualTo("draw"));
             }
-            Assert.That(stock.Count, Is.EqualTo(15));
+            Assert.That(stock.Count, Is.EqualTo(30));
             Assert.That(purchases, Is.EqualTo(takeCrown
-                ? new[] { 5, 8, 31, 4, 32, 35, 33, 7, 39, 37 }
-                : new[] { 4, 7, 36, 31, 5, 37, 39, 8, 33, 34 }));
+                ? new[] { 4, 13, 6, 29, 0, 2, 17, 11, 21, 31 }
+                : new[] { 21, 57, 11, 31, 24, 37, 19, 22, 34, 2 }));
             Assert.That(rewards, Is.EqualTo(takeCrown
-                ? new[] { 9, 26, 23, 22, 27 }
-                : new[] { 26, 29, 23, 20, 22 }));
+                ? new[] { 9, 23, 12, 25 }
+                : new[] { 56, 0, 17, 14 }));
             Assert.That(kings.Distinct().Count(), Is.EqualTo(5));
-            Assert.That(run.Relics.Distinct().Count(), Is.EqualTo(16));
+            Assert.That(run.Relics.Distinct().Count(), Is.EqualTo(15));
             for (int tag = 0; tag < 8; tag++)
                 Assert.That(run.SynergyCount(tag), Is.EqualTo(run.Relics.Count(id => balance.RelicSynergies[id].Contains(tag))));
             if (takeCrown && events != null)
@@ -636,19 +704,19 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [TestCase(0, 25)]
-        [TestCase(31, 40)]
-        [TestCase(3, 41)]
-        [TestCase(4, 42)]
-        [TestCase(42, 43)]
+        [TestCase(11, 40)]
+        [TestCase(2, 41)]
+        [TestCase(31, 42)]
+        [TestCase(3, 43)]
         public void EliteRewardsCanGrantTheFirstSuitFavoriteButNeverASecond(int openingSeed, int starter)
         {
-            var run = SiegeRun.Create(7, _json, null, openingSeed);
+            var run = SiegeRun.Create(1, _json, null, openingSeed);
             Assert.That(run.Offer[0], Is.EqualTo(starter));
             run.Choose(starter);
             for (int wave = 1; wave <= 10; wave++)
             {
                 Assert.That(run.Wave, Is.EqualTo(wave));
-                if (wave % 5 == 0) run.Choose(run.Offer[0]);
+                if (wave % 5 == 0) run.Choose(-1);
                 run.Reveal(-1);
                 UpgradeArmy(run, false);
                 FinishBattle(run);
@@ -658,9 +726,9 @@ namespace PokerDungeon.Tests.EditMode
             var favorites = run.Offer.Where(id => id >= 40 && id <= 43).ToArray();
             if (starter == 25)
             {
-                Assert.That(favorites, Has.Member(43));
-                run.Choose(43);
-                Assert.That(run.Relics, Has.Member(43));
+                Assert.That(favorites, Has.Member(41));
+                run.Choose(41);
+                Assert.That(run.Relics, Has.Member(41));
                 Assert.That(run.Wave, Is.EqualTo(11));
             }
             else Assert.That(favorites, Is.Empty);
@@ -669,7 +737,7 @@ namespace PokerDungeon.Tests.EditMode
         [Test]
         public void UnaffordableOfferDoesNotCloseTheShopOrChargeMana()
         {
-            var run = Start(0, 40);
+            var run = Start(2, 40);
             for (int wave = 1; wave <= 4; wave++)
             {
                 run.Reveal(-1);
@@ -679,10 +747,10 @@ namespace PokerDungeon.Tests.EditMode
             }
             Assert.That(run.Wave, Is.EqualTo(5));
             int before = run.Mana;
-            Assert.That(before, Is.LessThan(run.RelicPrice(5)));
-            run.Choose(5);
+            Assert.That(before, Is.LessThan(run.RelicPrice(18)));
+            run.Choose(18);
             Assert.That(run.Phase, Is.EqualTo("offer"));
-            Assert.That(run.Offer, Is.EqualTo(new[] { 5, 36, 6 }));
+            Assert.That(run.Offer, Is.EqualTo(new[] { 18, 33, 39 }));
             Assert.That(run.Mana, Is.EqualTo(before));
             Assert.That(run.Relics, Is.EqualTo(new[] { 40 }));
             run.Choose(-1);
@@ -691,7 +759,7 @@ namespace PokerDungeon.Tests.EditMode
         }
 
         [Test]
-        public void NoSpendRouteLosesWhenTheCastleFalls()
+        public void NoSpendRouteEndsAtTheFirstWipe()
         {
             var run = Start(0, 40);
             for (int wave = 1; wave <= 50 && run.Phase != "lost"; wave++)
@@ -707,7 +775,7 @@ namespace PokerDungeon.Tests.EditMode
                 if (run.EliteReward) run.Choose(run.Offer[1]);
             }
             Assert.That(run.Phase, Is.EqualTo("lost"));
-            Assert.That(run.CastleHp, Is.Zero);
+            Assert.That(run.Survivors, Is.Zero);
             Assert.That(run.EliteReward, Is.False);
             Assert.That(run.Offer, Is.Empty);
             Assert.That(run.Relics, Has.No.Member(9));
@@ -742,7 +810,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(normal.Wave, Is.EqualTo(2));
             Assert.That(fast.Wave, Is.EqualTo(normal.Wave));
             Assert.That(fast.Mana, Is.EqualTo(normal.Mana));
-            Assert.That(fast.CastleHp, Is.EqualTo(normal.CastleHp));
+            Assert.That(fast.Survivors, Is.EqualTo(normal.Survivors));
             Assert.That(fast.Units.Select(u => (u.Id, u.Key, u.Hp)),
                 Is.EqualTo(normal.Units.Select(u => (u.Id, u.Key, u.Hp))));
         }
@@ -752,7 +820,7 @@ namespace PokerDungeon.Tests.EditMode
         {
             int openingSeed = relic switch
             {
-                40 => 31, 41 => 3, 42 => 4, 43 => 42,
+                40 => 11, 41 => 2, 42 => 31, 43 => 3,
                 _ => throw new ArgumentOutOfRangeException(nameof(relic))
             };
             var run = SiegeRun.Create(seed, json, null, openingSeed);

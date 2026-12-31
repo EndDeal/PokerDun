@@ -10,20 +10,9 @@ namespace PokerDungeon.Presentation.Siege
         internal static readonly string[] GradeColors = { "#E2DEDC", "#84EDAB", "#79CDFF", "#D8A0FF", "#FF9C58", "#FFE075", "#FF7795" };
         internal static int UnitGrade(string key) => Domain.Siege.SiegeHand.Grade(key[1] - '0');
 
-        // Presentation only. Relic grade never weights the offer pool or sets a price.
-        internal static int RelicGrade(int id) => id switch
-        {
-            3 or 16 or 25 or 26 or 27 or 31 => 0,
-            14 or 22 or 23 or 28 or 32 or 38 => 1,
-            5 or 7 or 10 or 11 or 12 or 13 or 15 or 19 or 20 or 24 or 37 => 2,
-            0 or 6 or 8 or 17 or 21 or 29 or 33 or 35 or 36 => 3,
-            4 or 30 or 40 or 41 or 42 or 43 or 44 or 45 or 46 or 47 => 4,
-            1 or 2 or 18 or 34 or 39 => 5,
-            9 => 6,
-            _ => throw new System.ArgumentOutOfRangeException(nameof(id))
-        };
+        internal static int RelicGrade(int id) => Domain.Siege.SiegeBalance.RelicGrade(id);
 
-        internal static readonly string[] Hands = { "가장 높은 카드", "같은 숫자 2장", "같은 숫자 두 쌍", "같은 숫자 3장", "연속된 숫자 5장", "같은 문양 5장", "트리플과 원페어", "같은 숫자 4장", "같은 문양 연속 5장", "같은 문양 10 J Q K A" };
+        internal static readonly string[] Hands = { "가장 높은 카드", "같은 숫자 2장", "같은 숫자 두 쌍", "같은 숫자 3장", "숫자가 이어지는 5장", "같은 문양 5장", "같은 숫자 3장과 한 쌍", "같은 숫자 4장", "같은 문양에 숫자도 연속", "같은 문양의 10 J Q K A" };
         internal static readonly string[] Ranks = {
             "하이카드",
             "원페어",
@@ -86,10 +75,37 @@ namespace PokerDungeon.Presentation.Siege
         internal static string Special(string key) => key switch
         {
             "king" => "왕의 일격", "midboss" => "심판의 창", "finalboss" => "태양 삼연참",
-            "mage" => "마법탄", "s7" or "c7" => "화염 숨결",
-            _ when key.Length==2 && "36789".Contains(key[1]) => "광역 공격",
-            _ when key[0]=='h' => "연타", _ when key[0]=='s' => "치명타", _ => "없음"
+            "raider" => "고속 돌격", "bastion" => "중장 방패", "bomber" => "광역 폭발",
+            "mage" => "마법탄",
+            "h7" => "지옥 송곳니", "h8" => "연쇄 번개", "h9" => "태고의 포효",
+            "c7" => "서리 숨결", "c8" => "피의 수확", "c9" => "영혼 봉합",
+            "d7" => "지각 강타", "d8" => "용암 파편", "d9" => "대지의 축복",
+            "s7" => "불지옥", "s8" => "심연 일섬", "s9" => "종말의 낙인",
+            _ when key.Length==2 && "36".Contains(key[1]) => "광역 공격",
+            _ when key[0]=='h' => "연타", _ when key[0]=='s' => "치명타", _ => "단일 공격"
         };
+        internal static string SkillDetail(Domain.Siege.SiegeStats unit)
+        {
+            int hit=unit.FirstHitPercent, heal=unit.FirstHealPercent;
+            string delay=$"{unit.FirstDelayMs/1000.0:0.##}초";
+            return unit.Key switch
+            {
+                "h7" => $"주 대상에게 공격력의 {hit}% 추가 피해",
+                "h8" => $"최대 2명에게 공격력의 {hit}% 추가 피해",
+                "h9" => $"공격력의 {hit}% 추가 피해, 적 공격 {delay} 지연",
+                "c7" => $"적중한 적의 다음 공격을 {delay} 늦춤",
+                "c8" => $"주 대상에게 준 피해만큼 흡혈\n자신의 최대 체력 {heal}%까지 회복",
+                "c9" => $"체력 비율이 가장 낮은 아군 1명 {heal}% 회복",
+                "d7" => $"주 대상의 다음 공격을 {delay} 늦춤",
+                "d8" => $"주변 적에게 공격력의 {hit}% 추가 피해",
+                "d9" => $"아군 모두 최대 체력의 {heal}% 회복",
+                "s7" => $"적중한 적마다 공격력의 {hit}% 추가 피해",
+                "s8" => $"맞은 적 중 체력 비율이 가장 높은 적에게\n공격력의 {hit}% 추가 피해",
+                "s9" => $"맞은 적 중 체력 비율이 가장 낮은 적에게\n공격력의 {hit}% 추가 피해",
+                _ => ""
+            };
+        }
+
         internal static readonly string[] Monsters = {
             "들개",
             "붉은 늑대",
@@ -106,7 +122,7 @@ namespace PokerDungeon.Presentation.Siege
             "해골 창병",
             "해골 기사",
             "해골 기병",
-            "망자의 군단",
+            "망령 집행자",
             "리치",
             "언데드 드래곤",
             "죽음의 기사",
@@ -177,7 +193,10 @@ namespace PokerDungeon.Presentation.Siege
             "망자의 부름",
             "대지의 핵",
             "악마의 계약",
-            "무리의 맹세", "망자의 서약", "대지의 각인", "심연의 낙인"
+            "무리의 맹세", "망자의 서약", "대지의 각인", "심연의 낙인",
+            "황금 계단", "왕실 초대장", "가면의 가위", "납빛 추",
+            "쌍둥이 등불", "메아리 조개", "최후의 횃불", "빈 병의 요정",
+            "뒤집힌 동전", "결투의 장갑", "약초 주머니", "검흔 방패"
         };
         internal static readonly string[] SynergyNames = { "야수", "언데드", "골렘", "악마", "적월", "흑월", "시간", "탐욕" };
         internal static readonly string[] SynergyColors = {
@@ -188,59 +207,71 @@ namespace PokerDungeon.Presentation.Siege
 
         internal static string SynergyEffect(int tag, int tier, Domain.Siege.SiegeBalance b)
         {
-            int i = tier == 4 ? 1 : 0;
+            int i = Domain.Siege.SiegeHand.SynergyIndex(tier);
             return tag switch
             {
-                >= 0 and < 4 => $"{Symbols[tag]} 등장 {(i==0 ? "증가" : "대폭 증가")}",
-                4 => $"♥♦ {(i==0 ? "증가" : "대폭 증가")}  야수 공격 +{b.RedMoonAttackPercent[i]}%",
-                5 => $"♣♠ 등장 {(i==0 ? "증가" : "대폭 증가")}",
-                6 => $"첫 전사자 체력 {Percent(b.TimeHeal[i])}%로 부활",
-                7 => $"마력 이자 {b.InterestPercent}%  최대 {b.InterestCap[i]}",
+                >= 0 and < 4 => $"{Symbols[tag]} 가중치 {b.ClanWeight[i]:0.##}배",
+                4 => $"♥♦ 가중치 {b.ColorWeight[i]:0.##}배  야수 공격력 +{b.RedMoonAttackPercent[i]}%",
+                5 => $"♣♠ 가중치 {b.ColorWeight[i]:0.##}배",
+                6 => $"처음 쓰러진 아군 체력 {Percent(b.TimeHeal[i])}%로 부활",
+                7 => $"마력 이자 {b.InterestPercent}% (최대 {b.InterestCap[i]})",
                 _ => throw new System.ArgumentOutOfRangeException(nameof(tag))
             };
         }
 
         internal static string Effect(int id, Domain.Siege.SiegeBalance b, int percent) => id switch
         {
-            0 => $"하이카드 또는 원페어\n같은 종족 레어 +1마리\n원래 체력과 공격력의 {percent}%",
-            1 => $"족보로 소환한\n첫 몬스터 1마리 복제\n원본 체력과 공격력의 {percent}%",
-            2 => $"전투 중 {b.RewindInterval}초마다 {b.RewindCount}회\n가장 크게 다친 {b.RewindTargets}마리\n최대 체력의 {Percent(b.RewindHeal)}% 회복",
-            3 => $"아군 사망 시\n마력 {b.LossMana} 획득\n전투당 최대 {b.LossMana * b.LossManaLimit}",
-            4 => $"매 전투 첫 치명상 무효\n{b.ShieldSeconds:0.#}초간 추가 피해 방지",
-            5 => $"공격 후 체력 {Percent(b.ExecuteHp)}% 이하인\n일반 용사 즉시 처치",
-            6 => $"네 종족 모두 출전 시\n아군 공격 속도 +{Percent(b.BannerSpeed-1)}%",
-            7 => $"종족 강화 시\n해당 종족 전체\n최대 체력의 {Percent(b.UpgradeHeal)}% 회복",
-            8 => $"전투당 {b.BoneLimit}회  아군 사망 시\n해골 전사 1마리 소환\n원래 체력과 공격력의 {percent}%",
-            9 => $"엘리트나 보스 처치 시\n전투가 끝날 때까지\n아군 공격력 {b.CrownAttack}배",
-            >= 10 and <= 13 => $"{Symbols[id-10]} {SuitNames[id-10]} 2장 이상\n{Monsters[(id-10)*10+3]} 1마리 추가\n원래 체력과 공격력의 {percent}%",
-            14 => $"♥ 하트와 ♦ 다이아\n합계 3장 이상\n아군 최대 체력 {Percent(b.DewHeal)}% 회복",
-            15 => $"♣♠ 합계 3장 이상\n흡혈박쥐 1마리 소환\n원래 체력과 공격력의 {percent}%",
-            16 => $"J, Q, K 한 장마다\n마력 {b.FaceMana} 획득",
-            17 => $"A나 2 중 맨 왼쪽 카드와\n같은 문양 레어 +1마리\n원래 체력과 공격력의 {percent}%",
-            18 => $"{b.DiceInterval}웨이브마다\n스트레이트 이상 확정",
+            0 => $"하이카드나 원페어면\n같은 종족 레어 1마리 추가\n기본 체력과 공격력의 {percent}%",
+            1 => $"족보로 소환한 아군 중\n첫 1마리를 복제\n기본 체력과 공격력의 {percent}%",
+            2 => $"전투 중 {b.RewindInterval}초마다 최대 {b.RewindCount}회\n가장 많이 다친 아군 {b.RewindTargets}마리\n최대 체력의 {Percent(b.RewindHeal)}% 회복",
+            3 => $"아군이 쓰러질 때마다\n마력 {b.LossMana} 획득\n전투당 최대 {b.LossMana * b.LossManaLimit}",
+            4 => $"매 전투 첫 치명상을 막고\n해당 아군은 {b.ShieldSeconds:0.#}초간 무적",
+            5 => $"공격 후 남은 체력이\n{Percent(b.ExecuteHp)}% 이하인 적 즉시 처치\n엘리트와 보스 제외",
+            6 => $"네 종족이 모두 있으면\n아군 공격 속도 +{Percent(b.BannerSpeed-1)}%",
+            7 => $"종족을 강화하면\n그 종족 아군 모두\n최대 체력의 {Percent(b.UpgradeHeal)}% 회복",
+            8 => $"아군이 쓰러지면 해골 전사\n1마리 소환 (최대 {b.BoneLimit}회)\n기본 체력과 공격력의 {percent}%",
+            9 => $"엘리트나 보스를 처치하면\n전투가 끝날 때까지\n아군 공격력 {b.CrownAttack}배",
+            >= 10 and <= 13 => $"{Symbols[id-10]} {SuitNames[id-10]} 2장 이상이면\n{Monsters[(id-10)*10+3]} 1마리 추가\n기본 체력과 공격력의 {percent}%",
+            14 => $"♥와 ♦가 총 3장 이상이면\n아군 모두\n최대 체력의 {Percent(b.DewHeal)}% 회복",
+            15 => $"♣와 ♠가 총 3장 이상이면\n흡혈박쥐 1마리 소환\n기본 체력과 공격력의 {percent}%",
+            16 => $"J, Q, K 한 장당\n마력 {b.FaceMana} 획득",
+            17 => $"A나 2 중 맨 왼쪽 카드와\n같은 문양 레어 1마리 추가\n기본 체력과 공격력의 {percent}%",
+            18 => $"{b.DiceInterval}라운드마다\n스트레이트 이상 확정",
             19 => $"패에 없는 문양 하나당\n아군 공격력 +{Percent(b.MaskAttack)}%",
-            20 => $"용사를 처치한 몬스터\n최대 체력의 {Percent(b.RingHeal)}% 회복",
-            21 => $"지난 전투 생존자\n공격력 +{Percent(b.VeteranAttack-1)}%",
+            20 => $"적을 처치한 아군은\n최대 체력의 {Percent(b.RingHeal)}% 회복",
+            21 => $"지난 전투에서 살아남은\n아군 공격력 +{Percent(b.VeteranAttack-1)}%",
             22 => $"전투 시작 후 {b.DrumSeconds}초간\n아군 공격 속도 +{Percent(b.DrumSpeed-1)}%",
-            23 => $"한 전투에서 아군이\n{b.CandleLosses}마리 쓰러질 때마다\n아군 최대 체력 {Percent(b.CandleHeal)}% 회복",
-            24 => $"체력이 절반 이하일 때\n공격 피해 +{Percent(b.FrenzyAttack-1)}%",
+            23 => $"전투 중 아군이 {b.CandleLosses}마리\n쓰러질 때마다\n아군 전체 체력 {Percent(b.CandleHeal)}% 회복",
+            24 => $"체력이 절반 이하인 아군은\n공격 피해 +{Percent(b.FrenzyAttack-1)}%",
             25 => $"트리플 이상 완성 시\n마력 {b.TripleMana} 획득",
-            26 => $"웨이브별 첫 전체 회복\n비용 {b.HealCost} → {b.DiscountHeal}",
-            27 => $"종족별 {b.DiscountUpgradeLevels}단계까지\n강화 비용 {b.UpgradeCost - b.DiscountUpgrade} 할인",
-            28 => $"전투 시작 시\n마력 {b.GreedMana} 이상 보유하면\n아군 공격력 +{Percent(b.GreedAttack-1)}%",
-            29 => $"생존자 {b.HornThreshold}마리 이하\n강철 골렘 1마리 소환\n원래 체력과 공격력의 {percent}%",
-            30 => $"네 문양이면 첫 소환 승급\n승급 후 체력과 공격력 {percent}%\n포카드는 {b.LensLegendPercent}%",
+            26 => $"매 라운드 첫 전체 회복\n마력 {b.HealCost} → {b.DiscountHeal}",
+            27 => $"종족별 {b.DiscountUpgradeLevels}단계까지\n강화 시 마력 {b.UpgradeCost - b.DiscountUpgrade} 할인",
+            28 => $"전투를 시작할 때\n마력이 {b.GreedMana} 이상이면\n아군 공격력 +{Percent(b.GreedAttack-1)}%",
+            29 => $"생존자가 {b.HornThreshold}마리 이하면\n강철 골렘 1마리 소환\n기본 체력과 공격력의 {percent}%",
+            30 => $"네 문양이면 첫 소환 승급\n승급 후 체력과 공격력\n{percent}% 적용 (포카드는 {b.LensLegendPercent}%)",
             31 => $"전체 회복량 증가\n최대 체력의 {Percent(b.Heal)}% → {Percent(b.SalveHeal)}%",
-            32 => "매 웨이브 마왕성이\n받는 첫 피해 무효",
-            33 => $"야수 연타마다\n공격 속도 +{Percent(b.ClawSpeed)}%\n최대 +{Percent(b.ClawSpeed*b.StreakLimit)}%",
+            32 => "매 전투 처음 쓰러질\n아군 1마리가\n체력 1로 버팀",
+            33 => $"야수가 연타할 때마다\n공격 속도 +{Percent(b.ClawSpeed)}%\n최대 +{Percent(b.ClawSpeed*b.StreakLimit)}%",
             34 => $"언데드 부활 확률\n{Percent(b.ReviveChance)}% → {Percent(b.NeedleChance)}%",
-            35 => $"악마의 치명타 적중 시\n피해 {b.EyeDamage}배",
-            36 => $"골렘이 받는 피해\n{Percent(1-b.ArmorDamage)}% 감소",
-            37 => $"매 전투 첫 공격 시\n피해 {b.AxeAttack:0.#}배\n아군 한 마리당 1회",
-            38 => $"근위 기사, 엘리트\n보스 대상\n공격 피해 +{Percent(b.SpearAttack-1)}%",
-            39 => $"마왕성 함락 시\n체력 {b.PhoenixHp}으로 부활\n한 판에 한 번",
-            >= 44 and <= 47 => $"첫 소환 {Symbols[id-44]} {Tribes[id-44]} {b.GrowthFavoriteBase}%\n{Tribes[id-44]} 강화마다 +{b.GrowthFavoriteStep}%p\n최대 {b.GrowthFavoriteLimit}%",
-            >= 40 and <= 43 => $"매 웨이브 첫 몬스터\n{Symbols[id-40]} {Tribes[id-40]} 확률 약 {b.SuitFavoritePercent[id-40]}%",
+            35 => $"악마의 치명타 피해\n기본 공격의 {b.EyeDamage}배",
+            36 => $"골렘의 피해 감소율\n{Percent(1-b.GolemDamage)}% → {Percent(1-b.ArmorDamage)}%",
+            37 => $"아군의 첫 공격 피해 {b.AxeAttack:0.#}배\n매 전투 각자 한 번씩",
+            38 => $"근위 기사, 엘리트, 보스를\n공격하면 피해 +{Percent(b.SpearAttack-1)}%",
+            39 => "아군이 전멸하면\n이번 라운드 정비로 복귀\n한 판에 한 번",
+            48 => $"8, 9, 10 등장 확률 증가\n합쳐서 2장 이상이면\n마력 {b.CharmMana} 획득",
+            49 => $"J, Q, K 등장 확률 증가\n합쳐서 2장 이상이면\n아군 전체 체력 {Percent(b.CharmHeal)}% 회복",
+            50 => $"J, Q, K 등장 확률 감소\n한 장도 없으면\n마력 {b.CharmMana} 획득",
+            51 => $"8, 9, 10 등장 확률 감소\n한 장도 없으면\n아군 전체 체력 {Percent(b.CharmHeal)}% 회복",
+            52 => $"양쪽 끝의 문양이 같으면\n아군 전체 체력 {Percent(b.CharmHeal*2)}% 회복",
+            53 => $"직전 패의 첫 카드와\n같은 숫자가 나오면\n마력 {b.EchoMana} 획득",
+            54 => $"아군이 한 마리만 남으면\n최대 체력의 {Percent(b.LastHeal)}% 회복\n전투당 한 번",
+            55 => $"마지막 물약을 쓰면\n마력 {b.BottleMana} 획득",
+            56 => $"투페어 이하가\n두 번 연속 나오면\n마력 {b.ColdStreakMana} 획득",
+            57 => $"적이 하나만 남으면\n아군 공격력 +{Percent(b.DuelBonus)}%",
+            58 => $"매 전투 첫 물약을 쓰면\n아군 모두 최대 체력의\n{Percent(b.FirstPotionHeal)}% 회복",
+            59 => $"성왕의 선제 검기로\n받는 피해 {Percent(b.EliteStrikeReduction)}% 감소\n10·20·40라운드에 발동",
+            >= 44 and <= 47 => $"첫 소환이 {Symbols[id-44]} {Tribes[id-44]}일 확률\n기본 {b.GrowthFavoriteBase}% (최대 {b.GrowthFavoriteLimit}%)\n{Tribes[id-44]} 강화마다 +{b.GrowthFavoriteStep}%p",
+            >= 40 and <= 43 => $"매 라운드 첫 소환 시\n{Symbols[id-40]} {Tribes[id-40]} 확률 약 {b.SuitFavoritePercent[id-40]}%",
             _ => throw new System.ArgumentOutOfRangeException(nameof(id))
         };
 
@@ -253,6 +284,7 @@ namespace PokerDungeon.Presentation.Siege
             "knight" => "왕국 검사",
             "guard" => "근위 기사",
             "mage" => "왕실 마법사",
+            "raider" => "붉은 돌격병", "bastion" => "청동 방패병", "bomber" => "왕실 폭탄병",
             _ => Monsters[10 * Suits.IndexOf(key[0]) + key[1] - '0']
         };
     }

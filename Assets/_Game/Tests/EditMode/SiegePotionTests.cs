@@ -48,16 +48,52 @@ namespace PokerDungeon.Tests.EditMode
             Invoke("BeginWave");
         }
 
+        [Test]
+        public void ReservationRequiresAnOccupiedPreparationSlotAndCanBeCancelled()
+        {
+            Assert.That(_run.TogglePotionReservation(0), Is.False);
+            _run.Choose(_run.Offer[0]);
+            Assert.That(_run.TogglePotionReservation(0), Is.False);
+            _run.Reveal(-1);
+            foreach (int slot in new[] { -1, 1, 2, 3, int.MaxValue })
+            {
+                Assert.That(_run.TogglePotionReservation(slot), Is.False);
+                Assert.That(_run.IsPotionReserved(slot), Is.False);
+                Assert.That(_run.OpeningPotionAt(slot), Is.EqualTo(SiegePotion.None));
+            }
+
+            int mana = _run.Mana;
+            Assert.That(_run.TogglePotionReservation(0), Is.True);
+            Assert.That(_run.IsPotionReserved(0), Is.True);
+            Assert.That(_run.UsePotion(0), Is.False);
+            Assert.That(_run.PotionAt(0), Is.EqualTo(SiegePotion.Guard));
+            Assert.That(_run.PotionSecondsLeft, Is.Zero);
+            Assert.That(_run.TogglePotionReservation(0), Is.True);
+            Assert.That(_run.IsPotionReserved(0), Is.False);
+            _run.Fight();
+            Assert.That(_run.TogglePotionReservation(0), Is.False);
+            Assert.That(_run.OpeningPotionAt(0), Is.EqualTo(SiegePotion.None));
+            Assert.That(_run.UsePotion(0), Is.True);
+            Assert.That(_run.PotionSecondsLeft, Is.Positive);
+            Assert.That(_run.OpeningPotionAt(0), Is.EqualTo(SiegePotion.None));
+            Assert.That(_run.Mana, Is.EqualTo(mana));
+        }
+
         [TestCase(12, 0)]
         [TestCase(6, 1)]
         [TestCase(1, 2)]
         [TestCase(26, 3)]
+        [TestCase(33, 4)]
+        [TestCase(40, 5)]
         [TestCase(0, -1)]
         public void MerchantSaleIsSeededExclusiveAndStableInBothPurchaseOrders(int seed, int slot)
         {
             var balance = SiegeBalance.Parse(_json);
             Assert.That(balance.SaleChance, Is.EqualTo(30));
             Assert.That(balance.SalePercent, Is.EqualTo(25));
+            Assert.That(balance.PotionPrice, Is.EqualTo(30));
+            Assert.That(balance.PotionSellPrice, Is.EqualTo(15));
+            Assert.That(SiegeRun.ShopPotionCount, Is.EqualTo(3));
             int[] firstOffer = null;
             foreach (bool potionFirst in new[] { false, true })
             {
@@ -70,28 +106,34 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(offer, Is.EqualTo(firstOffer));
                 var prices = offer.Select((id, i) =>
                     i == slot ? balance.Prices[id] * 75 / 100 : balance.Prices[id]).ToArray();
-                int potionPrice = slot == 3 ? 22 : 30;
+                var potions = Enumerable.Range(0, 3).Select(_run.ShopPotionAt).ToArray();
+                var costs = Enumerable.Range(0, 3).Select(i => slot == 3 + i ? 22 : 30).ToArray();
+                int potion = slot >= 3 ? slot - 3 : 0;
 
                 void CheckPrices()
                 {
                     Assert.That(_run.Offer, Is.EqualTo(offer));
                     Assert.That(_run.SaleSlot, Is.EqualTo(slot));
-                    Assert.That(_run.CurrentPotionPrice, Is.EqualTo(potionPrice));
+                    Assert.That(Enumerable.Range(0, 3).Select(_run.ShopPotionAt), Is.EqualTo(potions));
+                    Assert.That(Enumerable.Range(0, 3).Select(_run.PotionPriceAt), Is.EqualTo(costs));
+                    Assert.That(_run.CurrentPotionPrice, Is.EqualTo(costs[0]));
                     Assert.That(offer.Select(_run.RelicPrice), Is.EqualTo(prices));
                 }
 
                 CheckPrices();
                 int index = slot >= 0 && slot < 3 ? slot : 0;
-                if (potionFirst) Assert.That(_run.BuyPotion(), Is.True);
+                if (potionFirst) Assert.That(_run.BuyPotion(potion), Is.True);
                 CheckPrices();
                 Assert.That(_run.BuyRelic(offer[index]), Is.True);
                 CheckPrices();
-                if (!potionFirst) Assert.That(_run.BuyPotion(), Is.True);
+                if (!potionFirst) Assert.That(_run.BuyPotion(potion), Is.True);
                 Assert.That(_run.BoughtRelic && _run.BoughtPotion, Is.True);
                 Assert.That(_run.BuyRelic(offer[(index + 1) % 3]), Is.False);
-                Assert.That(_run.BuyPotion(), Is.False);
+                Assert.That(_run.BuyPotion(potion), Is.False);
+                Assert.That(_run.BoughtPotionAt(potion), Is.True);
+                Assert.That(_run.PotionAt(1), Is.EqualTo(potions[potion]));
                 CheckPrices();
-                Assert.That(_run.Mana, Is.EqualTo(200 - prices[index] - potionPrice));
+                Assert.That(_run.Mana, Is.EqualTo(200 - prices[index] - costs[potion]));
                 Assert.That(_run.Relics.Count, Is.EqualTo(2));
                 Assert.That(_run.Potions, Is.EqualTo(2));
                 _run.Choose(-1);

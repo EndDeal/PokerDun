@@ -18,7 +18,7 @@ namespace PokerDungeon.Tests.PlayMode
     public sealed class SiegeCodexScreenTests
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-        private static readonly string[] Invaders = { "knight", "guard", "mage", "king", "midboss", "finalboss" };
+        private static readonly string[] Invaders = { "knight", "guard", "mage", "king", "midboss", "finalboss", "raider", "bastion", "bomber" };
         private static readonly System.Type Labels = typeof(SiegeScreen).Assembly.GetType(
             "PokerDungeon.Presentation.Siege.SiegeLabels", true);
         private static readonly string[] Relics = (string[])Labels.GetField("Names",
@@ -74,6 +74,7 @@ namespace PokerDungeon.Tests.PlayMode
             _host = new GameObject(touch ? "Touch codex test" : "Desktop codex test");
             if (!Object.FindAnyObjectByType<AudioListener>()) _host.AddComponent<AudioListener>();
             _screen = _host.AddComponent<SiegeScreen>();
+            typeof(SiegeScreen).GetField("_practiceDone", Private).SetValue(_screen,true);
             typeof(SiegeScreen).GetField("_desktop", Private).SetValue(_screen, !touch);
             Invoke("Fit");
             Invoke("Redraw");
@@ -82,7 +83,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
             Assert.That(Run, Is.Null);
             Assert.That(Book, Is.Null);
-            Assert.That(Relics, Has.Length.EqualTo(48));
+            Assert.That(Relics, Has.Length.EqualTo(60));
         }
 
         [UnityTest]
@@ -92,6 +93,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return Press("도감");
             yield return Press("도감 닫기");
             yield return Press("게임 시작");
+            yield return Press("쉬움");
             Assert.That(Codex.CopyRelicIds(), Is.Empty, "Offers are not discoveries");
             Assert.That(Codex.CopyUnitKeys(), Is.Empty, "Preview is not combat");
             yield return Press("Relic0");
@@ -129,6 +131,16 @@ namespace PokerDungeon.Tests.PlayMode
             yield return FirstPage("유물");
             yield return Select(0);
             CheckHidden("0");
+            yield return Select(26);
+            Assert.That(Text(Detail), Does.Contain("0 / 6"));
+            yield return Select(28);
+            Assert.That(Text(Detail), Does.Contain("0 / 10"));
+            foreach (int id in new[] { 56, 57 })
+            {
+                yield return Select(id);
+                Assert.That(Text(Detail), Does.Contain("미발견").And.Not.Contain("서로 다른 유물"));
+            }
+            yield return FirstPage("유물");
 
             var codex = Codex;
             Assert.That(codex, Is.Not.Null);
@@ -168,9 +180,20 @@ namespace PokerDungeon.Tests.PlayMode
 
             for (int i = 1; i < 40; i++) Assert.That(codex.DiscoverUnit(Monster(i)), Is.True, Monster(i));
             foreach (var key in Invaders.Where(k => !codex.KnowsUnit(k))) Assert.That(codex.DiscoverUnit(key), Is.True, key);
-            for (int i = 1; i < Relics.Length; i++) Assert.That(codex.DiscoverRelic(i), Is.True, "relic " + i);
-            Assert.That(codex.CopyUnitKeys(), Has.Length.EqualTo(46));
-            Assert.That(codex.CopyRelicIds(), Is.EquivalentTo(Enumerable.Range(0, 48)));
+            // Being available in the next run must not reveal a relic before acquisition.
+            for (int i = 1; i < 6; i++) Assert.That(codex.DiscoverRelic(i), Is.True);
+            yield return FirstPage("유물");
+            yield return Select(26);
+            CheckHidden("26");
+            Assert.That(Text(Detail), Does.Contain("6 / 6").And.Contain("상점에서 나와요"));
+            yield return Capture("SpringUnlocked");
+            yield return Select(28);
+            CheckHidden("28");
+            Assert.That(Text(Detail), Does.Contain("6 / 10").And.Contain("다음 판부터"));
+            yield return Capture("GemProgress");
+            for (int i = 6; i < Relics.Length; i++) Assert.That(codex.DiscoverRelic(i), Is.True, "relic " + i);
+            Assert.That(codex.CopyUnitKeys(), Has.Length.EqualTo(49));
+            Assert.That(codex.CopyRelicIds(), Is.EquivalentTo(Enumerable.Range(0, 60)));
             Invoke("Redraw");
             yield return null;
             yield return Browse("몬스터", 40, "Monsters");
@@ -321,10 +344,13 @@ namespace PokerDungeon.Tests.PlayMode
         private IEnumerator StartAndCompare()
         {
             yield return Press("게임 시작");
+            yield return Press("쉬움");
             var actual = Run;
             Assert.That(actual, Is.Not.Null);
             int seed = (int)typeof(SiegeRun).GetField("_seed", Private).GetValue(actual);
-            var reference = SiegeRun.Create(seed, Resources.Load<TextAsset>("SiegeBalance").text);
+            Assert.That(actual.Difficulty, Is.EqualTo(0));
+            var reference = SiegeRun.CreateForProfile(seed, Resources.Load<TextAsset>("SiegeBalance").text,
+                null, Codex, difficulty: 0);
             Debug.Log($"[SiegeCodex] touch={_touch}, seed={seed}");
             Assert.That(actual.Phase, Is.EqualTo("offer"));
             Assert.That(actual.Offer, Is.EqualTo(reference.Offer));
@@ -350,7 +376,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(actual.Phase, Is.Not.EqualTo("battle"));
             Assert.That(actual.Phase, Is.EqualTo(reference.Phase));
             Assert.That(actual.Wave, Is.EqualTo(reference.Wave));
-            Assert.That(actual.CastleHp, Is.EqualTo(reference.CastleHp));
+            Assert.That(actual.Survivors, Is.EqualTo(reference.Survivors));
             Assert.That(actual.Mana, Is.EqualTo(reference.Mana));
             Assert.That(actual.Units.Select(u => (u.Key, u.Hp)), Is.EqualTo(reference.Units.Select(u => (u.Key, u.Hp))));
         }

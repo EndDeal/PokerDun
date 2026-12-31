@@ -22,6 +22,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ResetEffects()
         {
+            ResetEliteFloor();
             _fxTime=0;
             _castleTier=0;
             ClearRelics();
@@ -42,7 +43,18 @@ namespace PokerDungeon.Presentation.Siege
         private Sprite[] Strip(string key)
         {
             bool unit=key.StartsWith("Units/",StringComparison.Ordinal);
-            string path=unit || key is "CodexOpen" or "CodexFlip" || key.StartsWith("Idle/",StringComparison.Ordinal) ? key : "Fx/"+key;
+            // Reuse full paths for relic pulses and their per-target effects on cache hits.
+            string path=key switch
+            {
+                "SlotSelectedGlow" => "Fx/SlotSelectedGlow",
+                "Heal" => "Fx/Heal",
+                "Souls" => "Fx/Souls",
+                "Book" => "Fx/Book",
+                "Beam" => "Fx/Beam",
+                "CodexOpen" or "CodexFlip" => key,
+                _ when unit || key.StartsWith("Idle/",StringComparison.Ordinal) => key,
+                _ => "Fx/"+key
+            };
             if (_strips.TryGetValue(path,out var frames)) return frames;
             var tex=Resources.Load<Texture2D>("SiegeArt/"+path);
             if (!tex || tex.width%tex.height!=0 || unit && tex.width!=tex.height*4)

@@ -1,0 +1,297 @@
+using PokerDungeon.Application.Siege;
+using TMPro;
+using System.Linq;
+using UnityEngine;
+using static PokerDungeon.Presentation.Siege.SiegeLabels;
+
+namespace PokerDungeon.Presentation.Siege
+{
+    public sealed partial class SiegeScreen
+    {
+        private const float EliteDuration=.75f;
+        private RectTransform _eliteWarning, _eliteStrike, _eliteNotice, _eliteImpact;
+        private TextMeshProUGUI _eliteRisk, _eliteResult, _eliteDamageHint;
+        private bool? _eliteShielded;
+        private CanvasGroup _eliteFade, _impactFade;
+        private readonly SiegeEliteLane[] _eliteSlashes=new SiegeEliteLane[2];
+        private int _eliteCount=-1, _elitePlayed;
+        private float _eliteStart;
+        private RectTransform _eliteSpeech;
+        private TextMeshProUGUI _eliteTaunt;
+        private CanvasGroup _speechFade;
+        private int _speakingWave;
+        private float _speechStart;
+        private SiegeUnit _practiceAlly;
+        private float _practiceBandY;
+        private RectTransform _practiceWarning;
+        private SiegeEliteLane _practiceLane;
+        private TextMeshProUGUI _practiceDrop;
+
+        private bool InPracticeBand(float y) => Mathf.Abs(y-_practiceBandY)<=SiegeRun.EliteHalfWidth;
+
+        // This lesson reuses the projected floor only. It never arms the king or
+        // changes the run's formation, damage, timing or ability to begin battle.
+        private void ShowPracticeBand(bool formationChanged)
+        {
+            bool preparing=Practice && _run.Wave==1 && _run.Phase=="prepare";
+            if (preparing && _practiceAlly==null)
+            {
+                // Remember the first deployment, even if the player drags before upgrading.
+                foreach (var actor in _actors)
+                {
+                    if (!actor.Unit.Ally) continue;
+                    _practiceAlly=actor.Unit;
+                    _practiceBandY=actor.Unit.Y;
+                    break;
+                }
+            }
+            bool show=preparing && _practiced && _practiceAlly!=null && !_guide && !_settings && !ShowingHand;
+            if (!show)
+            {
+                if (_practiceWarning && _practiceWarning.gameObject.activeSelf) _practiceWarning.gameObject.SetActive(false);
+                return;
+            }
+            if (!_practiceWarning)
+            {
+                _practiceWarning=Layer("PracticeWarning");
+                _practiceWarning.SetSiblingIndex(_field.GetSiblingIndex());
+                _practiceLane=Node(_practiceWarning,"PracticeLane",800,450,1600,900)
+                    .gameObject.AddComponent<SiegeEliteLane>();
+                _practiceLane.raycastTarget=false;
+                var plate=Pic(_practiceWarning,null,1210,162,342,53,"#160F24F5");
+                plate.name="PracticeDrop";
+                _practiceDrop=Label(plate,"",171,26,320,46,25);
+                formationChanged=true;
+            }
+            if (formationChanged || !_practiceWarning.gameObject.activeSelf)
+            {
+                const float radius=(float)SiegeRun.EliteHalfWidth;
+                float top=_practiceBandY-radius, bottom=_practiceBandY+radius;
+                _practiceLane.Configure(PreparationPoint(240,top),PreparationPoint(44,top),
+                    PreparationPoint(44,bottom),PreparationPoint(240,bottom),0);
+                _practiceWarning.gameObject.SetActive(true);
+            }
+            var hint=_practiceDrop.transform.parent.gameObject;
+            if (hint.activeSelf!=DraggingArmy) hint.SetActive(DraggingArmy);
+        }
+
+        private bool PreviewPracticeDrop(bool valid,float y)
+        {
+            bool danger=valid && InPracticeBand(y);
+            if (_coachLine) _coachLine.gameObject.SetActive(false);
+            _practiceDrop.text=!valid ? "놓을 수 없는 자리" : danger ? "검기가 지나갈 자리" : "안전한 자리";
+            _practiceDrop.color=!valid || danger ? new Color32(255,157,125,255) : new Color32(138,255,202,255);
+            _practiceDrop.transform.parent.gameObject.SetActive(true);
+            return danger;
+        }
+
+        // The king's head is visible only after the card table has cleared. Keep the
+        // parchment below the warning and point the stepped tail at the crown.
+        private void BuildEliteSpeech()
+        {
+            _eliteSpeech=Node(_eliteNotice,"EliteSpeech",0,0,326,66);
+            _speechFade=_eliteSpeech.gameObject.AddComponent<CanvasGroup>();
+            _speechFade.blocksRaycasts=false;
+            const string ink="#241427", paper="#FFF0C2";
+            var tail=Node(_eliteSpeech,"EliteSpeechTail",163,86,38,48);
+            for (int i=0;i<6;i++)
+            {
+                float w=36-i*5;
+                Pic(tail,null,19,i*8+4,w,9,ink);
+                if (i<5) Pic(tail,null,19,i*8+4,w-8,9,paper);
+            }
+            Pic(_eliteSpeech,null,163,33,310,66,ink);
+            Pic(_eliteSpeech,null,163,33,326,50,ink);
+            Pic(_eliteSpeech,null,163,33,316,41,paper);
+            Pic(_eliteSpeech,null,163,33,302,56,"#DFAB6F");
+            Pic(_eliteSpeech,null,163,30,302,50,paper);
+            Pic(_eliteSpeech,null,163,59,28,17,paper);
+            _eliteTaunt=Label(_eliteSpeech,"",163,30,298,46,26,ink);
+            _eliteTaunt.name="EliteTaunt";
+        }
+
+        private void EliteSpeech(int pattern,bool changed)
+        {
+            if (!_eliteSpeech) BuildEliteSpeech();
+            bool first=_speakingWave!=pattern;
+            if (first)
+            {
+                _speakingWave=pattern;
+                _speechStart=_fxTime;
+                _eliteTaunt.text=pattern switch
+                {
+                    10=>"중앙을 가르겠다!",
+                    20=>"양 날개를 꺾어 주마!",
+                    _=>"십자로 베어 주마!"
+                };
+            }
+            if (first || changed)
+            {
+                foreach (var actor in _actors)
+                {
+                    if (actor.Unit.Key!="king") continue;
+                    float y=Mathf.Clamp(actor.Point.y-actor.Root.sizeDelta.y-94,244,248);
+                    _eliteSpeech.anchoredPosition=new Vector2(actor.Point.x-800,450-y);
+                    break;
+                }
+            }
+            float elapsed=_fxTime-_speechStart;
+            bool show=elapsed<4 && !DraggingArmy && _focus<0 && _getTip==null;
+            if (_eliteSpeech.gameObject.activeSelf!=show) _eliteSpeech.gameObject.SetActive(show);
+            if (show) _speechFade.alpha=Mathf.Clamp01((4-elapsed)*3);
+        }
+
+        // Use independent floor layers. Redrawing buttons or moving an actor must not
+        // change the drawing order of the marks or restart an opening strike.
+        private RectTransform EliteFloor(bool preview)
+        {
+            var floor=Layer(preview ? "EliteWarning" : "EliteStrike");
+            floor.SetSiblingIndex(_field.GetSiblingIndex());
+            for (int i=0;i<2;i++)
+            {
+                string key=preview ? "EliteLane" : "EliteSlash";
+                var lane=Node(floor,key+i,800,450,1600,900).gameObject.AddComponent<SiegeEliteLane>();
+                lane.raycastTarget=false;
+                if (!preview) _eliteSlashes[i]=lane;
+            }
+            // Keep the left side free for potion hints and the right edge for invaders.
+            float width=preview ? 780 : 436;
+            // The lanes belong on the ground, but a tall actor must never cover the text.
+            var notice=Layer(preview ? "EliteNotice" : "EliteImpact");
+            notice.SetSiblingIndex(_field.GetSiblingIndex()+1);
+            var plate=Pic(notice,null,preview ? 1032 : 870,170,width,52,"#160F24F5");
+            Pic(plate,null,width*.5f,1,width,3,preview ? "#FF836D" : Gold);
+            if (preview)
+            {
+                _eliteNotice=notice;
+                _eliteRisk=Label(plate,"",155,26,300,47,24,Gold);
+                _eliteRisk.name="EliteRisk";
+                Pic(plate,null,310,26,2,29,"#905F63");
+                _eliteDamageHint=Label(plate,"",545,26,458,47,22);
+                _eliteDamageHint.name="EliteDamageHint";
+                _eliteShielded=null;
+            }
+            else
+            {
+                _eliteImpact=notice;
+                _impactFade=notice.gameObject.AddComponent<CanvasGroup>();
+                _impactFade.blocksRaycasts=false;
+                _eliteResult=Label(plate,"",218,26,422,46,26);
+                _eliteResult.name="EliteStrikeResult";
+                _eliteFade=floor.gameObject.AddComponent<CanvasGroup>();
+                _eliteFade.blocksRaycasts=false;
+            }
+            return floor;
+        }
+
+        private void RefreshEliteDamageHint()
+        {
+            // The persistent warning can outlive both an offer and the previous run.
+            bool shielded=_run.Relics.Contains(59);
+            if (_eliteShielded==shielded) return;
+            _eliteShielded=shielded;
+            _eliteDamageHint.text=shielded
+                ? $"검흔 방패 적용  (성왕 공격력의 {_data.EliteStrikeDamage * (1 - _data.EliteStrikeReduction) * 100:0.#}%)"
+                : $"붉은 띠를 피하세요  (성왕 공격력의 {Percent(_data.EliteStrikeDamage)}%)";
+        }
+
+        private void EliteLanes(RectTransform floor,int state)
+        {
+            int pattern=_run.ElitePattern;
+            for (int i=0;i<2;i++)
+            {
+                var child=floor.GetChild(i);
+                bool visible=i==0 || pattern!=10;
+                child.gameObject.SetActive(visible);
+                if (!visible) continue;
+                bool vertical=pattern==40 && i==1;
+                float axis=(float)(vertical ? SiegeRun.EliteFrontX : pattern!=20 ? SiegeRun.EliteCenterY :
+                    i==0 ? SiegeRun.EliteUpperY : SiegeRun.EliteLowerY);
+                const float radius=(float)SiegeRun.EliteHalfWidth;
+                // The warning and the first strike share the exact same footprint.
+                Vector2 Corner(float along,float across)
+                {
+                    float x=vertical ? axis+across : along;
+                    float y=vertical ? along : axis+across;
+                    return PreparationPoint(x,y);
+                }
+                float start=vertical ? 10 : 240, end=vertical ? 126 : 44;
+                child.GetComponent<SiegeEliteLane>().Configure(Corner(start,-radius),Corner(end,-radius),
+                    Corner(end,radius),Corner(start,radius),state);
+            }
+        }
+
+        private void CountEliteRisk(int moving=-1,bool intoLane=false)
+        {
+            if (!_eliteRisk || _run?.Phase!="prepare" || _run.ElitePattern==0) return;
+            int count=0;
+            var units=_run.Units;
+            for (int i=0;i<units.Count;i++)
+            {
+                var unit=units[i];
+                if (!unit.Ally || unit.Hp<=0) continue;
+                if (unit.Id==moving ? intoLane : _run.InEliteStrike(unit.X,unit.Y)) count++;
+            }
+            if (_eliteCount==count) return;
+            _eliteCount=count;
+            _eliteRisk.color=Ink(count==0 ? "#94FFD7" : "#FFAF91");
+            _eliteRisk.SetText("선제 검기   위험 {0}마리",count);
+        }
+
+        private void ResetEliteFloor()
+        {
+            if (_practiceWarning) _practiceWarning.gameObject.SetActive(false);
+            _practiceAlly=null;
+            _eliteShielded=null;
+            if (_eliteWarning) _eliteWarning.gameObject.SetActive(false);
+            if (_eliteStrike) _eliteStrike.gameObject.SetActive(false);
+            if (_eliteNotice) _eliteNotice.gameObject.SetActive(false);
+            if (_eliteImpact) _eliteImpact.gameObject.SetActive(false);
+            _elitePlayed=0;
+            _speakingWave=0;
+            _eliteCount=-1;
+        }
+
+        private void ShowEliteFloor(bool formationChanged)
+        {
+            if (Practice || _practiceWarning && _practiceWarning.gameObject.activeSelf)
+                ShowPracticeBand(formationChanged);
+            int pattern=_run.ElitePattern;
+            bool prepare=pattern!=0 && _run.Phase=="prepare";
+            bool preview=prepare && !_settings && !_guide && !ShowingHand;
+            if (prepare && (formationChanged || !_eliteWarning))
+            {
+                if (!_eliteWarning) _eliteWarning=EliteFloor(true);
+                RefreshEliteDamageHint();
+                EliteLanes(_eliteWarning,0);
+                CountEliteRisk();
+            }
+            if (_eliteWarning && _eliteWarning.gameObject.activeSelf!=preview)
+                _eliteWarning.gameObject.SetActive(preview);
+            if (_eliteNotice && _eliteNotice.gameObject.activeSelf!=preview)
+                _eliteNotice.gameObject.SetActive(preview);
+            if (preview) EliteSpeech(pattern,formationChanged);
+
+            int state=pattern!=0 && _run.Phase=="battle" ? _run.EliteStrikeState : 0;
+            if (state==0) _elitePlayed=0;
+            else if (_elitePlayed!=pattern)
+            {
+                _elitePlayed=pattern;
+                _eliteStart=_fxTime;
+                if (!_eliteStrike) _eliteStrike=EliteFloor(false);
+                EliteLanes(_eliteStrike,state);
+                _eliteResult.text=state<0 ? "선제 검기   빙결로 무효" : "성왕의 선제 검기";
+                _eliteResult.color=Ink(state<0 ? "#96EEFF" : Gold);
+            }
+            if (!_eliteStrike) return;
+            float age=(_fxTime-_eliteStart)/EliteDuration;
+            bool visible=state!=0 && age<1 && !_guide && !_settings;
+            if (_eliteStrike.gameObject.activeSelf!=visible) _eliteStrike.gameObject.SetActive(visible);
+            if (_eliteImpact.gameObject.activeSelf!=visible) _eliteImpact.gameObject.SetActive(visible);
+            if (!visible) return;
+            _impactFade.alpha=_eliteFade.alpha=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,age));
+            for (int i=0;i<(pattern==10 ? 1 : 2);i++)
+                _eliteSlashes[i].Advance(age);
+        }
+    }
+}

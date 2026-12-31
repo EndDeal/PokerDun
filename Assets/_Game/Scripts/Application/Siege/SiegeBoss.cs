@@ -4,6 +4,48 @@ namespace PokerDungeon.Application.Siege
 {
     public sealed partial class SiegeRun
     {
+        public const double EliteCenterY = 68, EliteUpperY = 36, EliteLowerY = 100;
+        public const double EliteFrontX = 196, EliteHalfWidth = 10;
+        public int ElitePattern => !IsPractice && (Wave == 10 || Wave == 20 || Wave == 40) ? Wave : 0;
+        public int EliteStrikeState { get; private set; }
+
+        public bool InEliteStrike(double x, double y) => ElitePattern switch
+        {
+            10 => Math.Abs(y - EliteCenterY) <= EliteHalfWidth,
+            20 => Math.Abs(y - EliteUpperY) <= EliteHalfWidth || Math.Abs(y - EliteLowerY) <= EliteHalfWidth,
+            40 => Math.Abs(y - EliteCenterY) <= EliteHalfWidth || Math.Abs(x - EliteFrontX) <= EliteHalfWidth,
+            _ => false
+        };
+
+        private void ResolveEliteStrike()
+        {
+            if (ElitePattern == 0) return;
+            var king = _units.Find(u => u.Key == "king" && u.Hp > 0);
+            if (king == null) return;
+            EliteStrikeState = Frozen(king) ? -1 : 1;
+            if (EliteStrikeState < 0) return;
+
+            // Check the formation once. Fallen can add new skeletons while resolving hits.
+            int count = _units.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var ally = _units[i];
+                if (ally.Ally && ally.Hp > 0 && InEliteStrike(ally.PosX, ally.PosY))
+                {
+                    // Preserve the original hit in the ledger, even when the relic absorbs half.
+                    double hit = king.Damage * _balance.EliteStrikeDamage;
+                    double damage = ally.Front ? hit * _balance.FrontDamage : hit;
+                    if (Has(59))
+                    {
+                        damage *= 1 - _balance.EliteStrikeReduction;
+                        Trigger(59, ally);
+                    }
+                    ApplyHit(ally, damage, hit);
+                    if (ally.Hp <= 0) Fallen(king, ally);
+                }
+            }
+        }
+
         private SiegeUnit _boss, _bossTarget;
         private int _castTicks, _castLength;
         private bool _thrustDue;
@@ -99,7 +141,7 @@ namespace PokerDungeon.Application.Siege
             {
                 var victim = _units[i];
                 if (!victim.Ally || victim.Hp <= 0 || victim.SpawnDelay > 0 || !InPattern(victim)) continue;
-                BossDamage(victim, factor);
+                BossDamage(_boss, victim, factor);
             }
             if (!lance && BossHit < 2)
             {
@@ -120,15 +162,14 @@ namespace PokerDungeon.Application.Siege
             _boss.LastAttack = _elapsed;
             _boss.Swing = .2;
             _boss.Cooldown = _balance.LanceRecovery;
-            BossDamage(victim, _balance.ThrustDamage);
+            BossDamage(_boss, victim, _balance.ThrustDamage);
         }
 
-        private void BossDamage(SiegeUnit victim, double factor)
+        private void BossDamage(SiegeUnit king, SiegeUnit victim, double factor)
         {
-            double amount = _boss.Damage * factor;
-            if (victim.Front) amount *= _balance.FrontDamage;
-            Receive(victim, amount);
-            if (victim.Hp <= 0) Fallen(_boss, victim);
+            double amount = king.Damage * factor;
+            ApplyHit(victim, victim.Front ? amount * _balance.FrontDamage : amount, amount);
+            if (victim.Hp <= 0) Fallen(king, victim);
         }
     }
 }

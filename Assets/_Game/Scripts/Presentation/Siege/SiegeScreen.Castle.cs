@@ -6,27 +6,45 @@ namespace PokerDungeon.Presentation.Siege
 {
     public sealed partial class SiegeScreen
     {
-        private int _castleTier, _previousCastleHp;
-        private float _lastBreach;
-        private Image _gateGlow, _breach;
+        private int _castleTier;
+        private Image _gateGlow;
         private readonly List<Flipbook> _fires=new();
         private readonly List<Flipbook> _banners=new();
         private readonly List<RectTransform> _cinders=new();
         private Flipbook _gate;
+        private bool _castleUnavailable;
 
         private void UpdateCastle()
         {
             int stage=(_run.Wave-1)%10+1;
             int tier=stage==10 ? 4 : stage>=7 ? 3 : stage>=4 ? 2 : 1;
             if (_castleTier==tier) return;
+            _castleTier=tier;
+            _castleUnavailable=false;
+            try { BuildCastle(tier); }
+            catch (System.Exception error) { DisableCastle("build",error); }
+        }
+
+        // A missing decorative frame must not interrupt the shop or stop the next wave.
+        // Skip this tier after a failure. The next tier creates a fresh set of views.
+        private void DisableCastle(string stage,System.Exception error)
+        {
+            _castleUnavailable=true;
+            _fortArt.Clear();
+            if (_castle) _castle.gameObject.SetActive(false);
+            Debug.LogError($"[Siege] Castle {stage} wave={_run.Wave} tier={_castleTier}\n{error}",this);
+        }
+
+        private void BuildCastle(int tier)
+        {
             Clear(_castle);
+            _castle.gameObject.SetActive(true);
             _fires.Clear();
             _banners.Clear();
             _cinders.Clear();
-            _castleTier=tier;
-            _previousCastleHp=_run.CastleHp;
-            _lastBreach=-1;
             var wall=Node(_castle,"CastleTier"+tier,800,450,1600,900);
+            wall.anchoredPosition=Vector2.zero;
+            _fortArt.Clear();
             _court.color=Ink(tier switch { 2=>"#D8D6FF",3=>"#B7AFEA",4=>"#FF9FAC",_=>"#FFFFFF" });
 
             // Keep the lane and deployment area clear. Objects follow the slope of the parapet.
@@ -50,7 +68,6 @@ namespace PokerDungeon.Presentation.Siege
                 _gate=ClipAt(wall,"Gate",76,452,160);
             }
             _gateGlow=Halo(wall,75,478,216,228,tier==4 ? "#FF8B22" : "#B86AFF");
-            _breach=Halo(wall,76,470,369,438,"#FF422900");
 
             if (tier>=2)
             {
@@ -80,6 +97,9 @@ namespace PokerDungeon.Presentation.Siege
                 Fire(27,373,54);
                 Fire(130,373,54);
             }
+            foreach(RectTransform piece in wall)
+                _fortArt.Add((piece,piece.anchoredPosition.x+800));
+            LayoutLandscape();
             for (int i=0;i<(tier==4 ? 22 : (tier-1)*4);i++)
             {
                 float side=2+(i%3)*2;
@@ -120,10 +140,14 @@ namespace PokerDungeon.Presentation.Siege
 
         private void AnimateCastle()
         {
+            if (_castleUnavailable) return;
+            try { TickCastle(); }
+            catch (System.Exception error) { DisableCastle("animate",error); }
+        }
+
+        private void TickCastle()
+        {
             float time=_fxTime;
-            if (_run.CastleHp<_previousCastleHp) _lastBreach=time;
-            _previousCastleHp=_run.CastleHp;
-            Opacity(_breach,.94f-(time-_lastBreach)*2.6f);
             Opacity(_gateGlow,.32f+.16f*Mathf.Sin(time*3.3f));
             if (_castleTier==4) _gate.Loop(time*1.38f);
             for(int i=0;i<_fires.Count;i++) _fires[i].Loop(time*1.92f+i*.37f);
@@ -133,7 +157,7 @@ namespace PokerDungeon.Presentation.Siege
                 float t=Mathf.Repeat(time*(.54f+.09f*(i%4))+i*.615f,1);
                 float x=16+(i*67)%182+16*Mathf.Sin(t*5+i);
                 float y=520-(135+11*(i%11))*t;
-                _cinders[i].anchoredPosition=CanvasPoint(new Vector2(x,y));
+                _cinders[i].anchoredPosition=new Vector2(FortX(x),450-y);
                 _cinders[i].localScale=Vector3.one*Mathf.Sin(Mathf.PI*t);
             }
         }

@@ -18,6 +18,8 @@ namespace PokerDungeon.Application.Siege
         public bool Ally => Clan >= 0;
 
         internal SiegeStats Stats { get; }
+        // Run totals follow the individual, including through Retain and revival.
+        internal int SummonedAt, Dealt, Taken, Blocked, Kills;
         internal bool Front => Ally && !Stats.Back;
         internal double Damage { get; set; }
         internal double PosX { get; set; }
@@ -51,11 +53,17 @@ namespace PokerDungeon.Application.Siege
         internal void Retain()
         {
             Veteran = true;
+            Cooldown = .2;
+            ResetCombat();
+        }
+
+        // Both a fresh summon and a retained ally begin preparation without attack effects.
+        internal void ResetCombat()
+        {
             VeteranCueSent = false;
             Struck = Revived = false;
             ResetPursuit();
             Streak = 0;
-            Cooldown = .2;
             ShieldUntil = Swing = SpawnDelay = 0;
             LastAttack = -10;
         }

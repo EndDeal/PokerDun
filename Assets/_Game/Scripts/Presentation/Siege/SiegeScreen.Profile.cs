@@ -13,6 +13,7 @@ namespace PokerDungeon.Presentation.Siege
         private readonly int[] _seenTraits = new int[4];
         private int _newUnlocks, _seenUnits;
         private bool _profileDirty, _saveFailed;
+        private System.Threading.Tasks.Task<bool> _profileWrite;
 
         private void LoadCodex()
         {
@@ -24,13 +25,15 @@ namespace PokerDungeon.Presentation.Siege
 
         private void RecordDiscoveries()
         {
+            if (Practice) return;
             _profileDirty |= _codex.Observe(_run);
             _seenUnits = _run.Units.Count;
-            FlushProfile();
+            QueueProfile();
         }
 
         private void CaptureCombatProgress()
         {
+            if (Practice || _run.RetryPending) return;
             // Do not write to disk for each hit. Only the wave boundary, pause and exit flush counters.
             for (int c=0; c<4; c++)
             {
@@ -47,16 +50,64 @@ namespace PokerDungeon.Presentation.Siege
                 _seenUnits=_run.Units.Count;
                 _profileDirty |= _codex.Observe(_run);
             }
-            if (_run.Phase!="battle") FlushProfile();
+            if (_run.Phase!="battle") QueueProfile();
         }
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused) FlushProfile();
+            TraceState(paused ? "pause" : "resume");
+            if (!paused) return;
+            InterruptTouches();
+            FlushProfile();
         }
 
+        private void InterruptTouches()
+        {
+            if (!_root) return;
+            if (DraggingArmy) CloseFormation();
+            if (_tip && _getTip!=null) HideTip();
+            foreach (var button in _root.GetComponentsInChildren<SiegeButton>())
+                if (button.CancelPress()) TraceState("cancel "+button.name);
+        }
+
+        private void QueueProfile()
+        {
+            if (!_profileDirty || _codexStore==null) return;
+            _profileWrite=_codexStore.SaveAsync(_codex);
+            _profileDirty=false;
+        }
+
+        private void FinishProfileWrite()
+        {
+            if (_profileWrite==null) return;
+            var write=_profileWrite;
+            // A failed task throws on every GetResult. Consume it once, even on pause.
+            _profileWrite=null;
+            _saveFailed=!CompleteWrite(write,"codex");
+            _profileDirty|=_saveFailed;
+        }
+
+        private bool CompleteWrite(System.Threading.Tasks.Task<bool> write,string kind)
+        {
+            try
+            {
+                if (write.GetAwaiter().GetResult()) return true;
+                TraceState(kind+" write rejected");
+            }
+            catch (Exception error)
+            {
+                TraceState(kind+" "+error.GetType().Name);
+                Debug.LogWarning($"[Siege] {kind} save failed ({error.GetType().Name})",this);
+            }
+            return false;
+        }
+
+        // Joining at pause, teardown and run boundaries cannot race a later save.
         private void FlushProfile()
         {
+            FinishHistoryWrite();
+            if (_historyFailed && _historyStore!=null) _historyFailed=!_historyStore.Save(_history);
+            FinishProfileWrite();
             if (!_profileDirty || _codexStore==null) return;
             _saveFailed=!_codexStore.Save(_codex);
             _profileDirty=_saveFailed;
@@ -75,7 +126,9 @@ namespace PokerDungeon.Presentation.Siege
             _actors.Clear();
             _actorById.Clear();
             _relicIcons.Clear();
+            _unlockRun=null;
             _run=null;
+            _coach=!_learned;
             _paused=_guide=_settings=_confirmQuit=false;
             _speed=1;
             _protectUntil=Time.unscaledTime+.18f;

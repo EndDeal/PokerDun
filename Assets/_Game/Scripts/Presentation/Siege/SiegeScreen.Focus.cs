@@ -20,7 +20,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             var groups=_run.Units.Where(u=>Affected(u,clan)).GroupBy(u=>u.Key)
                 .OrderByDescending(g=>g.Count()).ToArray();
-            if (groups.Length==0) return clan==4 ? "부상자 없음" : "이후 소환하는 몬스터에도 적용";
+            if (groups.Length==0) return clan==4 ? "부상자 없음" : "새로 소환할 아군도 강해져요";
             string roster=string.Join("     ",groups.Take(4).Select(g=>$"{UnitName(g.Key)} {g.Count()}"));
             return groups.Length>4 ? roster+"    외 "+(groups.Length-4)+"종" : roster;
         }

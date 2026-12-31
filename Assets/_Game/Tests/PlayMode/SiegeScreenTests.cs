@@ -29,6 +29,8 @@ namespace PokerDungeon.Tests.PlayMode
             _host = new GameObject(name);
             if (!Object.FindAnyObjectByType<AudioListener>()) _host.AddComponent<AudioListener>();
             var screen = _host.AddComponent<SiegeScreen>();
+            // This fixture drives the regular campaign. SiegePracticeTests covers first launch.
+            typeof(SiegeScreen).GetField("_practiceDone",BindingFlags.Instance | BindingFlags.NonPublic).SetValue(screen,true);
             if (TouchLayout)
             {
                 const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -44,9 +46,11 @@ namespace PokerDungeon.Tests.PlayMode
         private static SiegeRun WithOpening(int seed, int relic, IReadOnlyList<int> previous = null)
         {
             var json = Resources.Load<TextAsset>("SiegeBalance").text;
+            var profile = new SiegeCodex();
+            if (relic == 26 || relic == 28) profile.DiscoverRelic(relic);
             for (int openingSeed = 0; openingSeed <= 1000; openingSeed++)
             {
-                var run = SiegeRun.Create(seed, json, previous, openingSeed);
+                var run = SiegeRun.CreateForProfile(seed, json, previous, profile, openingSeed);
                 if (run.Offer[0] != relic) continue;
                 Debug.Log($"[SiegeOpening] seed={seed}, openingSeed={openingSeed}, relic={relic}");
                 return run;
@@ -78,20 +82,21 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(FindButton("정지"), Is.Null);
             Assert.That(FindButton("계속"), Is.Null);
             foreach (string name in DisplayNames) Assert.That(Ready(name), Is.EqualTo(!TouchLayout), name);
-            var common = new[] { "닫기", "효과음 끔", "첫 안내 켬" };
+            var common = new[] { "닫기", "음악 켬", "효과음 켬", "첫 안내 켬" };
             Capture("Display", TouchLayout ? common : DisplayNames.Concat(common).ToArray());
-            Click("효과음 끔");
+            Click("효과음 켬");
             Click("첫 안내 켬");
             Click("닫기");
             AssertSettingsClosed();
             Assert.That(Ready("게임 시작"), Is.True);
             Click("설정");
-            Assert.That(Ready("효과음 켬"), Is.True);
+            Assert.That(Ready("효과음 끔"), Is.True);
             Assert.That(Ready("첫 안내 끔"), Is.True);
             if (TouchLayout)
             {
                 Click("닫기");
                 Click("게임 시작");
+                Click("쉬움");
                 AssertText("시작 유물 선택");
                 Assert.That(FindButton("설정"), Is.Null);
                 Assert.That(VisibleText(), Does.Not.Contain("유물 효과는 이번 판이 끝날 때까지"));
@@ -123,12 +128,24 @@ namespace PokerDungeon.Tests.PlayMode
         [UnityTest]
         public IEnumerator TitleToSecondWaveThroughVisibleControls()
         {
+            // PNG encoding during the reveal must not skip the staggered-arrival frames.
+            float previous = Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime = 1f / 30;
+                yield return PlayFirstWave();
+            }
+            finally { Time.captureDeltaTime = previous; }
+        }
+
+        private IEnumerator PlayFirstWave()
+        {
             var screen = CreateScreen("Siege PlayMode Test");
             yield return null;
             Assert.That(_canvas, Is.Not.Null);
             var title = _canvas.transform.Find("SafeArea/Overlay/TitleMenu");
             Assert.That(title, Is.Not.Null);
-            var actions = TouchLayout ? new[] { "게임 시작", "도감", "설정" } : new[] { "게임 시작", "도감", "설정", "게임 종료" };
+            var actions = TouchLayout ? new[] { "게임 시작", "연습 전투", "도감", "전적", "설정" } : new[] { "게임 시작", "연습 전투", "도감", "전적", "설정", "게임 종료" };
             Assert.That(title.GetComponentsInChildren<TMP_Text>().Select(label => label.text),
                 Is.EquivalentTo(actions.Append("POKER DUNGEON")));
             var logo = title.GetComponentsInChildren<TMP_Text>().Single(t => t.text == "POKER DUNGEON");
@@ -138,31 +155,46 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(logo.preferredWidth, Is.LessThanOrEqualTo(logo.rectTransform.rect.width));
             Assert.That(_canvas.GetComponentsInChildren<Button>().Select(button => button.name), Is.EquivalentTo(actions));
             var start = (RectTransform)FindButton("게임 시작").transform;
+            var practice = (RectTransform)FindButton("연습 전투").transform;
+            Assert.That(practice.rect.width, Is.EqualTo(start.rect.width));
+            Assert.That(practice.anchoredPosition.x, Is.EqualTo(start.anchoredPosition.x));
+            Assert.That(practice.anchoredPosition.y + practice.rect.yMax, Is.LessThan(start.anchoredPosition.y + start.rect.yMin));
             var settings = (RectTransform)FindButton("설정").transform;
             var book = (RectTransform)FindButton("도감").transform;
             Assert.That(book.parent, Is.EqualTo(title));
-            Assert.That(book.anchoredPosition.x, Is.EqualTo(start.anchoredPosition.x));
-            Assert.That(book.anchoredPosition.y + book.rect.yMax, Is.LessThan(start.anchoredPosition.y + start.rect.yMin));
+            var history = (RectTransform)FindButton("전적").transform;
+            Assert.That(book.anchoredPosition.x + book.rect.xMax, Is.LessThan(history.anchoredPosition.x + history.rect.xMin));
+            Assert.That(book.anchoredPosition.y, Is.EqualTo(history.anchoredPosition.y));
+            Assert.That(book.anchoredPosition.y + book.rect.yMax, Is.LessThan(practice.anchoredPosition.y + practice.rect.yMin));
             Assert.That(settings.anchoredPosition.y + settings.rect.yMax, Is.LessThan(book.anchoredPosition.y + book.rect.yMin));
             Assert.That(start.parent, Is.EqualTo(title));
             Assert.That(settings.parent, Is.EqualTo(title));
-            Assert.That(settings.anchoredPosition.x, Is.EqualTo(start.anchoredPosition.x));
+            Assert.That(settings.anchoredPosition.x, Is.EqualTo(TouchLayout ? start.anchoredPosition.x : book.anchoredPosition.x));
             Assert.That(settings.anchoredPosition.y + settings.rect.yMax,
                 Is.LessThan(start.anchoredPosition.y + start.rect.yMin));
             if (!TouchLayout)
             {
                 var quit = (RectTransform)FindButton("게임 종료").transform;
-                Assert.That(quit.anchoredPosition.y + quit.rect.yMax, Is.LessThan(settings.anchoredPosition.y + settings.rect.yMin));
+                Assert.That(quit.anchoredPosition.x + quit.rect.xMin, Is.GreaterThan(settings.anchoredPosition.x + settings.rect.xMax));
             }
             Capture("Title", actions);
 
             Click("게임 시작");
+            Assert.That(FindButton("Relic0"), Is.Null);
+            Click("쉬움");
             yield return null;
             AssertText("시작 유물 선택");
             Assert.That(VisibleLabel("FirstHint"), Does.Contain("유물"));
             for (var i = 0; i < 3; i++)
                 Assert.That(Ready("Relic" + i), Is.True, $"Relic{i}");
             Capture("Offer", "Relic0", "Relic1", "Relic2");
+            var centerCard = (RectTransform)FindButton("Relic1").transform;
+            var leftCard = (RectTransform)FindButton("Relic0").transform;
+            var rightCard = (RectTransform)FindButton("Relic2").transform;
+            float spacing = centerCard.anchoredPosition.x - leftCard.anchoredPosition.x;
+            Assert.That(rightCard.anchoredPosition.x - centerCard.anchoredPosition.x, Is.EqualTo(spacing).Within(.1f));
+            Assert.That(spacing, Is.GreaterThanOrEqualTo(centerCard.rect.width * 1.2f),
+                "Opening relics need at least a fifth of a card of clear space between choices.");
             for (int i=0;i<3;i++)
             {
                 var card = FindButton("Relic"+i).transform;
@@ -183,6 +215,7 @@ namespace PokerDungeon.Tests.PlayMode
             }
             AssertText("2세트");
             AssertText("4세트");
+            AssertText("6세트");
             Assert.That(Ready("Relic0"),Is.True);
             CaptureEffect("SynergyHint","Relic0","Relic1","Relic2");
             ExecuteEvents.Execute(badge.gameObject,hover,ExecuteEvents.pointerExitHandler);
@@ -298,17 +331,17 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(VisibleText(), Does.Not.Contain("VS"));
             Assert.That(VisibleLabel("FirstHint"), Does.Contain("자동 전투").And.Contain("물약"));
             AssertMana(run.Mana);
-            Capture("Battle", "설정", "1배속");
+            Capture("Battle", "설정", "일시정지", "1배속");
 
             Click("설정");
             yield return null;
             Assert.That(Ready("닫기"), Is.True);
             Assert.That(Ready("정지"), Is.True);
-            Assert.That(Ready("효과음 끔"), Is.True);
+            Assert.That(Ready("효과음 켬"), Is.True);
             AssertText("정지");
-            AssertText("효과음 끔");
+            AssertText("효과음 켬");
             Assert.That(Ready("첫 안내 켬"), Is.True);
-            var options = new[] { "닫기", "정지", "효과음 끔", "첫 안내 켬" };
+            var options = new[] { "닫기", "정지", "음악 켬", "효과음 켬", "첫 안내 켬" };
             foreach (string name in DisplayNames) Assert.That(Ready(name), Is.EqualTo(!TouchLayout));
             Assert.That(Ready("게임 종료"), Is.EqualTo(!TouchLayout));
             Capture("Settings", TouchLayout ? options : options.Concat(DisplayNames).Append("게임 종료").ToArray());
@@ -329,11 +362,11 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(FindButton("첫 안내 켬"), Is.Null);
             Click("첫 안내 끔");
             Assert.That(Ready("첫 안내 켬"), Is.True);
-            Click("효과음 끔");
+            Click("효과음 켬");
             yield return null;
-            Assert.That(Ready("효과음 켬"), Is.True);
-            AssertText("효과음 켬");
-            Assert.That(FindButton("효과음 끔"), Is.Null);
+            Assert.That(Ready("효과음 끔"), Is.True);
+            AssertText("효과음 끔");
+            Assert.That(FindButton("효과음 켬"), Is.Null);
             Click("정지");
             yield return null;
             AssertSettingsClosed();
@@ -341,7 +374,7 @@ namespace PokerDungeon.Tests.PlayMode
 
             Click("설정");
             yield return null;
-            Assert.That(Ready("효과음 켬"), Is.True);
+            Assert.That(Ready("효과음 끔"), Is.True);
             AssertText("계속");
             Click("계속");
             yield return null;
@@ -357,9 +390,13 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator SeededMarketsSurvivorsVictoryRestartAndCastleLoss()
+        public IEnumerator SeededMarketsSurvivorsVictoryRestartAndArmyDefeat()
         {
             var screen = CreateScreen("Siege Seeded PlayMode Test");
+            // Both seeded campaigns use Normal. The retry menu enforces the profile's unlocks.
+            var book = (SiegeCodex)typeof(SiegeScreen).GetField("_codex",
+                BindingFlags.Instance | BindingFlags.NonPublic).GetValue(screen);
+            Assert.That(book.CompleteDifficulty(0), Is.True);
             // Advance only the simulation. Rebuild the screen at checkpoints without a second Update tick.
             screen.enabled = false;
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -400,10 +437,10 @@ namespace PokerDungeon.Tests.PlayMode
                             AssertManaLabel(FindButton("Relic" + slot), "ManaCost", run.RelicPrice(run.Offer[slot]));
                         if (victory && wave == 5)
                         {
-                            Assert.That(run.Offer, Is.EqualTo(new[] { 5, 39, 36 }));
+                            Assert.That(run.Offer, Is.EqualTo(new[] { 22, 37, 25 }));
                             Assert.That(run.SaleSlot, Is.EqualTo(1));
                             AssertText("-25%");
-                            var prices = new[] { 70, 37, 60 };
+                            var prices = new[] { 40, 33, 35 };
                             for (int i = 0; i < prices.Length; i++)
                             {
                                 var name = "Relic" + i;
@@ -423,13 +460,15 @@ namespace PokerDungeon.Tests.PlayMode
                             Assert.That(run.Phase, Is.EqualTo("offer"));
                             Assert.That(run.Mana, Is.EqualTo(mana));
                             TapControl(offer, middle, false);
-                            Assert.That(run.Relics, Is.EqualTo(new[] { 43, 5 }));
-                            Assert.That(run.Mana, Is.EqualTo(mana - 70));
+                            Assert.That(run.Relics, Is.EqualTo(new[] { 43, 22 }));
+                            Assert.That(run.Mana, Is.EqualTo(mana - 40));
+                            Assert.That(_canvas.GetComponentsInChildren<Image>().Single(t=>t.name=="Merchant").sprite.texture.name,
+                                Is.EqualTo("MerchantTalk"),"The merchant responds to the purchase.");
                         }
                         else if (victory)
                         {
                             Assert.That(run.EliteReward,Is.False);
-                            if (wave==10) Assert.That(run.Offer,Is.EqualTo(new[] { 8, 33, 37 }));
+                            if (wave==10) Assert.That(run.Offer,Is.EqualTo(new[] { 33, 56, 20 }));
                             Assert.That(run.Relics.Intersect(run.Offer),Is.Empty);
                             var item=run.Offer[0];
                             int price=run.RelicPrice(item);
@@ -484,17 +523,17 @@ namespace PokerDungeon.Tests.PlayMode
                         };
                         Assert.That(plan, Does.Contain($"{name} ×{group.Count()}"));
                     }
-                    AssertText($"WAVE  {wave:00} / 50");
+                    AssertText($"라운드  {wave:00} / 50");
                     if (wave % 10 == 9)
                     {
                         AssertUnopenedHand();
-                        AssertText($"다음 웨이브에 {BossTitle(wave + 1)} 등장");
+                        AssertText($"다음 라운드에 {BossTitle(wave + 1)} 등장");
                         Capture(wave == 9 ? "Preview" : "Preview" + (wave + 1),
                             "Card0", "Card1", "Card2", "Card3", "Card4", "족보", "한 번에 공개");
                     }
                     else if (wave % 10 == 0)
                     {
-                        Assert.That(VisibleText(), Does.Not.Contain("다음 웨이브에"));
+                        Assert.That(VisibleText(), Does.Not.Contain("다음 라운드에"));
                         AssertText(BossTitle(wave));
                         Assert.That(plan, Does.Contain(BossTitle(wave)));
                     }
@@ -547,6 +586,7 @@ namespace PokerDungeon.Tests.PlayMode
                     }
                     else Click("한 번에 공개");
                     Assert.That(run.Phase, Is.EqualTo("prepare"));
+                    Assert.That(VisibleLabel("Survivors"),Is.EqualTo($"아군 {run.Units.Count(u=>u.Ally && u.Hp>0)}마리"));
                     if (victory && (wave%5!=4 || run.Mana >= run.UpgradeCost(3)+70))
                     {
                         // A focused strategy wins with this opening. The distributed route is covered in EditMode.
@@ -586,7 +626,7 @@ namespace PokerDungeon.Tests.PlayMode
                         var rows = _canvas.GetComponentsInChildren<TMP_Text>()
                             .Where(t => t.name.StartsWith("SynergyRow") && t.isActiveAndEnabled).ToArray();
                         Assert.That(rows.Length, Is.EqualTo(Enumerable.Range(0,8).Count(t=>run.SynergyCount(t)>0)));
-                        Assert.That(rows.Select(r=>System.Math.Min(4,run.SynergyCount(r.name.Last()-'0'))), Is.Ordered.Descending);
+                        Assert.That(rows.Select(r=>System.Math.Min(6,run.SynergyCount(r.name.Last()-'0'))), Is.Ordered.Descending);
                         for (int tag = 0; tag < tags.Length; tag++)
                         {
                             int count = run.SynergyCount(tag);
@@ -597,18 +637,23 @@ namespace PokerDungeon.Tests.PlayMode
                             Assert.That(root.Find("Tier4").GetComponent<TMP_Text>().text,Is.EqualTo("4"));
                             Assert.That(root.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="Count").text,Is.EqualTo(count.ToString()));
                             Assert.That(root.Find("ActiveTier2")!=null,Is.EqualTo(count>=2 && count<4));
-                            Assert.That(root.Find("ActiveTier4")!=null,Is.EqualTo(count>=4));
+                            Assert.That(root.Find("Tier6").GetComponent<TMP_Text>().text,Is.EqualTo("6"));
+                            Assert.That(root.Find("ActiveTier4")!=null,Is.EqualTo(count>=4 && count<6));
+                            Assert.That(root.Find("ActiveTier6")!=null,Is.EqualTo(count>=6));
                             row.ForceMeshUpdate();
                             Assert.That(row.isTextOverflowing, Is.False, row.name);
                             Assert.That(row.text, Is.EqualTo(tags[tag]));
                         }
-                        Assert.That(run.SynergyCount(5),Is.GreaterThanOrEqualTo(4));
+                        // The opening path reaches the four-piece Beast bonus by 30, then Time by 50.
+                        Assert.That(run.SynergyCount(0), Is.EqualTo(wave == 30 ? 5 : 6));
+                        Assert.That(run.SynergyCount(6), Is.EqualTo(wave == 30 ? 3 : 5));
                         Capture(wave == 30 ? "MidBossPrepare" : "FinalPrepare","전투 시작","족보");
                     }
                     var sizes = ActorSizes();
                     Click("전투 시작");
                     Assert.That(ActorSizes(), Is.EquivalentTo(sizes), $"Wave {wave} changed sprite sizes");
                     Assert.That(run.Phase, Is.EqualTo("battle"));
+                    Assert.That(VisibleLabel("Survivors"),Is.EqualTo($"아군 {run.Survivors}마리"));
                     if (victory && (wave == 4 || wave == 7 || wave == 10))
                     {
                         AssertCastleTier(wave);
@@ -627,15 +672,16 @@ namespace PokerDungeon.Tests.PlayMode
                         run.Tick(1f / 60f);
                     Assert.That(run.Phase, Is.Not.EqualTo("battle"), $"Seed {seed}, wave {wave}");
                     redraw.Invoke(screen, null);
-                    if (wave % 10 == 0 && run.Phase!="lost")
+                    if (wave % 10 == 0 && wave < 50 && run.Phase!="lost")
                     {
                         yield return null;
                         Assert.That(run.EliteReward,Is.True);
                         AssertText(BossTitle(wave) + " 보상");
-                        AssertText(wave==50 ? "이번 판 결과에 추가" : "무료 선택");
+                        AssertText("무료 선택");
                         Assert.That(run.Offer.Distinct().Count(),Is.EqualTo(3));
                         Assert.That(run.Offer.Intersect(run.Relics),Is.Empty);
-                        if(run.Relics.Any(id=>id>=40)) Assert.That(run.Offer.All(id=>id<40),Is.True);
+                        if (run.Relics.Any(id => id is >= 40 and <= 47))
+                            Assert.That(run.Offer.Any(id => id is >= 40 and <= 47), Is.False);
                         Assert.That(FindButton("지나가기"),Is.Null);
                         Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(t=>t.name=="ManaCost"),Is.False);
                         var chest=_canvas.GetComponentsInChildren<Image>().Single(t=>t.name=="RewardChest");
@@ -647,7 +693,7 @@ namespace PokerDungeon.Tests.PlayMode
                         Assert.That(run.Mana,Is.EqualTo(before));
                         Assert.That(run.Relics.Last(),Is.EqualTo(chosen));
                         Assert.That(run.EliteReward,Is.False);
-                        Assert.That(run.Phase,Is.EqualTo(wave==50 ? "won" : "draw"));
+                        Assert.That(run.Phase,Is.EqualTo("draw"));
                     }
                 }
 
@@ -655,14 +701,18 @@ namespace PokerDungeon.Tests.PlayMode
                 if (victory)
                 {
                     Assert.That(run.Phase, Is.EqualTo("won"));
-                    Assert.That(run.CastleHp, Is.EqualTo(100));
-                    Assert.That(run.Mana, Is.EqualTo(163));
+                    Assert.That(run.Survivors, Is.Positive);
+                    Assert.That(run.Survivors, Is.EqualTo(run.Units.Count(u=>u.Ally && u.Hp>0)));
+                    Assert.That(run.Mana, Is.EqualTo(455));
                     Assert.That(run.Wave,Is.EqualTo(50));
-                    Assert.That(run.Relics.Distinct().Count(),Is.EqualTo(16));
-                    Assert.That(run.Relics,Does.Contain(9));
+                    Assert.That(run.Relics.Distinct().Count(),Is.EqualTo(15));
+                    Assert.That(run.EliteReward,Is.False);
+                    Assert.That(run.Offer,Is.Empty);
+                    Assert.That(FindButton("Relic0"),Is.Null);
+                    Assert.That(run.Relics, Has.No.Member(9));
                     AssertText("최종 보스 처치");
-                    AssertText("웨이브  50 / 50");
-                    AssertText("남은 성 체력  100");
+                    AssertText("라운드  50 / 50");
+                    AssertText($"생존 아군  {run.Survivors}마리");
                     var icons=_canvas.GetComponentsInChildren<SiegePointer>().Where(x=>x.name.StartsWith("ResultRelic")).ToArray();
                     Assert.That(icons,Has.Length.EqualTo(run.Relics.Count));
                     var last=icons.Single(x=>x.name=="ResultRelic"+run.Relics.Last());
@@ -677,12 +727,19 @@ namespace PokerDungeon.Tests.PlayMode
                     Capture("Win", results);
                     Click("다시 도전");
                     yield return null;
+                    Assert.That(model.GetValue(screen), Is.Null);
+                    AssertText("난이도 선택");
+                    Assert.That(Ready("보통"), Is.True);
+                    Click("보통");
+                    yield return null;
                     var restart = (SiegeRun)model.GetValue(screen);
                     Assert.That(restart, Is.Not.SameAs(run));
+                    Assert.That(restart.Difficulty, Is.EqualTo(run.Difficulty));
+                    Assert.That(restart.Opening.Intersect(run.Opening), Is.Empty);
                     Assert.That(restart.Wave, Is.EqualTo(1));
                     Assert.That(restart.Phase, Is.EqualTo("offer"));
                     Assert.That(restart.Relics, Is.Empty);
-                    Assert.That(restart.CastleHp, Is.EqualTo(100));
+                    Assert.That(restart.Survivors, Is.Zero);
                     Assert.That(restart.Mana, Is.EqualTo(80));
                     AssertCastleTier(1);
                     AssertText("시작 유물 선택");
@@ -693,9 +750,11 @@ namespace PokerDungeon.Tests.PlayMode
                 else
                 {
                     Assert.That(run.Phase, Is.EqualTo("lost"));
-                    Assert.That(run.CastleHp==0 || run.Wave%10==0,Is.True);
+                    Assert.That(run.Survivors,Is.Zero);
+                    Assert.That(run.Units.Any(u=>u.Ally && u.Hp>0),Is.False);
                     Assert.That(run.Mana, Is.GreaterThan(80));
-                    AssertText(run.CastleHp==0 ? "마왕성 함락" : BossTitle(run.Wave)+" 탈출");
+                    AssertText("아군 전멸");
+                    AssertText("생존 아군  0마리");
                     Assert.That(Ready("다시 도전"), Is.True);
                     Capture("Lose", results);
                     Click("타이틀");
@@ -737,9 +796,9 @@ namespace PokerDungeon.Tests.PlayMode
             var redraw = type.GetMethod("Redraw", flags);
             var animate = type.GetMethod("Animate", flags);
             var clock = type.GetField("_clock", flags);
-            foreach (int seed in new[] { 678, 794 })
+            foreach (int seed in new[] { 32, 794 })
             {
-                bool king = seed == 678;
+                bool king = seed == 32;
                 int targetWave = king ? 20 : 2;
                 string kind = king ? "cleave" : "breath";
                 var screen = CreateScreen($"Siege skill {seed}");
@@ -782,7 +841,7 @@ namespace PokerDungeon.Tests.PlayMode
                 }
                 Assert.That(signaled, Is.True, $"Seed {seed} never emitted {kind}");
                 Assert.That(run.Phase, Is.EqualTo("battle"));
-                AssertText(king ? "왕의 일격" : "화염 숨결");
+                AssertText(king ? "왕의 일격" : "서리 숨결");
                 Assert.That(_canvas.GetComponentsInChildren<SiegeFlash>().Any(f => f.isActiveAndEnabled), Is.True);
                 Capture(king ? "King" : "Breath", "설정", "1배속");
                 if (king) yield return CaptureCrownDrop(run, actor);
@@ -890,6 +949,8 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(SummonCircles(), Is.Empty);
             Assert.That(_canvas.GetComponentsInChildren<Transform>().Count(t=>t.name=="GradeAura"),Is.EqualTo(army.Length));
             var beast = army.First(img => img.name == "Units/h2");
+            Assert.That(beast.rectTransform.localScale.x, Is.EqualTo(1.02f).Within(.001f));
+            Assert.That(beast.rectTransform.pivot, Is.EqualTo(new Vector2(.5f, 0)));
             var sheet = Resources.Load<Texture2D>("SiegeArt/Idle/h2");
             Assert.That(sheet, Is.Not.Null);
             Assert.That(beast.sprite.texture, Is.SameAs(sheet));
@@ -1058,11 +1119,407 @@ namespace PokerDungeon.Tests.PlayMode
             var marker = effects.Find("CriticalDamage");
             Assert.That(marker, Is.Not.Null);
             var value = marker.GetComponent<TMP_Text>();
-            Assert.That(value.text, Is.EqualTo("-12!"));
+            Assert.That(value.text, Is.EqualTo("-9!"));
             Assert.That(value.fontSize, Is.GreaterThan(30f));
             Assert.That(value.raycastTarget, Is.False);
             Assert.That(VisibleText(), Does.Not.Match(@"(?m)^치명타$"));
             CaptureEffect("Critical", "설정", "1배속");
+        }
+
+        private static void AssertCardMarks(Component root, string faceName, string used, string sources)
+        {
+            var faces=root.GetComponentsInChildren<Image>().Where(img=>img.name==faceName).ToArray();
+            Assert.That(faces.Length, Is.EqualTo(5));
+            Assert.That(root.GetComponentsInChildren<Image>().Count(img=>img.name=="RankBorder"), Is.EqualTo(used.Length));
+            for(int i=0;i<faces.Length;i++)
+            {
+                var face=faces[i].rectTransform;
+                int index=face.GetSiblingIndex();
+                var frame=index>0 ? face.parent.GetChild(index-1) as RectTransform : null;
+                bool framed=frame && frame.name=="RankBorder";
+                string context=$"{root.name} {faceName} {i}";
+                Assert.That(framed,Is.EqualTo(used.Contains(i.ToString())),context);
+                if(framed)
+                {
+                    Assert.That(frame.anchoredPosition,Is.EqualTo(face.anchoredPosition),context);
+                    Assert.That(frame.sizeDelta.x,Is.GreaterThan(face.sizeDelta.x),context);
+                    Assert.That(frame.sizeDelta.y,Is.GreaterThan(face.sizeDelta.y),context);
+                    var gold=frame.GetComponent<Image>().color;
+                    Assert.That(gold.r>gold.g && gold.g>gold.b && gold.a>.95f,Is.True,context);
+                }
+                var diamond=face.Find("SummoningSuit");
+                Assert.That(diamond!=null,Is.EqualTo(sources.Contains(i.ToString())),context);
+                if(diamond) Assert.That(diamond.localEulerAngles.z,Is.EqualTo(45f).Within(.01f),context);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NinthBattleOpensTenthShopAndEliteBattleWithoutForcedRedraw()
+        {
+            var run=WithOpening(678,43);
+            run.Choose(43);
+            for(int wave=1;wave<9;wave++)
+            {
+                if(run.IsMarket)
+                {
+                    Assert.That(run.BuyRelic(run.Offer[0]),Is.True);
+                    run.Choose(-1);
+                }
+                run.Reveal(-1);
+                if(run.Mana>=run.UpgradeCost(3)+(wave%5==4?70:0)) run.Upgrade(3);
+                run.Fight();
+                run.Tick(120f);
+            }
+            Assert.That(run.Wave,Is.EqualTo(9));
+            ShowRun(run);
+            yield return null;
+            for (int wave=9;wave<=10;wave++)
+            {
+                if(wave==10)
+                {
+                    Assert.That(run.IsMarket,Is.True);
+                    AssertText("보부상의 유물");
+                    Assert.That(Ready("지나가기"),Is.True);
+                    Assert.That(_canvas.transform.Find("SafeArea/Castle/CastleTier4/Eclipse"),Is.Not.Null);
+                    Capture("TenthShop","지나가기","Relic0","Relic1","Relic2");
+                    Click("Relic0");
+                    Assert.That(run.BoughtRelic,Is.True);
+                    Click("계속");
+                }
+                Assert.That(run.Phase,Is.EqualTo("draw"));
+                Click("한 번에 공개");
+                yield return new WaitForSecondsRealtime(.25f);
+                if(run.Mana>=run.UpgradeCost(3)+(wave==9?70:0)) Click("♠ 악마");
+                yield return new WaitForSecondsRealtime(.25f);
+                if(wave==10) Capture("TenthReady","전투 시작","족보");
+                Click("전투 시작");
+                if(Ready("1배속")) Click("1배속");
+                float limit=Time.realtimeSinceStartup+55;
+                while(run.Phase=="battle" && Time.realtimeSinceStartup<limit) yield return null;
+                Assert.That(run.Phase,Is.EqualTo("offer"),"W"+wave+" did not resolve to an offer");
+                yield return null;
+            }
+            Assert.That(run.EliteReward,Is.True);
+            Capture("TenthPrize","Relic0","Relic1","Relic2");
+            Click("Relic0");
+            yield return null;
+            Assert.That(run.Wave,Is.EqualTo(11));
+            Assert.That(Ready("한 번에 공개"),Is.True);
+        }
+
+        // Use the same decisions without presentation for an independent check of the shop and next hand.
+        private static SiegeRun ReachCastleShopRoute(int wave)
+        {
+            var state=WithOpening(678,43);
+            state.Choose(43);
+            for(int w=1;w<wave;w++)
+            {
+                if(state.IsMarket)
+                {
+                    Assert.That(state.BuyRelic(state.Offer[0]),Is.True);
+                    state.Choose(-1);
+                }
+                state.Reveal(-1);
+                if(state.Mana>=state.UpgradeCost(3)+(w%5==4?70:0)) state.Upgrade(3);
+                state.Fight();
+                state.Tick(120f);
+                Assert.That(state.Wave,Is.EqualTo(w+1));
+            }
+            return state;
+        }
+
+        [UnityTest]
+        public IEnumerator SellingAStoredBottleRequiresConfirmationAndNeverRestocksIt()
+        {
+            var run=ReachCastleShopRoute(10);
+            ShowRun(run);
+            yield return null;
+            IEnumerator Tap(string name)
+            {
+                var button=(SiegeButton)FindButton(name);
+                Assert.That(button,Is.Not.Null,name);
+                Assert.That(button.IsInteractable(),Is.True,name);
+                yield return UntilSpendReady(button);
+                TapControl(button,((RectTransform)button.transform).rect.height*.5f,false);
+                yield return null;
+            }
+            int before=run.Mana, price=run.PotionPriceAt(1);
+            var owned=run.PotionAt(0);
+            var second=run.ShopPotionAt(1);
+            yield return Tap("물약 구매 2");
+            Assert.That(run.Potions,Is.EqualTo(2));
+            Assert.That(run.PotionAt(1),Is.EqualTo(second));
+            yield return Tap("물약 판매 2");
+            AssertText("+15");
+            Capture("SellConfirm","판매 확정","취소");
+            Click("물약 구매 3");
+            Assert.That(run.Mana,Is.EqualTo(before-price));
+            yield return Tap("취소");
+            Assert.That(run.PotionAt(1),Is.EqualTo(second));
+            Assert.That(run.Mana,Is.EqualTo(before-price));
+            yield return Tap("물약 판매 2");
+            var stale=FindButton("판매 확정");
+            yield return Tap("판매 확정");
+            if (stale) stale.onClick.Invoke();
+            Assert.That(run.PotionAt(0),Is.EqualTo(owned));
+            Assert.That(run.Potions,Is.EqualTo(1));
+            Assert.That(run.Mana,Is.EqualTo(before-price+15));
+            AssertMana(run.Mana);
+            Assert.That(Ready("물약 구매 2"),Is.False);
+            Assert.That(FindButton("물약 판매 2"),Is.Null);
+            var third=run.ShopPotionAt(2);
+            yield return Tap("물약 구매 3");
+            Assert.That(run.PotionAt(1),Is.EqualTo(third));
+            Assert.That(run.PotionAt(0),Is.EqualTo(owned));
+            yield return Tap("계속");
+            Assert.That(run.Phase,Is.EqualTo("draw"));
+            Assert.That(FindButton("물약 판매 1"),Is.Null);
+            Object.Destroy(_host);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NinthBattleStillOpensTenthShopWhenCastleGateFails()
+        {
+            var expected=ReachCastleShopRoute(10);
+            var run=ReachCastleShopRoute(9);
+            ShowRun(run);
+            yield return null;
+            Click("한 번에 공개");
+            yield return new WaitForSecondsRealtime(.25f);
+            if(run.Mana>=run.UpgradeCost(3)+70) Click("♠ 악마");
+            yield return new WaitForSecondsRealtime(.25f);
+            Click("전투 시작");
+            if(Ready("1배속")) Click("1배속");
+            Assert.That(run.Phase,Is.EqualTo("battle"));
+
+            // Gate is first read after Eclipse on entering wave 10. No forced redraw or phase change.
+            var strips=(Dictionary<string,Sprite[]>)typeof(SiegeScreen)
+                .GetField("_strips",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(_host.GetComponent<SiegeScreen>());
+            const string gate="Fx/Gate";
+            strips.Add(gate,System.Array.Empty<Sprite>());
+            try
+            {
+                LogAssert.Expect(LogType.Error,new Regex(@"\[Siege\] Castle build wave=10\b"));
+                float limit=Time.realtimeSinceStartup+55;
+                while(run.Phase=="battle" && Time.realtimeSinceStartup<limit) yield return null;
+                yield return null;
+                Assert.That(run.Wave,Is.EqualTo(10));
+                Assert.That(run.IsMarket,Is.True);
+                Assert.That(run.Offer,Is.EqualTo(expected.Offer));
+                Assert.That(run.Relics,Is.EqualTo(expected.Relics));
+                Assert.That(run.Mana,Is.EqualTo(expected.Mana));
+                AssertMana(expected.Mana);
+                AssertText("보부상의 유물");
+                var buttons=_canvas.GetComponentsInChildren<Button>();
+                for(int i=0;i<3;i++)
+                {
+                    var card=buttons.Single(b=>b.name=="Relic"+i);
+                    AssertManaLabel(card,"ManaCost",expected.RelicPrice(expected.Offer[i]));
+                }
+                var skip=(SiegeButton)buttons.Single(b=>b.name=="지나가기");
+                Assert.That(skip.IsInteractable(),Is.True);
+                yield return UntilSpendReady(skip);
+                TapControl(skip,((RectTransform)skip.transform).rect.height*.5f,false);
+                expected.Choose(-1);
+                yield return null;
+                Assert.That(run.Phase,Is.EqualTo("draw"));
+                Assert.That(run.Wave,Is.EqualTo(10));
+                Assert.That(FindButton("지나가기"),Is.Null);
+                Assert.That(FindButton("Relic0"),Is.Null);
+                Assert.That(run.Mana,Is.EqualTo(expected.Mana));
+                Assert.That(run.Relics,Is.EqualTo(expected.Relics));
+                AssertMana(expected.Mana);
+                var backs=_canvas.GetComponentsInChildren<Button>().Where(b=>b.name.StartsWith("Card"));
+                Assert.That(backs.Select(b=>b.name),Is.EquivalentTo(new[]{"Card0","Card1","Card2","Card3","Card4"}));
+                Click("한 번에 공개");
+                expected.Reveal(-1);
+                Assert.That(run.Cards,Is.EqualTo(expected.Cards));
+                Assert.That(run.Summons,Is.EqualTo(expected.Summons));
+                Assert.That(run.Units.Select(u=>u.Id),Is.EqualTo(expected.Units.Select(u=>u.Id)));
+                Assert.That(run.Mana,Is.EqualTo(expected.Mana));
+                Assert.That(run.Relics,Is.EqualTo(expected.Relics));
+                Assert.That(Faces().Length,Is.EqualTo(5));
+                yield return null;
+            }
+            finally { strips.Remove(gate); }
+        }
+
+        [UnityTest]
+        public IEnumerator TenthShopFallbackKeepsPurchasesAndHandAfterMerchantFailsTwice()
+        {
+            IEnumerator TapShop(SiegeButton button)
+            {
+                Assert.That(button,Is.Not.Null);
+                Assert.That(button.IsInteractable(),Is.True,button.name);
+                yield return UntilSpendReady(button);
+                TapControl(button,((RectTransform)button.transform).rect.height*.5f,false);
+            }
+
+            // Each new screen gets exactly two failed render attempts, then a single user action.
+            foreach(string action in new[]{"구매","지나가기","화면 다시 표시"})
+            {
+                var run=ReachCastleShopRoute(10);
+                var expected=ReachCastleShopRoute(10);
+                void CheckState()
+                {
+                    Assert.That(run.Wave,Is.EqualTo(10),action);
+                    Assert.That(run.Phase,Is.EqualTo(expected.Phase),action);
+                    Assert.That(run.Offer,Is.EqualTo(expected.Offer),action);
+                    Assert.That(run.Mana,Is.EqualTo(expected.Mana),action);
+                    Assert.That(run.Relics,Is.EqualTo(expected.Relics),action);
+                    Assert.That(run.BoughtRelic,Is.EqualTo(expected.BoughtRelic),action);
+                    Assert.That(run.Potions,Is.EqualTo(expected.Potions),action);
+                }
+
+                var screen=CreateScreen("Failed merchant "+action);
+                var strips=(Dictionary<string,Sprite[]>)typeof(SiegeScreen)
+                    .GetField("_strips",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(screen);
+                const string path="Fx/MerchantWave";
+                strips.Add(path,System.Array.Empty<Sprite>());
+                try
+                {
+                    for(int attempt=1;attempt<=2;attempt++)
+                        LogAssert.Expect(LogType.Error,new Regex($@"\[Siege\] Redraw attempt={attempt} wave=10 phase=offer\b"));
+                    BindRun(screen,run);
+                    yield return null;
+                    CheckState();
+                    AssertText($"보유 마력 {expected.Mana}");
+                    Assert.That(Ready("화면 다시 표시") && Ready("지나가기"),Is.True);
+                    var wares=_canvas.GetComponentsInChildren<SiegeButton>()
+                        .Where(b=>Regex.IsMatch(b.name,@"마력 \d+$")).ToArray();
+                    Assert.That(wares.Length,Is.EqualTo(6));
+                    for(int i=0;i<3;i++)
+                        Assert.That(wares[i].name,Does.EndWith("마력 "+expected.RelicPrice(expected.Offer[i])));
+                    for(int i=0;i<3;i++) Assert.That(wares[i+3].name,Does.EndWith("마력 "+expected.PotionPriceAt(i)));
+
+                    // Restoring the asset must not trigger a command or change stock on its own.
+                    strips.Remove(path);
+                    yield return TapShop(action=="구매" ? wares[0] : (SiegeButton)FindButton(action));
+                    if(action=="구매") Assert.That(expected.BuyRelic(expected.Offer[0]),Is.True);
+                    if(action!="지나가기")
+                    {
+                        yield return null;
+                        CheckState();
+                        Assert.That(FindButton("화면 다시 표시"),Is.Null);
+                        AssertText("보부상의 유물");
+                        AssertMana(expected.Mana);
+                        Assert.That(FindButton("Relic0").IsInteractable(),Is.EqualTo(action!="구매"));
+                        yield return TapShop((SiegeButton)FindButton(action=="구매" ? "계속" : "지나가기"));
+                    }
+                    expected.Choose(-1);
+                    yield return null;
+                    CheckState();
+                    AssertUnopenedHand();
+                    AssertMana(expected.Mana);
+                    Assert.That(FindButton("화면 다시 표시"),Is.Null);
+                    Click("한 번에 공개");
+                    expected.Reveal(-1);
+                    CheckState();
+                    Assert.That(run.Cards,Is.EqualTo(expected.Cards));
+                    Assert.That(run.Summons,Is.EqualTo(expected.Summons));
+                    Assert.That(Faces().Length,Is.EqualTo(5));
+                }
+                finally
+                {
+                    if(strips.TryGetValue(path,out var frames) && frames.Length==0) strips.Remove(path);
+                    Object.Destroy(_host);
+                }
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator GoldFramesFollowTheWholeHandAndDiamondsOnlyMarkSummoningCards()
+        {
+            var screen=CreateScreen("Hand markings");
+            const BindingFlags flags=BindingFlags.NonPublic | BindingFlags.Instance;
+            var hand=typeof(SiegeRun).GetField("_hand",flags);
+            var json=Resources.Load<TextAsset>("SiegeBalance").text;
+            // Guide examples use the indicated positions. The wheel must pick 5 and 4, never Ace.
+            string[] ranks={"AK952","77Q93","KK773","888J2","56789","KJ752","777KK","9999A","56789","TJQKA","A2345"};
+            string[] used={"0","01","0123","012","01234","01234","01234","0123","01234","01234","01234"};
+            string[] sources={"0","0","02","0","34","0","03","0","0","0","34"};
+            for(int r=0;r<ranks.Length;r++)
+            {
+                int expected=r==10 ? 4 : r;
+                string suits=r is 5 or 8 or 9 ? "hhhhh" : "shcds";
+                var cards=ranks[r].Select((v,i)=>v.ToString()+suits[i]).ToArray();
+                var run=SiegeRun.Create(2,json);
+                run.Choose(run.Offer[0]);
+                hand.SetValue(run,cards);
+                BindRun(screen,run);
+                if(r==2)
+                {
+                    foreach(int slot in new[]{1,0,3,2}) Click("Card"+slot);
+                    var tray=_canvas.transform.Find("SafeArea/Controls");
+                    Assert.That(tray.GetComponentsInChildren<Image>().Count(img=>img.name=="RankBorder"),Is.EqualTo(4));
+                    Assert.That(tray.GetComponentsInChildren<Image>().Count(img=>img.name=="SummoningSuit"),Is.EqualTo(2));
+                    Click("Card4");
+                    yield return WaitForTurn(run);
+                }
+                else Click("한 번에 공개");
+                Assert.That(run.Rank,Is.EqualTo(expected),ranks[r]);
+                Assert.That(run.SummonCards,Is.EquivalentTo(sources[r].Select(i=>cards[i-'0'])),ranks[r]);
+                AssertCardMarks(_canvas.transform.Find("SafeArea/Controls"),"Face",used[r],sources[r]);
+                AssertCardMarks(_canvas.transform.Find("SafeArea/Arrival"),"ResultCard",used[r],sources[r]);
+                yield return null;
+                if(r==4)
+                {
+                    yield return new WaitForSecondsRealtime(.95f);
+                    Capture("StraightFive","전투 시작","족보");
+                }
+            }
+            Click("족보");
+            for(int r=0;r<10;r++) AssertCardMarks(FindButton("Rank"+r),"Example",used[r],sources[r]);
+        }
+
+        [UnityTest]
+        public IEnumerator RevealedFacesDoNotRaiseTooltipsUnderAStationaryPointer()
+        {
+            var run=WithOpening(2,29);
+            run.Choose(29);
+            ShowRun(run);
+            yield return null;
+            var hint=_canvas.transform.Find("SafeArea/Hint");
+            var pointer=new PointerEventData(EventSystem.current){button=PointerEventData.InputButton.Left};
+            var hits=new List<RaycastResult>();
+            var cast=_canvas.GetComponent<GraphicRaycaster>();
+            int open=0;
+            foreach(int i in new[]{2,0,1,3})
+            {
+                var button=FindButton("Card"+i);
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,button.transform.position);
+                Click("Card"+i);
+                yield return null;
+                hits.Clear();
+                cast.Raycast(pointer,hits);
+                Assert.That(hits,Is.Not.Empty);
+                var hit=hits[0].gameObject;
+                ExecuteEvents.ExecuteHierarchy(hit,pointer,ExecuteEvents.pointerEnterHandler);
+                ExecuteEvents.ExecuteHierarchy(hit,pointer,ExecuteEvents.pointerMoveHandler);
+                ExecuteEvents.ExecuteHierarchy(hit,pointer,ExecuteEvents.pointerClickHandler);
+                yield return null;
+                Assert.That(Faces().Length,Is.EqualTo(++open));
+                Assert.That(hint.gameObject.activeSelf,Is.False);
+                Assert.That(_canvas.GetComponentsInChildren<Image>().Where(v=>v.name=="Face")
+                    .Any(v=>v.GetComponent<SiegePointer>()!=null),Is.False);
+            }
+            Capture("RevealNoTip","Card4","한 번에 공개");
+            Click("Card4");
+            Assert.That(run.Phase,Is.EqualTo("draw"));
+            Assert.That(FindButton("Card4").transform.Find("Heartbeat"),Is.Not.Null);
+            Click("한 번에 공개");
+            Assert.That(run.Phase,Is.EqualTo("draw"));
+            yield return WaitForTurn(run);
+            Assert.That(hint.gameObject.activeSelf,Is.False);
+            Assert.That(run.Phase,Is.EqualTo("prepare"));
+            Assert.That(_canvas.transform.Find("SafeArea/Arrival/SummonRank").gameObject.activeSelf,Is.True);
+            Click("족보");
+            Assert.That(FindButton("닫기"),Is.Not.Null);
+            Assert.That(run.Phase,Is.EqualTo("prepare"));
+            Object.Destroy(_host);
+            yield return null;
         }
 
         [UnityTest]
@@ -1070,6 +1527,9 @@ namespace PokerDungeon.Tests.PlayMode
         {
             var run = WithOpening(2, 43);
             run.Choose(43);
+            var slots = (SiegePotion[])typeof(SiegeRun).GetField("_potions", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run);
+            slots[1] = SiegePotion.Guard;
+            slots[2] = SiegePotion.Frost;
             ShowRun(run);
             var screen = _host.GetComponent<SiegeScreen>();
             var settings = UnityEngine.InputSystem.InputSystem.settings;
@@ -1086,7 +1546,12 @@ namespace PokerDungeon.Tests.PlayMode
                 UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
                 UnityEngine.InputSystem.InputSystem.Update();
                 Assert.That(keyboard[key].wasPressedThisFrame, Is.True, key.ToString());
-                if (key == UnityEngine.InputSystem.Key.F11)
+                if (key == UnityEngine.InputSystem.Key.Escape)
+                {
+                    keyboard.MakeCurrent();
+                    typeof(SiegeScreen).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(screen, null);
+                }
+                else if (key == UnityEngine.InputSystem.Key.F11)
                 {
                     keyboard.MakeCurrent();
                     typeof(SiegeScreen).GetMethod("UpdateDisplay", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(screen, null);
@@ -1099,6 +1564,14 @@ namespace PokerDungeon.Tests.PlayMode
             {
                 yield return null;
                 var mode = typeof(SiegeScreen).GetField("_displayMode", BindingFlags.Instance | BindingFlags.NonPublic);
+                var before = (run.Wave, run.Phase, run.Mana, run.Relics.Count);
+                typeof(SiegeScreen).GetMethod("ShowRecovery", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(screen, null);
+                Assert.That(Ready("화면 다시 표시"), Is.True);
+                Capture("RecoveryHelp", "화면 다시 표시");
+                Tap(UnityEngine.InputSystem.Key.Escape);
+                Assert.That(FindButton("화면 다시 표시"), Is.Null);
+                Assert.That((run.Wave, run.Phase, run.Mana, run.Relics.Count), Is.EqualTo(before));
+                Assert.That(Ready("한 번에 공개"), Is.True);
                 Tap(UnityEngine.InputSystem.Key.F11);
                 Assert.That((int)mode.GetValue(screen), Is.EqualTo(TouchLayout ? 0 : 1));
                 yield return new WaitForSecondsRealtime(.22f);
@@ -1118,13 +1591,30 @@ namespace PokerDungeon.Tests.PlayMode
                     yield return new WaitForSecondsRealtime(.22f);
                     Tap(UnityEngine.InputSystem.Key.Space);
                     Assert.That(run.Phase, Is.EqualTo("prepare"));
+                    var overlay=_canvas.transform.Find("SafeArea/Arrival/SummonRank");
+                    Assert.That(overlay.gameObject.activeSelf,Is.True);
+                    var alliesBefore=run.Units.Where(u=>u.Ally).Select(u=>u.Id).ToArray();
+                    var cardsBefore=run.Cards.ToArray();
+                    // This must be a dismissal even after the accidental-click guard expires.
+                    yield return new WaitForSecondsRealtime(.28f);
                     Tap(UnityEngine.InputSystem.Key.Space);
-                    Assert.That(run.Phase, Is.EqualTo("prepare"), "Block an accidental second press.");
+                    Assert.That(run.Phase,Is.EqualTo("prepare"),"Dismiss the result before starting battle.");
+                    Assert.That(overlay.gameObject.activeSelf,Is.False);
+                    Assert.That(FindButton("전투 시작"),Is.Not.Null);
+                    Assert.That(SummonCircles(),Is.Not.Empty,"Do not skip the arrivals.");
+                    Assert.That(run.Units.Where(u=>u.Ally).Select(u=>u.Id),Is.EqualTo(alliesBefore));
+                    Assert.That(run.Cards,Is.EqualTo(cardsBefore));
                     yield return new WaitForSecondsRealtime(.25f);
-                    var slots = (SiegePotion[])typeof(SiegeRun).GetField("_potions", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run);
+                    var keys = new[] { UnityEngine.InputSystem.Key.Q, UnityEngine.InputSystem.Key.W, UnityEngine.InputSystem.Key.E };
+                    for (int i = 0; i < keys.Length; i++)
+                    {
+                        Tap(keys[i]);
+                        Assert.That(run.IsPotionReserved(i), Is.True);
+                        Tap(keys[i]);
+                        Assert.That(run.IsPotionReserved(i), Is.False);
+                    }
+                    Assert.That(run.Potions, Is.EqualTo(3));
                     slots[0] = SiegePotion.None;
-                    slots[1] = SiegePotion.Guard;
-                    slots[2] = SiegePotion.Frost;
                     Tap(UnityEngine.InputSystem.Key.Space);
                     Assert.That(run.Phase, Is.EqualTo("battle"));
                     Assert.That((float)typeof(SiegeButton).GetField("EarliestPress", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(FindButton("PotionSlot1")), Is.LessThanOrEqualTo(Time.unscaledTime));
@@ -1136,6 +1626,56 @@ namespace PokerDungeon.Tests.PlayMode
                     Assert.That(run.PotionSecondsLeft, Is.Positive);
                     Assert.That(run.FrostSecondsLeft, Is.Positive);
                     Assert.That(run.Potions, Is.Zero);
+
+                    // Press again before the battle button arms. Holding that key must never
+                    // also start the fight once the guard expires.
+                    var quick=WithOpening(2,43);
+                    quick.Choose(43);
+                    BindRun(screen,quick);
+                    yield return new WaitForSecondsRealtime(.22f);
+                    Tap(UnityEngine.InputSystem.Key.Space);
+                    var result=_canvas.transform.Find("SafeArea/Arrival/SummonRank");
+                    Assert.That(result.gameObject.activeSelf,Is.True);
+                    var held=new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Space);
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,held);
+                    UnityEngine.InputSystem.InputSystem.Update();
+                    handler.Invoke(screen,new object[]{keyboard});
+                    Assert.That(result.gameObject.activeSelf,Is.False);
+                    yield return new WaitForSecondsRealtime(.25f);
+                    UnityEngine.InputSystem.InputSystem.Update();
+                    handler.Invoke(screen,new object[]{keyboard});
+                    Assert.That(quick.Phase,Is.EqualTo("prepare"));
+                    Assert.That(quick.Units.Any(u=>u.Ally),Is.True);
+
+                    // Release the held key before testing a separate press on the next hand.
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                        new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                    UnityEngine.InputSystem.InputSystem.Update();
+                    Assert.That(keyboard.spaceKey.isPressed, Is.False);
+                    var manual=WithOpening(2,43);
+                    manual.Choose(43);
+                    BindRun(screen,manual);
+                    for (int n=0;n<5;n++) Click("Card"+n);
+                    Tap(UnityEngine.InputSystem.Key.Space);
+                    Assert.That(manual.Phase,Is.EqualTo("draw"));
+                    screen.enabled=true;
+                    float deadline=Time.unscaledTime+6;
+                    while (manual.Phase=="draw" && Time.unscaledTime<deadline) yield return null;
+                    yield return new WaitForSecondsRealtime(.35f);
+                    Tap(UnityEngine.InputSystem.Key.Space);
+                    Assert.That(manual.Phase,Is.EqualTo("prepare"));
+                    Assert.That(FindButton("전투 시작"),Is.Null);
+                    Assert.That(_canvas.transform.Find("SafeArea/Arrival/SummonRank"),Is.Null);
+                    Assert.That(Faces().Length,Is.EqualTo(5));
+                }
+                else
+                {
+                    run.Reveal(-1);
+                    BindRun(screen, run);
+                    Tap(UnityEngine.InputSystem.Key.Q);
+                    Tap(UnityEngine.InputSystem.Key.W);
+                    Tap(UnityEngine.InputSystem.Key.E);
+                    Assert.That(Enumerable.Range(0, 3).Any(run.IsPotionReserved), Is.False);
                 }
             }
             finally
@@ -1190,7 +1730,7 @@ namespace PokerDungeon.Tests.PlayMode
                 var node = track.Find("WaveInfo"+wave);
                 Assert.That(node, Is.Not.Null);
                 string info = Inspect(node);
-                Assert.That(info, Does.Contain(wave+"웨이브"));
+                Assert.That(info, Does.Contain(wave+"라운드"));
                 Assert.That(info.Contains("보부상"), Is.EqualTo(wave%5==0));
                 if (wave==10)
                 {
@@ -1203,7 +1743,7 @@ namespace PokerDungeon.Tests.PlayMode
                 .First(t => t.name=="UnitInfo" && t.parent.name=="knight");
             string stats = Inspect(knight);
             Assert.That(track.GetComponentsInChildren<RectTransform>().Any(t => t.name=="WaveLine"), Is.False);
-            Assert.That(stats, Does.Contain("왕국 검사").And.Contain("HP").And.Contain("공격력").And.Contain("특수 공격"));
+            Assert.That(stats, Does.Contain("왕국 검사").And.Contain("HP").And.Contain("공격력").And.Contain("단일 공격"));
             Assert.That(stats.Split('\n').Length, Is.EqualTo(3));
             var box = (RectTransform)hint.GetComponentInChildren<TMP_Text>().transform.parent;
             Assert.That(box.rect.width, Is.LessThan(400));
@@ -1259,7 +1799,7 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator FormationFreeDropPersistsAndSwapsByFootPosition()
+        public IEnumerator FormationFreeDropPersistsAndOccupiedFeetStayInPlace()
         {
             var run=SiegeRun.Create(5, Resources.Load<TextAsset>("SiegeBalance").text);
             run.Choose(13);
@@ -1309,14 +1849,35 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.HasPlacements,Is.False);
             Assert.That(FindButton("배치"),Is.Null);
             Capture("FormationBefore","족보","전투 시작");
-            var swap=Grab(first);
-            data.position=Foot(second.X,second.Y);
-            ExecuteEvents.Execute(swap,data,ExecuteEvents.dragHandler);
-            Assert.That(layer.Find("SwapHint").gameObject.activeSelf,Is.True);
-            Release(swap,data.position);
-            Assert.That(new Vector2(first.X,first.Y),Is.EqualTo(startB));
-            Assert.That(new Vector2(second.X,second.Y),Is.EqualTo(startA));
-            Assert.That(run.IsPlaced(5)&&run.IsPlaced(6),Is.True);
+            void CheckPreview(bool occupied)
+            {
+                Assert.That(layer.Find("SwapHint"),Is.Null);
+                var shadow=(Image)typeof(SiegeScreen).GetField("_dropShadow",flags).GetValue(screen);
+                Assert.That((Color32)shadow.color,Is.EqualTo(occupied ?
+                    new Color32(246,80,69,255) : new Color32(255,220,137,196)));
+            }
+            Assert.That(run.CanPlaceUnit(first.Id,second.X-8,second.Y),Is.False);
+            Assert.That(run.CanPlaceUnit(first.Id,second.X-8.125,second.Y),Is.True);
+            foreach(float offset in new[]{0f,7.875f})
+            {
+                var blocked=Grab(first);
+                data.position=Foot(second.X-offset,second.Y);
+                ExecuteEvents.Execute(blocked,data,ExecuteEvents.dragHandler);
+                CheckPreview(true);
+                Release(blocked,data.position);
+                Assert.That(new Vector2(first.X,first.Y),Is.EqualTo(startA));
+                Assert.That(new Vector2(second.X,second.Y),Is.EqualTo(startB));
+                Assert.That(run.HasPlacements,Is.False);
+                Assert.That(FindButton("자동 배치"),Is.Null);
+            }
+            var free=Grab(first);
+            data.position=Foot(second.X-8.125f,second.Y);
+            ExecuteEvents.Execute(free,data,ExecuteEvents.dragHandler);
+            CheckPreview(false);
+            Release(free,data.position);
+            Assert.That(first.X,Is.EqualTo(startB.x-8.125f).Within(.002f));
+            Assert.That(new Vector2(second.X,second.Y),Is.EqualTo(startB));
+            Assert.That(run.IsPlaced(first.Id),Is.True);
             yield return null;
             Click("자동 배치");
             yield return null;
@@ -1328,7 +1889,7 @@ namespace PokerDungeon.Tests.PlayMode
             ExecuteEvents.Execute(held,data,ExecuteEvents.dragHandler);
             Assert.That(layer.gameObject.activeSelf,Is.True);
             Assert.That(layer.childCount,Is.LessThan(10),"No tiled overlay.");
-            Assert.That(layer.Find("SwapHint").gameObject.activeSelf,Is.False);
+            CheckPreview(false);
             yield return null;
             Capture("FormationDrag","전투 시작");
             Release(held,Foot(x,y));
@@ -1342,9 +1903,31 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
             Release(Grab(army),Foot(330,68));
             AtDropPoint();
+
+            // A touch may end after the app is resumed. Do not commit the pending move.
+            var interrupted=Grab(army);
+            data.position=Foot(145,85);
+            ExecuteEvents.Execute(interrupted,data,ExecuteEvents.dragHandler);
+            CheckPreview(false);
+            var actor=(CanvasGroup)typeof(SiegeScreen).GetField("_heldActor",flags).GetValue(screen);
+            Assert.That(actor.alpha,Is.LessThan(1f));
+            Click("전투 시작");
+            Assert.That(run.Phase,Is.EqualTo("prepare"),"Dragging must block battle input.");
+            var pause=typeof(SiegeScreen).GetMethod("OnApplicationPause",flags);
+            pause.Invoke(screen,new object[]{true});
+            Assert.That(layer.gameObject.activeSelf,Is.False);
+            Assert.That(actor.alpha,Is.EqualTo(1f));
+            Assert.That((bool)typeof(SiegeScreen).GetProperty("DraggingArmy",flags).GetValue(screen),Is.False);
+            AtDropPoint();
+            pause.Invoke(screen,new object[]{false});
+            Release(interrupted,data.position);
+            AtDropPoint();
+            Assert.That(run.IsPlaced(7),Is.True);
             Assert.That(new Vector2(first.X,first.Y),Is.EqualTo(startA));
             Assert.That(new Vector2(second.X,second.Y),Is.EqualTo(startB));
-            Click("전투 시작");
+            var fight=(SiegeButton)FindButton("전투 시작");
+            yield return UntilSpendReady(fight);
+            TapControl(fight,((RectTransform)fight.transform).rect.height*.5f,false);
             Assert.That(run.Phase,Is.EqualTo("battle"));
             Assert.That(FindButton("자동 배치"),Is.Null);
             Assert.That(layer.gameObject.activeSelf,Is.False);
@@ -1361,31 +1944,131 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
         }
 
-        [UnityTest]
-        public IEnumerator FormationCanSelectAllFiftySixAllies()
+        [UnityTest] public IEnumerator FormationFeetStayOnTheExpandedGround() => CheckPlacementContinuity(false);
+        [UnityTest] public IEnumerator PracticeDragonKeepsItsSizeAndFeetAtBattleStart() => CheckPlacementContinuity(true);
+
+        private IEnumerator CheckPlacementContinuity(bool practice)
         {
-            var run=SiegeRun.Create(1964262904,Resources.Load<TextAsset>("SiegeBalance").text);
-            var gifts=new Queue<int>(new[]{13,31,35,43,38,37,9,3,39,2,34,32,0,6});
-            for(int wave=1;wave<=45;wave++)
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            var json=Resources.Load<TextAsset>("SiegeBalance").text;
+            var run=practice ? SiegeRun.CreatePractice(json) : SiegeRun.Create(5,json);
+            run.Choose(practice ? run.Offer[0] : 13);
+            run.Reveal(-1);
+            if (practice) run.Upgrade(3);
+            var screen=CreateScreen("Placement continuity");
+            screen.enabled=false;
+            var type=typeof(SiegeScreen);
+            type.GetField("_coach",flags).SetValue(screen,practice);
+            type.GetField("_practiced",flags).SetValue(screen,practice);
+            BindRun(screen,run);
+            yield return null;
+            var safe=(RectTransform)_canvas.transform.Find("SafeArea");
+            var unit=run.Units.Last(u=>u.Ally);
+            // The overlay raycaster clips to the actual Game View. CaptureViews renders
+            // the full 1280 x 591 phone separately, then restores this interactive viewport.
+            type.GetMethod("Fit",flags).Invoke(screen,null);
+            Canvas.ForceUpdateCanvases();
+            var views=(IDictionary)type.GetField("_actorById",flags).GetValue(screen);
+            RectTransform Actor()
             {
-                while(run.Phase=="offer")
-                {
-                    int id=gifts.Dequeue();
-                    Assert.That(run.Offer,Has.Member(id));
-                    run.Choose(id);
-                }
-                Assert.That(run.Wave,Is.EqualTo(wave));
-                run.Reveal(-1);
-                if(wave==45) break;
-                int reserve=wave%5==4 ? 70 : 0;
-                var allies=run.Units.Where(u=>u.Ally).ToArray();
-                if(allies.Sum(u=>u.MaxHp-u.Hp)>40 && run.Mana>=run.HealCost) run.Heal();
-                int clan=allies.GroupBy(u=>u.Clan).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key).First().Key;
-                if(run.Mana>=run.UpgradeCost(clan)+reserve) run.Upgrade(clan);
-                run.Fight();
-                run.Tick(120f);
+                var actor=views[unit.Id];
+                return (RectTransform)actor.GetType().GetField("Root").GetValue(actor);
             }
-            Assert.That(run.Units.Count(u=>u.Ally),Is.EqualTo(56));
+            Vector2 Point(float x,float y) =>
+                (Vector2)type.GetMethod("PreparationPoint",flags).Invoke(screen,new object[]{x,y});
+            Vector2 Pixel(Vector2 p) => RectTransformUtility.WorldToScreenPoint(null,
+                safe.TransformPoint(new Vector3(p.x-800,450-p.y)));
+            Vector2 Ground(RectTransform root) => RectTransformUtility.WorldToScreenPoint(null,
+                root.TransformPoint(new Vector3(0,root.rect.yMin)));
+            GameObject Hit(Vector2 pixel)
+            {
+                Canvas.ForceUpdateCanvases();
+                var hits=new List<RaycastResult>();
+                _canvas.GetComponent<GraphicRaycaster>().Raycast(new PointerEventData(EventSystem.current){position=pixel},hits);
+                Assert.That(hits,Is.Not.Empty);
+                Assert.That(hits[0].gameObject.name,Is.EqualTo("UnitInfo"));
+                return hits[0].gameObject;
+            }
+            var top=Point(44,10);
+            var bottom=Point(44,126);
+            float upper=TouchLayout ? 252 : 292;
+            float lower=TouchLayout ? 626 : 700;
+            Assert.That(Point(240,10).x-top.x,Is.GreaterThan(710));
+            Assert.That(top.y,Is.EqualTo(upper).Within(.25f));
+            Assert.That(bottom.y,Is.EqualTo(lower).Within(.25f));
+            Assert.That(Point(240,10).y,Is.EqualTo(upper-50.96f).Within(.25f));
+            Assert.That(Point(240,126).y,Is.EqualTo(lower-50.96f).Within(.25f));
+            Assert.That(bottom.y+9,Is.LessThan(TouchLayout ? 643 : 730));
+            var pointer=new PointerEventData(EventSystem.current){pointerId=TouchLayout ? 5 : -1};
+            pointer.position=pointer.pressPosition=Pixel(Point(unit.X,unit.Y)-Vector2.up*20);
+            var source=Hit(pointer.position);
+            ExecuteEvents.Execute(source,pointer,ExecuteEvents.beginDragHandler);
+            Assert.That(type.GetField("_picked",flags).GetValue(screen),Is.EqualTo(unit.Id));
+            // About four reference pixels inside the slanted lower edge, independent of the inverse map.
+            var drop=Pixel(new Vector2(954,TouchLayout ? 575 : 649));
+            void CheckLessonClear()
+            {
+                if (!practice) return;
+                var lesson=(RectTransform)type.GetField("_coachLine",flags).GetValue(screen);
+                if (!lesson || !lesson.gameObject.activeInHierarchy) return;
+                Assert.That(RectTransformUtility.RectangleContainsScreenPoint(lesson,drop,null),Is.False,
+                    "The lesson panel must leave the lower footprint visible.");
+            }
+            pointer.position=drop;
+            ExecuteEvents.Execute(source,pointer,ExecuteEvents.dragHandler);
+            type.GetMethod("RefreshCoach",flags).Invoke(screen,null);
+            CheckLessonClear();
+            var shadow=(Image)type.GetField("_dropShadow",flags).GetValue(screen);
+            Assert.That(Vector2.Distance(RectTransformUtility.WorldToScreenPoint(null,shadow.transform.position),drop),
+                Is.LessThan(.25f));
+            var held=(Image)type.GetField("_dragFigure",flags).GetValue(screen);
+            var expected=new Vector3[4];
+            held.rectTransform.GetWorldCorners(expected);
+            string stage=practice ? "PracticeFoot" : "FormationFoot";
+            Capture(stage+"Drag","전투 시작");
+            ExecuteEvents.Execute(source,pointer,ExecuteEvents.endDragHandler);
+            Assert.That(run.IsPlaced(unit.Id),Is.True);
+            Assert.That(unit.X,Is.InRange(44,240));
+            Assert.That(unit.Y,Is.InRange(124,126));
+            void AssertFoot()
+            {
+                var root=Actor();
+                Assert.That(Vector2.Distance(Ground(root),drop),Is.LessThan(.25f));
+                var figure=root.GetComponentsInChildren<Image>().Single(img=>img.name=="Units/"+unit.Key);
+                var actual=new Vector3[4];
+                figure.rectTransform.GetWorldCorners(actual);
+                for(int i=0;i<4;i++) Assert.That(Vector3.Distance(expected[i],actual[i]),Is.LessThan(.25f));
+            }
+            AssertFoot();
+            // DropPlacement rebuilds the actors. Raycast after the new graphics have a canvas depth.
+            yield return null;
+            type.GetMethod("RefreshCoach",flags).Invoke(screen,null);
+            CheckLessonClear();
+            pointer.position=pointer.pressPosition=Pixel(Point(unit.X,unit.Y)-Vector2.up*20);
+            var placed=Hit(pointer.position);
+            Assert.That(placed.transform.parent,Is.EqualTo(Actor()));
+            Capture(stage+"Placed","전투 시작","자동 배치");
+            // Grab the lower body again. Releasing at the same footprint must not move the unit.
+            ExecuteEvents.Execute(placed,pointer,ExecuteEvents.beginDragHandler);
+            Assert.That(type.GetField("_picked",flags).GetValue(screen),Is.EqualTo(unit.Id));
+            pointer.position=drop;
+            ExecuteEvents.Execute(placed,pointer,ExecuteEvents.endDragHandler);
+            Assert.That(run.IsPlaced(unit.Id),Is.True);
+            AssertFoot();
+            var fight=(SiegeButton)FindButton("전투 시작");
+            yield return UntilSpendReady(fight);
+            TapControl(fight,((RectTransform)fight.transform).rect.height*.5f,false);
+            Assert.That(run.Phase,Is.EqualTo("battle"));
+            AssertFoot();
+            Capture(stage+"Battle","일시정지");
+        }
+
+        [UnityTest]
+        public IEnumerator FormationCanSelectAllFiftyEightAllies()
+        {
+            var run=DenseFormation(1723935696,45, legacyEasy:83);
+            run.Reveal(-1);
+            Assert.That(run.Units.Count(u=>u.Ally),Is.EqualTo(58));
             ShowRun(run);
             yield return null;
             Capture("FormationCrowd","전투 시작");
@@ -1425,6 +2108,75 @@ namespace PokerDungeon.Tests.PlayMode
             typeof(SiegeScreen).GetMethod("Redraw", flags).Invoke(screen, null);
         }
 
+        private IEnumerator WaitForTurn(SiegeRun run)
+        {
+            var screen=_host.GetComponent<SiegeScreen>();
+            var slot=typeof(SiegeScreen).GetField("_turnSlot",BindingFlags.Instance|BindingFlags.NonPublic);
+            float start=Time.unscaledTime;
+            while((int)slot.GetValue(screen)>=0 && Time.unscaledTime-start<8f) yield return null;
+            Assert.That((int)slot.GetValue(screen),Is.EqualTo(-1));
+            Assert.That(run.Phase,Is.EqualTo("prepare"));
+        }
+
+        [UnityTest]
+        public IEnumerator ManualLastFaceStaysFullSizeBeforeOneSummonAndRestartCancelsTheHold()
+        {
+            var run=WithOpening(2,43);
+            run.Choose(43);
+            ShowRun(run);
+            yield return null;
+            var screen=_host.GetComponent<SiegeScreen>();
+            var controls=_canvas.transform.Find("SafeArea/Controls");
+            const string overlay="SafeArea/Arrival/SummonRank";
+            foreach (int i in new[]{4,0,3,1,2}) Click("Card"+i);
+            Click("Card2");
+            Click("한 번에 공개");
+            Assert.That(run.Cards[2],Is.Null);
+            float started=Time.unscaledTime;
+            while (run.Phase=="draw" && Time.unscaledTime-started<6f) yield return null;
+            Assert.That(Time.unscaledTime-started,Is.GreaterThanOrEqualTo(.64f));
+            var last=controls.GetComponentsInChildren<RectTransform>().Single(t=>t.name=="LastFace");
+            Assert.That(last.localScale.x,Is.LessThan(1f));
+            while (last && last.localScale.x<1f && Time.unscaledTime-started<8f) yield return null;
+            double visible=Time.unscaledTimeAsDouble;
+            Assert.That(last.localScale,Is.EqualTo(Vector3.one));
+            Assert.That(Faces().Length,Is.EqualTo(5));
+            Assert.That(controls.GetComponentsInChildren<Image>().Count(i=>i.name=="Face" &&
+                i.rectTransform.rect.width>=148),Is.EqualTo(5));
+            var allies=run.Units.Where(u=>u.Ally).Select(u=>u.Id).ToArray();
+            Click("설정");
+            Assert.That(FindButton("닫기"),Is.Null);
+            Assert.That(FindButton("한 번에 공개"),Is.Null);
+            Assert.That(FindButton("전투 시작"),Is.Null);
+            Assert.That(SummonCircles(),Is.Empty);
+            Assert.That(RelicPulses(),Is.Empty);
+            Assert.That(_canvas.transform.Find(overlay),Is.Null);
+            Capture("FullHand");
+            yield return WaitForTurn(run);
+            Assert.That(Time.unscaledTimeAsDouble-visible,Is.GreaterThanOrEqualTo(1d));
+            Assert.That(_canvas.transform.Find(overlay).gameObject.activeSelf,Is.True);
+            Assert.That(run.Units.Where(u=>u.Ally).Select(u=>u.Id),Is.EqualTo(allies));
+            Assert.That(SummonCircles(),Is.EquivalentTo(allies.Select(id=>"Summon_"+id)));
+
+            var interrupted=WithOpening(2,43);
+            interrupted.Choose(43);
+            BindRun(screen,interrupted);
+            for (int i=0;i<5;i++) Click("Card"+i);
+            started=Time.unscaledTime;
+            while (interrupted.Phase=="draw" && Time.unscaledTime-started<6f) yield return null;
+            Assert.That(interrupted.Phase,Is.EqualTo("prepare"));
+            var next=WithOpening(2,43);
+            next.Choose(43);
+            BindRun(screen,next);
+            yield return new WaitForSecondsRealtime(1.35f);
+            Assert.That(next.Phase,Is.EqualTo("draw"));
+            Assert.That(Faces(),Is.Empty);
+            Assert.That(SummonCircles(),Is.Empty);
+            Assert.That(_canvas.transform.Find(overlay),Is.Null);
+            Click("한 번에 공개");
+            Assert.That(_canvas.transform.Find(overlay).gameObject.activeSelf,Is.True);
+        }
+
         private string[] SummonCircles()
         {
             var layer = _canvas.transform.Find("SafeArea/SummonFx");
@@ -1455,6 +2207,7 @@ namespace PokerDungeon.Tests.PlayMode
             }
 
             Click("Card4");
+            yield return WaitForTurn(run);
             var revealed = Time.unscaledTime;
             Assert.That(run.Phase, Is.EqualTo("prepare"));
             var expected = run.Units.Where(u => u.Ally).Select(u => "Summon_" + u.Id).ToArray();
@@ -1480,7 +2233,7 @@ namespace PokerDungeon.Tests.PlayMode
         [UnityTest]
         public IEnumerator ExtraRevivalShowsBookAndSoulsOnTheRevivedSkeleton()
         {
-            var run = WithOpening(44, 41);
+            var run = WithOpening(179, 41);
             run.Choose(41);
             for (int wave = 1; wave <= 4; wave++)
             {
@@ -1492,7 +2245,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Offer, Does.Contain(34));
             run.Choose(34);
             Assert.That(run.Relics, Is.EqualTo(new[] { 41, 34 }));
-            yield return CaptureBattleRelic(run, 34, "Revival", new[] { 25 }, "Souls", "Book");
+            yield return CaptureBattleRelic(run, 34, "Revival", new[] { 5 }, "Souls", "Book");
         }
 
         [UnityTest]
@@ -1574,6 +2327,7 @@ namespace PokerDungeon.Tests.PlayMode
             const string path = "SafeArea/Arrival/Conjure";
             Assert.That(_canvas.transform.Find(path), Is.Null);
             Click("Card4");
+            yield return WaitForTurn(run);
             var started = Time.unscaledTime;
             Assert.That(run.Phase, Is.EqualTo("prepare"));
             Assert.That(run.Cards, Is.EqualTo("4s Ts Jh 4d 4h".Split(' ')));
@@ -1683,12 +2437,13 @@ namespace PokerDungeon.Tests.PlayMode
         {
             CreateScreen("Siege Relic Typography Test");
             Click("게임 시작");
+            Click("쉬움");
             yield return null;
             Canvas.ForceUpdateCanvases();
 
             var copy = typeof(SiegeScreen).GetMethod("RelicCopy", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.That(copy, Is.Not.Null);
-            var descriptions = Enumerable.Range(0, 48)
+            var descriptions = Enumerable.Range(0, 60)
                 .Select(id => (string)copy.Invoke(_host.GetComponent<SiegeScreen>(), new object[] { id })).ToArray();
             Assert.That(descriptions[2],Does.Contain("20%").And.Not.Contain("완전 회복"));
             Assert.That(descriptions[16],Does.Contain("획득"));
@@ -1712,7 +2467,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(gradeNames,Is.EqualTo(new[]{"커먼","언커먼","레어","에픽","유니크","레전더리","신화"}));
             var palette=(string[])labels.GetField("GradeColors",flags).GetValue(null);
             Assert.That(palette.Distinct().Count(),Is.EqualTo(7));
-            var grades=Enumerable.Range(0,48).Select(id=>(int)relicGrade.Invoke(null,new object[]{id})).ToArray();
+            var grades=Enumerable.Range(0,60).Select(id=>(int)relicGrade.Invoke(null,new object[]{id})).ToArray();
             Assert.That(grades.Distinct(),Is.EquivalentTo(Enumerable.Range(0,7)));
             Assert.That(grades[9],Is.EqualTo(6));
             Assert.That(grades.Count(g=>g==6),Is.EqualTo(1));
@@ -1856,13 +2611,13 @@ namespace PokerDungeon.Tests.PlayMode
             screen.enabled=false;
             var type=typeof(SiegeScreen);
             Sprite[] Frames(string key)=>(Sprite[])type.GetMethod("Strip",flags).Invoke(screen,new object[]{key});
-            foreach(var key in new[]{"MerchantWave","MerchantIdle","RewardChest","RewardOpened","SlotSelectedGlow"})
+            foreach(var key in new[]{"MerchantWave","MerchantIdle","MerchantTalk","RewardChest","RewardOpened","SlotSelectedGlow"})
             {
                 var frames=Frames(key);
                 var texture=Resources.Load<Texture2D>("SiegeArt/Fx/"+key);
                 int side=key=="SlotSelectedGlow" ? 24 : 32;
                 Assert.That(frames,Is.SameAs(Frames(key)));
-                Assert.That(frames.Length,Is.EqualTo(key=="SlotSelectedGlow" ? 8 : key is "RewardChest" or "MerchantWave" ? 6 : 4));
+                Assert.That(frames.Length,Is.EqualTo(key=="SlotSelectedGlow" ? 8 : key is "RewardChest" or "MerchantWave" or "MerchantTalk" ? 6 : 4));
                 Assert.That(texture.filterMode,Is.EqualTo(FilterMode.Point));
                 Assert.That(texture.mipmapCount,Is.EqualTo(1));
                 for(int i=0;i<frames.Length;i++)
@@ -1959,11 +2714,16 @@ namespace PokerDungeon.Tests.PlayMode
             BindRun(screen,run);
             yield return null;
             var original=_canvas.transform.Find("SafeArea/Field/Health");
+            var hud=_canvas.transform.Find("SafeArea/Controls/StatusCrests");
+            var enemy=_canvas.GetComponentsInChildren<Image>().First(i=>i.name.StartsWith("Units/"));
             Click("Card0");
             yield return null;
             Assert.That(_canvas.transform.Find("SafeArea/Field/Health"),Is.SameAs(original));
             Click("한 번에 공개");
             yield return null;
+            Assert.That(_canvas.transform.Find("SafeArea/Field/Health"),Is.SameAs(original));
+            Assert.That(_canvas.transform.Find("SafeArea/Controls/StatusCrests"),Is.SameAs(hud));
+            Assert.That(enemy && enemy.gameObject.activeInHierarchy,Is.True);
             Assert.That(run.InterestEarned,Is.EqualTo(8));
             var income=_canvas.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="InterestIncome");
             Assert.That(income.text,Is.EqualTo("이자 +8"));
@@ -1999,18 +2759,21 @@ namespace PokerDungeon.Tests.PlayMode
             AssertMana(paid-40);
         }
 
-        private static SiegeRun DenseFormation(int firstReward)
+        private static SiegeRun DenseFormation(int seed, int targetWave, int legacyEasy = 0)
         {
             var json = Resources.Load<TextAsset>("SiegeBalance").text;
-            var run = SiegeRun.Create(542115160, json);
+            // Keep the original 36, 38 and 58-unit layouts reproducible across balance changes.
+            if (legacyEasy != 0) json = SiegeFormationBenchmark.Easy(json, legacyEasy);
+            var run = SiegeRun.CreateForProfile(seed, json, null, null, difficulty:0);
             run.Choose(run.Offer[0]);
-            for (int wave = 1; wave < 24; wave++)
+            for (int wave = 1; wave <= targetWave; wave++)
             {
-                if (run.Phase == "offer")
+                if (run.IsMarket)
                 {
                     var affordable = run.Offer.Where(id=>run.RelicPrice(id)<=run.Mana).ToArray();
                     run.Choose(affordable.Length==0 ? -1 : affordable[0]);
                 }
+                if (wave == targetWave) break;
                 run.Reveal(-1);
                 var allies=run.Units.Where(u=>u.Ally).ToArray();
                 if(allies.Sum(u=>u.MaxHp-u.Hp)>40) run.Heal();
@@ -2018,21 +2781,174 @@ namespace PokerDungeon.Tests.PlayMode
                 if(run.Mana>=run.UpgradeCost(clan)+(wave%5==4?70:0)) run.Upgrade(clan);
                 run.Fight();
                 run.Tick(120f);
-                if(run.EliteReward) run.Choose(run.Offer[wave == 10 ? firstReward : 0]);
+                if(run.EliteReward) run.Choose(run.Offer[0]);
                 Assert.That(run.Wave,Is.EqualTo(wave+1));
             }
             return run;
         }
 
-        // Keep the original route and restore the 38-unit stress case by choosing the third first-boss reward.
+        [UnityTest] public IEnumerator EliteLaneTracksCenterDropAndReset() => CheckEliteFloor(10, false);
+        [UnityTest] public IEnumerator EliteLaneShowsBothFlanks() => CheckEliteFloor(20, false);
+        [UnityTest] public IEnumerator EliteLaneShowsCrossOnce() => CheckEliteFloor(40, false);
+        [UnityTest] public IEnumerator EliteLaneShowsReservedFreeze() => CheckEliteFloor(10, true);
+
+        private IEnumerator CheckEliteFloor(int wave, bool freeze)
+        {
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            var run=DenseFormation(601373246,wave);
+            run.Reveal(-1);
+            if(freeze)
+            {
+                var bottles=(SiegePotion[])typeof(SiegeRun).GetField("_potions",flags).GetValue(run);
+                bottles[0]=SiegePotion.Frost;
+                Assert.That(run.TogglePotionReservation(0),Is.True);
+            }
+            var screen=CreateScreen("Elite telegraph");
+            typeof(SiegeScreen).GetField("_coach",flags).SetValue(screen,false);
+            BindRun(screen,run);
+            yield return null;
+            var safe=(RectTransform)_canvas.transform.Find("SafeArea");
+            var floor=safe.Find("EliteWarning");
+            Assert.That(floor.gameObject.activeInHierarchy,Is.True);
+            Assert.That(floor.Find("EliteLane0").gameObject.activeInHierarchy,Is.True);
+            Assert.That(floor.Find("EliteLane1").gameObject.activeInHierarchy,Is.EqualTo(wave!=10));
+            var expectedLanes=Enumerable.Range(0,wave==10 ? 1 : 2).Select(i=>
+            {
+                var lane=(RectTransform)floor.Find("EliteLane"+i);
+                return (lane.anchoredPosition,lane.sizeDelta);
+            }).ToArray();
+            Assert.That(floor.GetComponentsInChildren<Graphic>().Any(g=>g.raycastTarget),Is.False);
+            var notice=safe.Find("EliteNotice");
+            Assert.That(notice.GetSiblingIndex(),Is.GreaterThan(safe.Find("Field").GetSiblingIndex()));
+            Assert.That(floor.GetSiblingIndex(),Is.LessThan(safe.Find("Field").GetSiblingIndex()));
+            Assert.That(notice.GetComponentsInChildren<Graphic>().Any(g=>g.raycastTarget),Is.False);
+            var label=notice.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="EliteRisk");
+            int AtRisk() => run.Units.Count(u=>u.Ally && u.Hp>0 && run.InEliteStrike(u.X,u.Y));
+            int initial=AtRisk();
+            Assert.That(label.text,Does.Contain($"위험 {initial}마리"));
+            if(!freeze) Capture("EliteWarning"+wave,"전투 시작");
+
+            if(wave==10 && !freeze)
+            {
+                // Drag from the painted lane using the same raycast and projection as the player.
+                var unit=run.Units.First(u=>u.Ally && run.InEliteStrike(u.X,u.Y));
+                Vector2 Foot(float x,float y,float lift=0)
+                {
+                    var p=(Vector2)typeof(SiegeScreen).GetMethod("PreparationPoint",flags).Invoke(screen,new object[]{x,y});
+                    return RectTransformUtility.WorldToScreenPoint(null,safe.TransformPoint(new Vector3(p.x-800,450-p.y+lift)));
+                }
+                var e=new PointerEventData(EventSystem.current){pointerId=TouchLayout?4:-1,button=PointerEventData.InputButton.Left};
+                e.position=e.pressPosition=Foot(unit.X,unit.Y,20);
+                var hits=new List<RaycastResult>();
+                _canvas.GetComponent<GraphicRaycaster>().Raycast(e,hits);
+                var target=hits.First().gameObject;
+                Assert.That(target.name,Is.EqualTo("UnitInfo"));
+                ExecuteEvents.Execute(target,e,ExecuteEvents.beginDragHandler);
+                e.position=Foot(48,14);
+                ExecuteEvents.Execute(target,e,ExecuteEvents.dragHandler);
+                Assert.That(label.text,Does.Contain($"위험 {initial-1}마리"));
+                ExecuteEvents.Execute(target,e,ExecuteEvents.endDragHandler);
+                yield return null;
+                Assert.That(AtRisk(),Is.EqualTo(initial-1));
+                Assert.That(label.text,Does.Contain($"위험 {initial-1}마리"));
+                Capture("EliteMoved","전투 시작","자동 배치");
+                Click("자동 배치");
+                yield return null;
+                Assert.That(AtRisk(),Is.EqualTo(initial));
+                Assert.That(label.text,Does.Contain($"위험 {initial}마리"));
+            }
+
+            Click("전투 시작");
+            yield return new WaitForSecondsRealtime(.14f);
+            Assert.That(run.EliteStrikeState,Is.EqualTo(freeze ? -1 : 1));
+            Assert.That(floor.gameObject.activeInHierarchy,Is.False);
+            Assert.That(notice.gameObject.activeInHierarchy,Is.False);
+            var impact=safe.Find("EliteImpact");
+            Assert.That(impact.GetSiblingIndex(),Is.GreaterThan(safe.Find("Field").GetSiblingIndex()));
+            Assert.That(impact.gameObject.activeInHierarchy,Is.True);
+            var strike=safe.Find("EliteStrike");
+            Assert.That(strike.gameObject.activeInHierarchy,Is.True);
+            Assert.That(strike.Find("EliteSlash1").gameObject.activeInHierarchy,Is.EqualTo(wave!=10));
+            for (int i=0;i<expectedLanes.Length;i++)
+            {
+                var slash=(RectTransform)strike.Find("EliteSlash"+i);
+                Assert.That((slash.anchoredPosition,slash.sizeDelta),Is.EqualTo(expectedLanes[i]));
+            }
+            Assert.That(VisibleText(),Does.Contain(freeze ? "빙결로 무효" : "성왕의 선제 검기"));
+            Capture(freeze ? "EliteFrozen" : "EliteStrike"+wave,"일시정지");
+            var timeout=Time.realtimeSinceStartup+3;
+            while(strike.gameObject.activeInHierarchy && Time.realtimeSinceStartup<timeout) yield return null;
+            Assert.That(strike.gameObject.activeInHierarchy,Is.False);
+            Assert.That(impact.gameObject.activeInHierarchy,Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator LensPromotionStillCountsAsAHandSummon()
+        {
+            // The opening hand is always two pair. Round two has one summon and four suits.
+            var run = WithOpening(5, 30);
+            run.Choose(30);
+            run.Reveal(-1);
+            run.Fight();
+            run.Tick(120f);
+            Assert.That(run.Wave, Is.EqualTo(2));
+            ShowRun(run);
+            yield return null;
+            Click("한 번에 공개");
+            yield return new WaitForSecondsRealtime(1.62f);
+            Assert.That(run.Summons.Count, Is.EqualTo(1));
+            Assert.That(run.SummonSources[0], Is.EqualTo(30));
+            var stage = _canvas.transform.Find("SafeArea/Arrival/SummonRank");
+            var roster = stage.Find("HandResult/SummonRoster");
+            var promotion = roster.Find("LensPromotion").GetComponent<TMP_Text>();
+            Assert.That(promotion.text, Does.Contain("무지개 렌즈 승급").And.Contain("→"));
+            Assert.That(roster.Find("Preview_" + run.Summons[0]), Is.Not.Null);
+            Assert.That(stage.Find("RelicSummons"), Is.Null, "A promotion must not count as an extra unit.");
+            Assert.That(VisibleText(), Does.Not.Contain("기본 소환 없음"));
+            Capture("LensPromotion", "전투 시작");
+            yield return new WaitForSecondsRealtime(2.7f);
+            Assert.That(VisibleText(), Does.Contain("무지개 렌즈 승급").And.Contain("→"));
+            Capture("LensSummary", "전투 시작");
+        }
+
+        [UnityTest]
+        public IEnumerator Wave28AutoFormationDuringSummonKeepsTheBattlePlayable()
+        {
+            var run = DenseFormation(865728804,27);
+            run.Reveal(-1);
+            var survivor = run.Units.Where(u => u.Ally).OrderBy(u => u.X).First();
+            Assert.That(run.PlaceUnit(survivor.Id, 48, 80), Is.True);
+            run.Fight();
+            run.Tick(120);
+            Assert.That(run.Wave, Is.EqualTo(28));
+            Assert.That(run.HasPlacements, Is.True);
+            ShowRun(run);
+            yield return null;
+            Click("한 번에 공개");
+            Assert.That(SummonCircles(), Is.Not.Empty);
+            Click("자동 배치");
+            Assert.That(run.HasPlacements, Is.False);
+            // Destroy() takes effect at the frame boundary. A stale arrival fails on the next Update.
+            yield return null;
+            yield return null;
+            Assert.That(SummonCircles(), Is.Empty);
+            Click("전투 시작");
+            yield return null;
+            Assert.That(run.Phase, Is.EqualTo("battle"));
+            Assert.That(FindButton("화면 다시 표시"), Is.Null);
+            AssertBattleControls();
+            Capture("Wave28Repositioned", "일시정지");
+        }
+
+        // Keep both wave-24 stress populations using seeded Easy runs with the full merchant pool.
         // Timings cover the main-thread methods, excluding GPU and editor idle time.
         [UnityTest]
         public IEnumerator DenseFormationLayoutAndFrameCost()
         {
-            var original = DenseFormation(0);
+            var original = DenseFormation(222053428,24,legacyEasy:85);
             original.Reveal(-1);
             Assert.That(original.Units.Count(u => u.Ally), Is.EqualTo(36));
-            var run = DenseFormation(2);
+            var run = DenseFormation(290286125,24,legacyEasy:85);
             var screen=CreateScreen("Dense formation");
             screen.enabled=false;
             const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
@@ -2119,13 +3035,14 @@ namespace PokerDungeon.Tests.PlayMode
             Report("battle-tick-visuals",steps);
             Assert.That(run.Phase,Is.EqualTo("battle"));
 
-            // At this density there are feet below the preparation HUD cutoff. Pausing cannot move their bars.
+            // The lifted bridge tracks the preparation ground. Pausing must keep even the lowest row in place.
             type.GetField("_paused",flags).SetValue(screen,true);
             redraw();
             yield return null;
             var bars=_canvas.transform.Find("SafeArea/Field/Health").Cast<RectTransform>().ToArray();
             Assert.That(bars.Length,Is.GreaterThan(10));
-            Assert.That(bars.Min(t=>t.anchoredPosition.y),Is.LessThan(-185f));
+            Assert.That(bars.Min(t=>t.anchoredPosition.y),Is.LessThan(TouchLayout ? -115f : -185f));
+            Assert.That(bars.Max(t=>t.anchoredPosition.y)-bars.Min(t=>t.anchoredPosition.y),Is.GreaterThan(275f));
             var paused=bars.Select(t=>t.anchoredPosition).ToArray();
             animate();
             Assert.That(bars.Select(t=>t.anchoredPosition),Is.EqualTo(paused));
@@ -2156,6 +3073,219 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Ready(name), Is.True, $"Timed out waiting for {name}: {VisibleText()}");
         }
 
+        [UnityTest]
+        public IEnumerator PhoenixReturnsToEditableFormationOnlyOnceAndRecordsOnlyTheFinalWipe()
+        {
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            var run=SiegeRun.Create(5,Resources.Load<TextAsset>("SiegeBalance").text);
+            run.Choose(13);
+            run.Reveal(-1);
+            ((List<int>)typeof(SiegeRun).GetField("_relics",flags).GetValue(run)).Add(39);
+            var actor=run.Units.First(u=>u.Ally);
+            Assert.That(run.PlaceUnit(actor.Id,60,12),Is.True);
+            var hp=actor.Hp;
+            var hand=run.Cards.ToArray();
+            var screen=CreateScreen("Feather battle");
+            BindRun(screen,run);
+            var history=(SiegeHistory)typeof(SiegeScreen).GetField("_history",flags).GetValue(screen);
+            for (int i=0;i<2;i++)
+            {
+                yield return UntilSpendReady((SiegeButton)FindButton("전투 시작"));
+                Click("전투 시작");
+                Assert.That(run.Phase,Is.EqualTo("battle"));
+                foreach (var ally in run.Units.Where(u=>u.Ally))
+                    typeof(SiegeUnit).GetProperty(nameof(SiegeUnit.Hp)).SetValue(ally,0);
+                float until=Time.realtimeSinceStartup+6;
+                while (run.Phase=="battle" && Time.realtimeSinceStartup<until) yield return null;
+                if (i==1) break;
+                Assert.That(run.Phase,Is.EqualTo("prepare"));
+                Assert.That(run.Wave,Is.EqualTo(1));
+                Assert.That(run.PhoenixUsed,Is.True);
+                Assert.That(history.Records,Is.Empty);
+                Assert.That(run.Cards,Is.EqualTo(hand));
+                Assert.That(actor.Hp,Is.EqualTo(hp));
+                Assert.That(run.IsPlaced(actor.Id),Is.True);
+                AssertText("불사조 깃털 발동");
+                Capture("PhoenixReturn","전투 시작","자동 배치");
+                Click("자동 배치");
+                Assert.That(run.IsPlaced(actor.Id),Is.False);
+            }
+            Assert.That(run.Phase,Is.EqualTo("lost"));
+            AssertText("아군 전멸");
+            Assert.That(history.Records.Count,Is.EqualTo(1));
+            Assert.That(history.Records[0].Survivors,Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator SurvivorHudTracksCasualtiesAndOldRecordsLeaveSurvivalUnknown()
+        {
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            var type=typeof(SiegeScreen);
+            var screen=CreateScreen("Survivor display");
+            screen.enabled=false;
+            var run=WithOpening(678,43);
+            run.Choose(run.Offer[0]);
+            run.Reveal(-1);
+            run.Fight();
+            type.GetField("_run",flags).SetValue(screen,run);
+            type.GetMethod("Redraw",flags).Invoke(screen,null);
+            var allies=run.Units.Where(u=>u.Ally).ToArray();
+            Assert.That(allies.Length,Is.GreaterThanOrEqualTo(2));
+            Assert.That(VisibleLabel("Survivors"),Is.EqualTo($"아군 {allies.Length}마리"));
+            var label=_canvas.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="Survivors");
+            Assert.That(label.raycastTarget,Is.False);
+            Assert.That(Ready("PotionSlot0"),Is.True);
+            for (int i=0;i<allies.Length;i++)
+            {
+                typeof(SiegeUnit).GetProperty(nameof(SiegeUnit.Hp)).SetValue(allies[i],0);
+                yield return new WaitForSecondsRealtime(.1f);
+                type.GetMethod("Stats",flags).Invoke(screen,null);
+                Assert.That(label.text,Is.EqualTo($"아군 {allies.Length-i-1}마리"));
+            }
+            run.Tick(2f);
+            Assert.That(run.Phase,Is.EqualTo("lost"));
+            var history=(SiegeHistory)type.GetField("_history",flags).GetValue(screen);
+            Assert.That(history.Add(run,System.DateTime.Now),Is.True);
+            var record=history.Records.Single();
+            Assert.That(record.Survivors,Is.Zero);
+            // Match the fields present in pre-survivor saves. A legacy value is never a head count.
+            typeof(SiegeRecord).GetField("_survivors",flags).SetValue(record,null);
+            typeof(SiegeRecord).GetField("_legacyCastle",flags).SetValue(record,63);
+            Assert.That(history.IsValid(),Is.True);
+            Assert.That(record.Survivors,Is.EqualTo(-1));
+            type.GetMethod("ReturnToTitle",flags).Invoke(screen,null);
+            Click("전적");
+            Assert.That(FindButton("전적 1").GetComponentsInChildren<TMP_Text>().Select(t=>t.text),Has.Member("—"));
+            Click("전적 1");
+            AssertText("생존 —");
+        }
+
+        [UnityTest]
+        public IEnumerator TitleArchiveShowsLockedLevelsAndSortedBattleReports()
+        {
+            var screen = CreateScreen("Archive");
+            yield return null;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(SiegeScreen);
+            Click("게임 시작");
+            yield return null;
+            Assert.That(Ready("쉬움"), Is.True);
+            Assert.That(Ready("보통") || Ready("지옥 10"), Is.False);
+            Assert.That(type.GetField("_run", flags).GetValue(screen), Is.Null);
+            Capture("Difficulty","쉬움","다음 난이도","뒤로");
+            Click("다음 난이도");
+            Assert.That(FindButton("지옥 1"), Is.Not.Null);
+            Assert.That(Ready("지옥 1"), Is.False);
+            Capture("DifficultyLocked","이전 난이도","다음 난이도","뒤로");
+            Click("뒤로");
+            Click("전적");
+            yield return null;
+            AssertText("아직 끝낸 판이 없어요");
+            Click("닫기");
+            var codex = (SiegeCodex)type.GetField("_codex", flags).GetValue(screen);
+            for(int d=0;d<12;d++) Assert.That(codex.CompleteDifficulty(d), Is.True);
+            Click("게임 시작");
+            var levels = new[] { "쉬움", "보통", "어려움" }.Concat(Enumerable.Range(1, 10).Select(i => "지옥 " + i)).ToArray();
+            var starts = new[] { 0, 3, 6, 9, 10 };
+            for (int page = starts.Length - 1; page >= 0; page--)
+            {
+                foreach (string level in levels.Skip(starts[page]).Take(3))
+                    Assert.That(Ready(level), Is.True, level);
+                if (page > 0) Click("이전 난이도");
+            }
+            Capture("DifficultyBaseUnlocked","쉬움","보통","어려움","다음 난이도","뒤로");
+            for (int page = 1; page < starts.Length; page++) Click("다음 난이도");
+            Capture("DifficultyUnlocked","지옥 8","지옥 9","지옥 10","이전 난이도","뒤로");
+            Click("지옥 10");
+            yield return null;
+            var run = (SiegeRun)type.GetField("_run",flags).GetValue(screen);
+            Assert.That(run.Difficulty,Is.EqualTo(12));
+            for (int wave=1;wave<=50 && run.Phase!="lost" && run.Phase!="won";wave++)
+            {
+                if (run.Phase=="offer") run.Choose(run.IsMarket ? -1 : run.Offer[0]);
+                run.Reveal(-1);
+                run.Fight();
+                run.Tick(120);
+                if (run.EliteReward) run.Choose(run.Offer[0]);
+            }
+            Assert.That(run.Phase,Is.EqualTo("lost").Or.EqualTo("won"));
+            type.GetMethod("Redraw",flags).Invoke(screen,null);
+            type.GetMethod("Redraw",flags).Invoke(screen,null);
+            Click("타이틀");
+            Click("전적");
+            yield return null;
+            Assert.That(FindButton("전적 2"),Is.Null);
+            AssertText("생존 아군");
+            Assert.That(FindButton("전적 1").GetComponentsInChildren<TMP_Text>().Select(t=>t.text),
+                Has.Member($"{run.Survivors}마리"));
+            Capture("History","전적 1","닫기");
+            Click("전적 1");
+            yield return null;
+            var report=((SiegeHistory)type.GetField("_history",flags).GetValue(screen)).Records.Single();
+            Assert.That(report.Survivors,Is.EqualTo(run.Survivors));
+            Assert.That(VisibleText(),Does.Contain($"생존 {report.Survivors}마리"));
+            Assert.That(report.Fighters.Length,Is.GreaterThan(5));
+            Assert.That(VisibleText(),Does.Contain("공격 1위").And.Contain("탱킹 1위"));
+            void CheckReportRows(IEnumerable<SiegeFighterRecord> expected)
+            {
+                Assert.That(VisibleText(), Does.Not.Contain("#"));
+                var rows=_canvas.GetComponentsInChildren<RectTransform>().Where(t=>t.name=="FighterRow").ToArray();
+                var fighters=expected.Take(5).ToArray();
+                Assert.That(rows.Length,Is.EqualTo(fighters.Length));
+                for(int i=0;i<rows.Length;i++)
+                {
+                    var f=fighters[i];
+                    Assert.That(rows[i].GetChild(0).name,Is.EqualTo("Units/"+f.Key));
+                    var values=new[] { f.Wave, f.Dealt, f.Taken, f.Blocked, f.Taken+f.Blocked, f.Kills };
+                    var cells=rows[i].GetComponentsInChildren<TMP_Text>().Select(t=>t.text).ToArray();
+                    Assert.That(cells[0],Is.Not.Empty);
+                    Assert.That(cells.Skip(1),Is.EqualTo(values.Select(v=>v.ToString("N0"))));
+                }
+            }
+            CheckReportRows(report.Fighters.OrderByDescending(x=>x.Dealt));
+            Capture("Report","목록","다음 쪽");
+            var item=_canvas.transform.Find("SafeArea/Overlay/Archive").GetComponentsInChildren<SiegePointer>()
+                .First(pointer=>pointer.name.StartsWith("Relics/"));
+            var data=new PointerEventData(EventSystem.current) {position=RectTransformUtility.WorldToScreenPoint(null,item.transform.position)};
+            // Batch mode has no hardware pointer. Drive the normal Update path with a virtual mouse.
+            var mouse=TouchLayout ? null : UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>();
+            try
+            {
+                if (TouchLayout) item.OnPointerClick(data);
+                else
+                {
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse,
+                        new UnityEngine.InputSystem.LowLevel.MouseState { position=data.position });
+                    UnityEngine.InputSystem.InputSystem.Update();
+                    mouse.MakeCurrent();
+                    item.OnPointerEnter(data);
+                }
+                Assert.That(type.GetField("_getTip",flags).GetValue(screen),Is.Not.Null);
+                yield return null;
+                var hint=_canvas.transform.Find("SafeArea/Hint");
+                Assert.That(hint.gameObject.activeInHierarchy,Is.True);
+                Assert.That(hint.GetComponentInChildren<TMP_Text>().text,Does.Contain("\n"));
+                Capture("ReportRelic","목록");
+            }
+            finally
+            {
+                if (mouse!=null) UnityEngine.InputSystem.InputSystem.RemoveDevice(mouse);
+            }
+            var sort=_canvas.GetComponentsInChildren<Button>().Single(x=>x.name.StartsWith("탱킹 1위"));
+            Click(sort.name);
+            var tanks=report.Fighters.OrderByDescending(x=>x.Taken+x.Blocked);
+            CheckReportRows(tanks);
+            Click("다음 쪽");
+            CheckReportRows(tanks.Skip(5));
+            Assert.That(Ready("이전 쪽"), Is.True);
+            Click("목록");
+            Click("닫기");
+            Assert.That(FindButton("난이도  지옥 10"), Is.Null);
+            Click("게임 시작");
+            Assert.That(Ready("지옥 10"), Is.True);
+            Assert.That(type.GetField("_difficulty", flags).GetValue(screen), Is.EqualTo(12));
+        }
+
         private void Click(string name)
         {
             var button = FindButton(name);
@@ -2167,7 +3297,7 @@ namespace PokerDungeon.Tests.PlayMode
         private void AssertSettingsClosed()
         {
             Assert.That(Ready("설정"), Is.True);
-            foreach (var name in new[] { "닫기", "정지", "계속", "효과음 끔", "효과음 켬", "첫 안내 켬", "첫 안내 끔" })
+            foreach (var name in new[] { "닫기", "정지", "계속", "효과음 켬", "효과음 끔", "첫 안내 켬", "첫 안내 끔" })
                 Assert.That(FindButton(name), Is.Null, name);
         }
 
@@ -2241,7 +3371,7 @@ namespace PokerDungeon.Tests.PlayMode
             }
             else
             {
-                Assert.That(hits.Count, Is.GreaterThan(0), $"Upgrade tap at {position}");
+                Assert.That(hits.Count, Is.GreaterThan(0), $"{button.name} tap at {position} in {Screen.width}x{Screen.height}");
                 pointer.pointerCurrentRaycast = pointer.pointerPressRaycast = hits[0];
                 target = hits[0].gameObject;
             }
@@ -2332,7 +3462,12 @@ namespace PokerDungeon.Tests.PlayMode
         {
             var text = VisibleText();
             Assert.That(text, Does.Not.Contain("·"), stage);
-            Assert.That(text, Does.Not.Match(@"(?m)^(아군\s+\d+마리|용사\s+\d+명|VS)$"), stage);
+            // The live survivor counter replaced castle health. Do not bring back the old versus panel.
+            Assert.That(text, Does.Not.Match(@"(?m)^(용사\s+\d+명|VS)$"), stage);
+            var counters=_canvas.GetComponentsInChildren<TMP_Text>()
+                .Where(label=>System.Text.RegularExpressions.Regex.IsMatch(label.text,@"^아군\s+\d+마리$")).ToArray();
+            Assert.That(counters.Length,Is.LessThanOrEqualTo(1),stage);
+            if(counters.Length>0) Assert.That(counters[0].name,Is.EqualTo("Survivors"),stage);
             var tray = _canvas.transform.Find("SafeArea/Controls").GetComponentsInChildren<RectTransform>()
                 .SingleOrDefault(t => t.name == "HandTray");
             if (tray != null)
@@ -2364,6 +3499,10 @@ namespace PokerDungeon.Tests.PlayMode
             if (TouchLayout)
             {
                 CheckViewport($"Mobile-{stage}", area, buttons, mobileWidth, mobileHeight, 32);
+                if(stage is "Title" or "Draw" or "StraightFive" or "Prepare" or "Clash" or "TenthShop" or "TenthReady" or "TenthPrize"
+                    or "FormationFootDrag" or "FormationFootPlaced" or "FormationFootBattle"
+                    or "PracticeFootDrag" or "PracticeFootPlaced" or "PracticeFootBattle")
+                    CheckViewport($"Phone-{stage}",area,buttons,1280,591,0);
                 if (stage is "HandCards" or "GuideFullHouse" or "AllyGrade" or "HandResult" or "UnitHint" or "WaveHint" or "Title" or "Display" or "Draw" or "Prepare" or "Settings")
                     CheckViewport($"Notch-{stage}", area, buttons, 932, 430, 0);
             }
@@ -2384,7 +3523,8 @@ namespace PokerDungeon.Tests.PlayMode
 
         private void CheckViewport(string name, RectTransform area, Button[] buttons, int width, int height, int inset)
         {
-            var safe = name.StartsWith("Notch-") ? new Rect(59, 18, width - 77, height - 18) :
+            var safe = name.StartsWith("Phone-") ? new Rect(52,0,width-52,height) :
+                name.StartsWith("Notch-") ? new Rect(59, 18, width - 77, height - 18) :
                 new Rect(inset, 0, width - 2 * inset, height);
             var screen = _host.GetComponent<SiegeScreen>();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -2431,6 +3571,18 @@ namespace PokerDungeon.Tests.PlayMode
                     Assert.That(tray.anchoredPosition.y - 450 * tray.localScale.y, Is.EqualTo(-450).Within(.1f), name);
                 }
                 Canvas.ForceUpdateCanvases();
+                if (TouchLayout)
+                {
+                    var court=(RectTransform)area.Find("BattleCourt");
+                    Assert.That(court.rect.width*fit,Is.EqualTo((float)width).Within(.2f),name+" field width");
+                    Assert.That(court.anchoredPosition.x*fit+area.anchoredPosition.x,Is.EqualTo(0).Within(.2f),name+" field centre");
+                    if (FindButton("전투 시작") && tray)
+                    {
+                        var bands=tray.GetComponentsInChildren<Image>().Where(i=>i.name=="Shade"
+                            && i.rectTransform.rect.width*fit*.88f>=width-.1f).ToArray();
+                        Assert.That(bands.Length,Is.GreaterThanOrEqualTo(3),name+" full-width service background");
+                    }
+                }
                 var panel = area.Find("Arrival/SummonRank/HandResult") as RectTransform;
                 if (panel && panel.gameObject.activeInHierarchy && tray)
                 {

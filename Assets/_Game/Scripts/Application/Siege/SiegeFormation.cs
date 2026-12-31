@@ -6,6 +6,8 @@ namespace PokerDungeon.Application.Siege
     public sealed partial class SiegeRun
     {
         private const double FormationRadiusSquared = 8 * 8;
+        // Allow for the float round trip through screen space, below a 0.001-unit adjustment.
+        private const double SameFootSquared = .00025 * .00025;
         private readonly Dictionary<int, (SiegeUnit Unit, double X, double Y)> _placements = new();
         private readonly List<SiegeUnit> _settled = new();
         private readonly List<SiegeUnit> _displaced = new();
@@ -33,44 +35,25 @@ namespace PokerDungeon.Application.Siege
             return dx * dx + dy * dy;
         }
 
-        public SiegeUnit SwapTarget(int unitId, double x, double y)
-        {
-            return InspectDrop(unitId, x, y, out _, out var target) ? target : null;
-        }
+        public bool CanPlaceUnit(int unitId, double x, double y) =>
+            InspectDrop(unitId, x, y, out _);
 
-        private bool InspectDrop(int unitId, double x, double y, out SiegeUnit moving, out SiegeUnit nearest)
+        private bool InspectDrop(int unitId, double x, double y, out SiegeUnit moving)
         {
-            moving = nearest = null;
+            moving = null;
             if (Phase != "prepare" || !InFormation(x, y)) return false;
-
-            double best = FormationRadiusSquared;
             foreach (var unit in _units)
             {
                 if (!unit.Ally || unit.Hp <= 0) continue;
-                if (unit.Id == unitId)
-                {
-                    moving = unit;
-                    continue;
-                }
-                double distance = FootDistanceSquared(unit, x, y);
-                if (distance > best || (distance == best && nearest != null)) continue;
-                best = distance;
-                nearest = unit;
+                if (unit.Id == unitId) moving = unit;
+                else if (FootDistanceSquared(unit, x, y) <= FormationRadiusSquared) return false;
             }
-            return moving != null && (moving.PosX != x || moving.PosY != y);
+            return moving != null && FootDistanceSquared(moving, x, y) > SameFootSquared;
         }
 
         public bool PlaceUnit(int unitId, double x, double y)
         {
-            if (!InspectDrop(unitId, x, y, out var moving, out var nearest)) return false;
-
-            if (nearest != null)
-            {
-                // Swap exact foot positions, not the cursor position inside the hit radius.
-                x = nearest.PosX;
-                y = nearest.PosY;
-                PinUnit(nearest, moving.PosX, moving.PosY);
-            }
+            if (!InspectDrop(unitId, x, y, out var moving)) return false;
             PinUnit(moving, x, y);
             return true;
         }

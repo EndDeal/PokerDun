@@ -7,10 +7,20 @@ namespace PokerDungeon.Application.Siege
     // Discoveries span runs. Keys are gameplay identifiers, independent of art and display names.
     public sealed class SiegeCodex
     {
-        private const int RelicCount = 48;
-        private readonly HashSet<string> _units = new HashSet<string>(46, StringComparer.Ordinal);
+        private const int RelicCount = SiegeBalance.RelicCount;
+        private readonly HashSet<string> _units = new HashSet<string>(49, StringComparer.Ordinal);
         private readonly HashSet<int> _relics = new HashSet<int>(RelicCount);
         private readonly int[] _traitTotals = new int[4];
+
+        public int DiscoveredRelics => _relics.Count;
+        public int HighestDifficulty { get; private set; }
+
+        public bool CompleteDifficulty(int difficulty)
+        {
+            if (difficulty != HighestDifficulty || difficulty >= 12) return false;
+            HighestDifficulty++;
+            return true;
+        }
 
         public int TraitTotal(int clan) => (uint)clan < _traitTotals.Length ? _traitTotals[clan] : 0;
 
@@ -26,20 +36,42 @@ namespace PokerDungeon.Application.Siege
         public bool KnowsUnit(string key) => key != null && _units.Contains(key);
         public bool KnowsRelic(int id) => _relics.Contains(id);
 
+        public bool CanOfferRelic(int id, SiegeBalance balance)
+        {
+            if (id is >= 44 and < 48)
+                return TraitTotal(id - 44) >= balance.TraitGoals[id - 44];
+            // Existing profiles can keep relics they found before the gate was introduced.
+            return DiscoveredRelics >= balance.DiscoveryGoal(id) || KnowsRelic(id);
+        }
+
+        public int AvailableDiscoveryRelics(SiegeBalance balance)
+        {
+            int count = 0;
+            foreach (int id in balance.DiscoveryRelics)
+                if (CanOfferRelic(id, balance)) count++;
+            return count;
+        }
+
         public bool DiscoverUnit(string key)
         {
             bool monster = key != null && key.Length == 2 && SiegeHand.Clans.IndexOf(key[0]) >= 0 &&
                 key[1] >= '0' && key[1] <= '9';
-            return (monster || key is "knight" or "guard" or "mage" or "king" or "midboss" or "finalboss") && _units.Add(key);
+            return (monster || key is "knight" or "guard" or "mage" or "king" or "midboss" or "finalboss" or "raider" or "bastion" or "bomber") && _units.Add(key);
         }
 
         public bool DiscoverRelic(int id) => id >= 0 && id < RelicCount && _relics.Add(id);
 
+        internal static string EncounterKey(SiegeUnit unit, int wave)
+        {
+            if (unit.Key != "king") return unit.Key;
+            return wave == 30 ? "midboss" : wave == 50 ? "finalboss" : "king";
+        }
+
         // Observe immediately after Fight and again during combat, including reinforcement spawns.
         public bool Observe(SiegeRun run)
         {
-            if (run == null) return false;
-            bool changed = false;
+            if (run == null || run.IsPractice || run.RetryPending) return false;
+            bool changed = run.RecordConfirmedUnits(this);
             var relics = run.Relics;
             for (int i = 0; i < relics.Count; i++)
                 changed |= DiscoverRelic(relics[i]);
@@ -51,14 +83,7 @@ namespace PokerDungeon.Application.Siege
             {
                 var unit = units[i];
                 if (!unit.Ally && !encountered) continue;
-                // Only the codex distinguishes the two boss appearances from the ordinary king.
-                string key = unit.Key;
-                if (key == "king")
-                {
-                    if (run.Wave == 30) key = "midboss";
-                    else if (run.Wave == 50) key = "finalboss";
-                }
-                changed |= DiscoverUnit(key);
+                changed |= DiscoverUnit(EncounterKey(unit, run.Wave));
             }
             return changed;
         }

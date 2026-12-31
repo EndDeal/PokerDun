@@ -17,29 +17,31 @@ namespace PokerDungeon.Presentation.Siege
         private readonly SiegePotion[] _slotEffects=new SiegePotion[BeltSize];
         private readonly int[] _tenths=new int[BeltSize];
         private static readonly string[] Hotkeys={"Q","W","E"};
-        private static readonly string[] BottleNames={"빈칸","수호 물약","치유 물약","화염 물약","번개 물약","산성 물약","빙결 물약"};
-        private static readonly string[] BottleColors={"#9789AC","#9DCFEC","#66F0BA","#FF9765","#FFE076","#B0ED71","#96EEFF"};
+        private static readonly string[] BottleNames={"빈칸","수호 물약","치유 물약","화염 물약","번개 물약","산성 물약","빙결 물약","격노 물약","재생 물약"};
+        private static readonly string[] BottleColors={"#9789AC","#9DCFEC","#66F0BA","#FF9765","#FFE076","#B0ED71","#96EEFF","#FF8774","#6EFBD1"};
 
         private static string PotionName(SiegePotion kind) => BottleNames[(int)kind];
         private static string PotionTint(SiegePotion kind) => BottleColors[(int)kind];
 
         private string PotionSummary(SiegePotion kind) => kind switch
         {
-            SiegePotion.Guard=>$"{_data.PotionSeconds:0.#}초간 받는 피해 -{Percent(_data.PotionReduction)}%",
-            SiegePotion.Heal=>$"아군 전체 HP {Percent(_data.PotionHeal)}% 회복",
-            SiegePotion.Fire=>$"최대 HP 1위에 {Percent(_data.PotionFire)}% 피해",
-            SiegePotion.Lightning=>$"적 {_data.LightningTargets}명 HP -{Percent(_data.PotionLightning)}%",
-            SiegePotion.Acid=>$"적 전체 HP -{Percent(_data.PotionAcid)}%",
-            SiegePotion.Frost=>$"적 전체 {_data.FrostSeconds:0.#}초간 빙결",
-            _=>"보부상에서 구매"
+            SiegePotion.Guard=>$"{_data.PotionSeconds:0.#}초간 받는 피해 {Percent(_data.PotionReduction)}% 감소",
+            SiegePotion.Heal=>$"아군 모두\n최대 체력의 {Percent(_data.PotionHeal)}% 회복",
+            SiegePotion.Fire=>$"최대 체력이 가장 높은 적\n최대 체력의 {Percent(_data.PotionFire)}% 피해",
+            SiegePotion.Lightning=>$"남은 체력이 많은 적 {_data.LightningTargets}명\n최대 체력의 {Percent(_data.PotionLightning)}% 피해",
+            SiegePotion.Acid=>$"적 전체에 최대 체력의 {Percent(_data.PotionAcid)}% 피해",
+            SiegePotion.Frost=>$"{_data.FrostSeconds:0.#}초간 모든 적을 얼려요",
+            SiegePotion.Rage=>$"{_data.RageSeconds}초간 아군 공격력 +{Percent(_data.RageBonus)}%",
+            SiegePotion.Regen=>$"{_data.RegenSeconds}초간 매초 아군 모두\n최대 체력의 {Percent(_data.RegenHeal)}% 회복",
+            _=>"보부상에게서 살 수 있어요"
         };
 
         private string PotionHint(SiegePotion kind)
         {
             string extra=kind switch
             {
-                SiegePotion.Fire=>"최대 HP가 가장 큰 적",
-                SiegePotion.Lightning=>$"남은 HP가 많은 적 {_data.LightningTargets}명",
+                SiegePotion.Fire=>"최대 체력이 가장 높은 적",
+                SiegePotion.Lightning=>$"남은 체력이 많은 적 {_data.LightningTargets}명",
                 SiegePotion.Acid=>"적 전체",
                 _=>null
             };
@@ -50,7 +52,7 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     SiegePotion.Fire=>_data.PotionFire, SiegePotion.Acid=>_data.PotionAcid, _=>_data.PotionLightning
                 };
-                return title+(_run.IsMarket ? "\n" : "")+extra+$"\n최대 HP의 {Percent(amount)}% 피해\n엘리트와 보스 피해 {Percent(_data.PotionBossScale)}% 적용";
+                return title+(_run.IsMarket ? "\n" : "")+extra+$"\n최대 체력의 {Percent(amount)}% 피해\n엘리트·보스는 피해 {Percent(_data.PotionBossScale)}%만 받음";
             }
             return title+"\n"+PotionSummary(kind);
         }
@@ -69,6 +71,7 @@ namespace PokerDungeon.Presentation.Siege
                     SiegePotion.Lightning=>new Rect(7,11,35,35),
                     SiegePotion.Acid=>new Rect(9,12,30,30),
                     SiegePotion.Frost=>new Rect(6,10,36,36),
+                    SiegePotion.Rage or SiegePotion.Regen=>new Rect(6,6,36,36),
                     _=>new Rect(12,12,24,24)
                 };
                 _sprites[icon]=sprite=Sprite.Create(Art(key).texture,region,Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
@@ -82,6 +85,8 @@ namespace PokerDungeon.Presentation.Siege
         private void PotionInventory(RectTransform parent,float x,float y,int pitch)
         {
             var group=Node(parent,"InventoryBottles",x,y,pitch*3,pitch);
+            if (!_run.IsMarket) _belt=group;
+            if (_run.Phase=="prepare") { PreparePotionBelt(); return; }
             for (int i=0;i<BeltSize;i++)
             {
                 var kind=_run.PotionAt(i);
@@ -93,9 +98,57 @@ namespace PokerDungeon.Presentation.Siege
                 else
                 {
                     Bottle(cell,kind,size*.5f,size*.5f,size-10);
-                    Tip(cell,()=>PotionHint(kind),kind:_run.IsMarket ? TipKind.MarketPotion : TipKind.Normal);
+                    if (_run.IsMarket) EnableSale(cell,i,kind);
+                    else Tip(cell,()=>PotionHint(kind));
                 }
             }
+        }
+
+        // The status bar survives the fifth reveal. Replace only its read-only bottle cells.
+        private void PreparePotionBelt()
+        {
+            if (!_belt) return;
+            Clear(_belt);
+            const int size=BeltPitch-5;
+            for (int i=0;i<BeltSize;i++)
+            {
+                int slot=i;
+                var kind=_run.PotionAt(slot);
+                var box=Pic(_belt,"Button",BeltPitch*(slot+.5f),BeltPitch*.5f,size,size);
+                Click(box,"PotionSlot"+slot,()=>PressBottle(slot),kind!=SiegePotion.None);
+                _bottles[slot]=box.GetComponent<SiegeButton>();
+                if (kind==SiegePotion.None) continue;
+                Bottle(box,kind,size*.5f,27,46);
+                Pic(box,null,size*.5f,60,size-10,24,"#140D22ED");
+                _timerText[slot]=Label(box,"",size*.5f,60,size-12,25,19);
+                if (_desktop)
+                {
+                    var cap=Pic(box,null,size-13,14,23,23,"#140D22ED");
+                    Label(cap,Hotkeys[slot],11,11,23,23,18,Gold);
+                }
+                Tip(box,()=>PotionHint(kind)+"\n전투 시작과 동시에 사용"+(_run.IsPotionReserved(slot) ?
+                    "   다시 눌러 취소" : "   눌러서 예약")+"\n효과가 없으면 물약은 그대로예요",kind:TipKind.BattlePotion);
+                _bottles[slot].InspectOnHold=true;
+                ShowReservation(slot);
+            }
+        }
+
+        private void ShowReservation(int slot)
+        {
+            bool selected=_run.IsPotionReserved(slot);
+            _timerText[slot].text=selected ? "예약" : "수동";
+            _timerText[slot].color=Ink(selected ? Gold : Lilac);
+            _bottles[slot].image.color=Ink(selected ? "#FFD364" : White);
+        }
+
+        private void PressBottle(int slot)
+        {
+            if (!_belt || _paused || _settings || _guide || _turnSlot>=0 || DraggingArmy) return;
+            if (_run.Phase=="battle") { DrinkPotion(slot); return; }
+            if (!_run.TogglePotionReservation(slot)) return;
+            HideTip();
+            ShowReservation(slot);
+            if (Practice) RefreshCoach();
         }
 
         private void PotionBelt(RectTransform bar)
@@ -109,6 +162,7 @@ namespace PokerDungeon.Presentation.Siege
                 var box=Pic(_belt,"Button",BeltPitch*(i+.5f),BeltPitch*.5f,size,size);
                 Click(box,"PotionSlot"+i,()=>DrinkPotion(slot),false);
                 _bottles[i]=box.GetComponent<SiegeButton>();
+                if (Practice && slot==0 && !_practiceDrank) _drinkMark=MarkLesson(box);
                 _tenths[i]=-1;
                 _bottleArt[i]=Bottle(box,kind,size*.5f,size*.5f,size-24);
                 _timerText[i]=Label(box,"",size*.5f,size*.5f,size-8,44,24,Lilac);
@@ -133,11 +187,10 @@ namespace PokerDungeon.Presentation.Siege
             var effect=_slotEffects[slot];
             if (effect!=SiegePotion.None)
                 return $"<color={PotionTint(effect)}>{PotionName(effect)} 적용 중</color>\n{PotionSummary(effect)}";
-            if (item==SiegePotion.Guard && _run.PotionSecondsLeft>0 ||
-                item==SiegePotion.Frost && _run.FrostSecondsLeft>0)
-                return PotionHint(item)+"\n효과가 끝난 뒤 사용 가능";
+            if (_run.EffectSecondsLeft(item)>0)
+                return PotionHint(item)+"\n효과가 끝나면 다시 쓸 수 있어요";
             if (item==SiegePotion.Heal && !_run.CanUsePotionAt(slot))
-                return PotionHint(item)+"\n아군이 다친 뒤 사용 가능";
+                return PotionHint(item)+"\n다친 아군이 있을 때 쓸 수 있어요";
             return PotionHint(item);
         }
 
@@ -149,12 +202,7 @@ namespace PokerDungeon.Presentation.Siege
                 var button=_bottles[i];
                 bool enabled=!_settings && !_guide && !_paused && _run.CanUsePotionAt(i);
                 if (button.interactable!=enabled) button.interactable=enabled;
-                double left=_slotEffects[i] switch
-                {
-                    SiegePotion.Guard=>_run.PotionSecondsLeft,
-                    SiegePotion.Frost=>_run.FrostSecondsLeft,
-                    _=>0
-                };
+                double left=_run.EffectSecondsLeft(_slotEffects[i]);
                 int tenths=Mathf.CeilToInt((float)left*10);
                 if (_tenths[i]==tenths) continue;
                 _tenths[i]=tenths;
@@ -172,11 +220,26 @@ namespace PokerDungeon.Presentation.Siege
             if (!_belt || _paused || _guide || _settings) return;
             var kind=_run.PotionAt(slot);
             if (!_run.UsePotion(slot)) return;
+            ShowDrink(kind,0);
+            if (Practice)
+            {
+                _practiceDrank=true;
+                if (_drinkMark) _drinkMark.gameObject.SetActive(false);
+                if (_coachLine) { _coachLine.gameObject.SetActive(false); Destroy(_coachLine.gameObject); }
+                PracticeLine();
+            }
             _slotEffects[slot]=kind;
             _tenths[slot]=-1;
             HideTip();
             RefreshPotion();
-            var pulse=Pic(_effects,null,411,200,294,53,"#170F25EB");
+        }
+
+        private void ShowDrink(SiegePotion kind,int row)
+        {
+            // Reuse the fire and healing cues for the two matching bottle families.
+            var sound=kind switch { SiegePotion.Rage=>SiegePotion.Fire, SiegePotion.Regen=>SiegePotion.Heal, _=>kind };
+            Fx("Drink"+(int)sound, .26f, true);
+            var pulse=Pic(_effects,null,411,200+row*56,294,53,"#170F25EB");
             Label(pulse,PotionName(kind),147,27,264,46,26,PotionTint(kind));
             Float(pulse,.74f,30);
         }

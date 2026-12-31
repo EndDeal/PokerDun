@@ -46,8 +46,8 @@ namespace PokerDungeon.Tests.EditMode
         [TestCase(13, 112, 2, "s3", 1)]
         [TestCase(17, 18, 1, "d3", 1)]
         [TestCase(15, 8, 1, "s2", 1)]
-        [TestCase(29, 11, 1, "d3", 1)]
-        [TestCase(30, 2, 1, "d3", 1)]
+        [TestCase(29, 1, 1, "d3", 1)]
+        [TestCase(30, 16, 1, "d3", 1)]
         public void OnlyGrantedUnitsScaleWithOrWithoutListeners(int relic, int openingSeed, int wave, string key, int count)
         {
             var run = Start(0, openingSeed, relic);
@@ -99,8 +99,8 @@ namespace PokerDungeon.Tests.EditMode
                 run.Tick(120);
                 silent.Tick(120);
                 Assert.That(State(run), Is.EqualTo(State(silent)));
-                Assert.That((run.Wave, run.Phase, run.Mana, run.CastleHp),
-                    Is.EqualTo((silent.Wave, silent.Phase, silent.Mana, silent.CastleHp)));
+                Assert.That((run.Wave, run.Phase, run.Mana, run.Survivors),
+                    Is.EqualTo((silent.Wave, silent.Phase, silent.Mana, silent.Survivors)));
             }
         }
 
@@ -158,7 +158,8 @@ namespace PokerDungeon.Tests.EditMode
         [Test]
         public void FirstDeathCreatesOnlyOneScaledSkeletonWhereTheAllyFell()
         {
-            var run = SiegeRun.Create(36, _json);
+            // Wave five offers relic 8 at full price and kills three original allies.
+            var run = SiegeRun.Create(33, _json);
             run.Choose(run.Offer[0]);
             for (int w = 1; w < 5; w++)
             {
@@ -167,6 +168,7 @@ namespace PokerDungeon.Tests.EditMode
                 run.Tick(120);
             }
             Assert.That(run.Offer, Has.Member(8));
+            Assert.That(run.RelicPrice(8), Is.EqualTo(_balance.Prices[8]));
             int mana = run.Mana;
             run.Choose(8);
             Assert.That(run.Mana, Is.EqualTo(mana - _balance.Prices[8]));
@@ -208,7 +210,7 @@ namespace PokerDungeon.Tests.EditMode
         public void LensNeverLowersHealthOrAttackAndKeepsQuadScale(string suit)
         {
             // A flush cannot contain four suits. Every remaining rank is checked against its original unit.
-            var run = Start(0, 2, 30);
+            var run = Start(0, 16, 30);
             int[] promoted = { 1, 3, 3, 5, 5, -1, 7, 8 };
             for (int rank = 0; rank < promoted.Length; rank++)
             {

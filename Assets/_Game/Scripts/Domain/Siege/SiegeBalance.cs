@@ -164,6 +164,8 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public double[] SunDamage { get; private set; }
         [DataMember(IsRequired = true)] public double StrongSplash { get; private set; }
         [DataMember(IsRequired = true)] public double Splash { get; private set; }
+        [DataMember(IsRequired = true)] public int AllySplashRadius { get; private set; }
+        [DataMember(IsRequired = true)] public double AllySplash { get; private set; }
         [DataMember(IsRequired = true)] public double RewindInterval { get; private set; }
         [DataMember(IsRequired = true)] public int RewindCount { get; private set; }
         [DataMember(IsRequired = true)] public int RewindTargets { get; private set; }
@@ -270,6 +272,10 @@ namespace PokerDungeon.Domain.Siege
 
         private void Validate()
         {
+            if (AllySplashRadius < 1 || AllySplashRadius > 32)
+                throw new InvalidDataException("Invalid AllySplashRadius");
+            if (!(AllySplash > 0 && AllySplash <= 1))
+                throw new InvalidDataException("Invalid AllySplash");
             if (!(EliteStrikeDamage > 0 && EliteStrikeDamage <= 1))
                 throw new InvalidDataException("Invalid EliteStrikeDamage");
             if (!(LanceWindup > 0 && LanceWindup <= 10 && LanceRecovery > 0 && LanceRecovery <= 10 &&

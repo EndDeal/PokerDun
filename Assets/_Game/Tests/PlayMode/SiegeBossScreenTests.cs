@@ -108,8 +108,8 @@ namespace PokerDungeon.Tests.PlayMode
         [UnityTest]
         public IEnumerator FrostSlotDelaysThirdSunHitWithoutDuplicatingDamage()
         {
-            // In the eight-bottle rotation this route stocks Frost at wave 30.
-            var run = Prepare(9, 49, carryFrost: true);
+            // This route buys Frost at wave 30 and carries it into the final battle.
+            var run = Prepare(87, 49, carryFrost: true);
             run.Fight();
             run.Tick(120f);
             Assert.That(run.Wave, Is.EqualTo(50));

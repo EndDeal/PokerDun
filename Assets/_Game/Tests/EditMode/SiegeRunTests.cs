@@ -538,8 +538,8 @@ namespace PokerDungeon.Tests.EditMode
             var events = new List<SiegeRelicCue>();
             var run = PlayFifty(_json, false, false, events);
             Assert.That(run.Survivors, Is.Positive);
-            // Seed 20 earns 4618 mana and pays for 46 heals once the new first strikes are active.
-            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 46 * run.HealCost));
+            // Seed 20 earns 4618 mana and pays for 45 heals, 15 upgrades and 10 relics.
+            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 45 * run.HealCost));
             Assert.That(run.Levels, Is.EqualTo(new[] { 1, 0, 0, 14 }));
             Assert.That(run.Levels.Count(level => level > 0), Is.GreaterThan(1));
             Assert.That(run.Relics, Has.No.Member(9));

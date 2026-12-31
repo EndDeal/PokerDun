@@ -3200,6 +3200,11 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
             var run = (SiegeRun)type.GetField("_run",flags).GetValue(screen);
             Assert.That(run.Difficulty,Is.EqualTo(12));
+            // Keep the real difficulty selection above. The archive needs more than one
+            // page of fighters, which a clock-seeded Hell 10 run can lose too early to fill.
+            run = SiegeRun.CreateForProfile(7, Resources.Load<TextAsset>("SiegeBalance").text,
+                null, codex, difficulty: run.Difficulty);
+            BindRun(screen, run);
             for (int wave=1;wave<=50 && run.Phase!="lost" && run.Phase!="won";wave++)
             {
                 if (run.Phase=="offer") run.Choose(run.IsMarket ? -1 : run.Offer[0]);

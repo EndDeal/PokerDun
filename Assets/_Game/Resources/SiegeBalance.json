@@ -97,6 +97,8 @@
   "SunDamage": [0.12,0.12,0.21],
   "StrongSplash": 0.78,
   "Splash": 0.6,
+  "AllySplashRadius": 20,
+  "AllySplash": 0.15,
   "RewindInterval": 4,
   "RewindCount": 2,
   "RewindTargets": 2,

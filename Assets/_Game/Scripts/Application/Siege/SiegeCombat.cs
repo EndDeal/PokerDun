@@ -134,11 +134,13 @@ namespace PokerDungeon.Application.Siege
 
             // Snapshot the splash victims before a death can spawn a replacement.
             bool strong = attacker.Key == "king" || attacker.Stats.Dragon;
+            // Signature strikes and enemy bombers retain their original splash profile.
+            bool normalAlly = attacker.Ally && !strong && !signature;
             _targets[0] = target;
             int count = 1;
             if (attacker.Key == "king" || attacker.Stats.Area)
             {
-                int radius = strong ? 32 : 18;
+                int radius = normalAlly ? _balance.AllySplashRadius : strong ? 32 : 18;
                 foreach (var other in _units)
                 {
                     if (other == target || other.Hp <= 0 || other.Ally == attacker.Ally || other.SpawnDelay > 0)
@@ -182,7 +184,7 @@ namespace PokerDungeon.Application.Siege
                 if (attacker.Ally && CrownActive) raw *= _balance.CrownAttack;
                 if (i > 0)
                 {
-                    double splash = strong ? _balance.StrongSplash : _balance.Splash;
+                    double splash = normalAlly ? _balance.AllySplash : strong ? _balance.StrongSplash : _balance.Splash;
                     raw *= splash;
                     incoming *= splash;
                 }

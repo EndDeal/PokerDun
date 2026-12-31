@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PokerDungeon.Application.Siege;
 using PokerDungeon.Domain.Siege;
@@ -16,9 +17,14 @@ namespace PokerDungeon.Tests.EditMode
         private readonly List<SiegeCue> _cues = new List<SiegeCue>();
         private SiegeRun _run;
         private string _json;
+        private SiegeBalance _balance;
 
         [OneTimeSetUp]
-        public void LoadBalance() => _json = File.ReadAllText("Assets/_Game/Resources/SiegeBalance.json");
+        public void LoadBalance()
+        {
+            _json = File.ReadAllText("Assets/_Game/Resources/SiegeBalance.json");
+            _balance = SiegeBalance.Parse(_json);
+        }
 
         [SetUp]
         public void Prepare()
@@ -32,6 +38,61 @@ namespace PokerDungeon.Tests.EditMode
             ((List<SiegeUnit>)typeof(SiegeRun).GetField("_participants", Private).GetValue(_run)).Clear();
             _cues.Clear();
             _run.Cue += _cues.Add;
+        }
+
+        private static int Round(double value) => (int)Math.Floor(value + .5);
+
+        [Test]
+        public void OrdinaryAllySplashReachesTheNewRingAndOnlyTwoExtraTargets()
+        {
+            Assert.That(_balance.AllySplashRadius, Is.EqualTo(20));
+            Assert.That(_balance.AllySplash, Is.EqualTo(.15));
+            var hero = Spawn("h6", 200);
+            var direct = Enemy(218);
+            var edge = Enemy(238);
+            var outside = Enemy(218);
+            Set(outside, "PosY", 87.1); // 27.1 * .74 > 20
+            var ring = Enemy(237.9);
+            var vertical = Enemy(218);
+            Set(vertical, "PosY", 87d); // 27 * .74 < 20
+            var extra = Enemy(219);
+            Begin(hero);
+            double splash = 53 * _balance.AllySplash;
+            int first = Round(splash);
+            int second = Round(splash + (splash - first));
+            Assert.That(5000 - direct.Hp, Is.EqualTo(53));
+            Assert.That(edge.Hp, Is.EqualTo(5000));
+            Assert.That(outside.Hp, Is.EqualTo(5000));
+            Assert.That(5000 - ring.Hp, Is.EqualTo(first));
+            Assert.That(5000 - vertical.Hp, Is.EqualTo(second));
+            Assert.That(extra.Hp, Is.EqualTo(5000));
+            Assert.That(Settle(hero).Dealt, Is.EqualTo(53 + first + second));
+        }
+
+        [TestCase("king", 32, 78, 78)]
+        [TestCase("bomber", 18, 60, 0)]
+        public void EnemyCleaveAndBomberKeepTheirOriginalSplash(string key, int radius, int damage, int third)
+        {
+            Assert.That(_balance.StrongSplash, Is.EqualTo(.78));
+            Assert.That(_balance.Splash, Is.EqualTo(.6));
+            var attacker = Spawn(key, 200);
+            Set(attacker, "Damage", 100d);
+            var targets = new[] { 0, radius, radius - 1, 2, 3, 4 }.Select(dx => Spawn("s8", 218 + dx)).ToArray();
+            Begin(attacker);
+            Assert.That(targets.Select(u => u.MaxHp - u.Hp),
+                Is.EqualTo(new[] { 100, 0, damage, damage, third, 0 }));
+        }
+
+        [TestCase("AllySplashRadius", "0")]
+        [TestCase("AllySplashRadius", "33")]
+        [TestCase("AllySplash", "0")]
+        [TestCase("AllySplash", "-0.01")]
+        [TestCase("AllySplash", "1.01")]
+        public void RejectInvalidOrdinarySplash(string field, string value)
+        {
+            string json = Regex.Replace(_json, $"(\"{field}\"\\s*:\\s*)[0-9.]+", m => m.Groups[1].Value + value);
+            Assert.That(json, Is.Not.EqualTo(_json));
+            Assert.Throws<InvalidDataException>(() => SiegeBalance.Parse(json));
         }
 
         // Exact per-victim rounding includes fractional damage carried between hits.
@@ -105,10 +166,10 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(5000 - next.Hp, Is.EqualTo(100));
             Set(actor, "PosX", 200d);
             Set(direct, "PosX", 218d);
-            Set(next, "PosX", 220d);
+            Set(next, "PosX", 237d); // The second swing reaches the new 19-unit ring.
             Swing(actor);
             Assert.That(5000 - direct.Hp, Is.EqualTo(150 + 125));
-            Assert.That(5000 - next.Hp, Is.EqualTo(100 + 75));
+            Assert.That(5000 - next.Hp, Is.EqualTo(100 + Round(125 * _balance.AllySplash)));
             Assert.That(_cues.Count(c => c.Kind == "signature"), Is.EqualTo(1));
             Assert.That(_cues.Single(c => c.Kind == "chain").TargetId, Is.EqualTo(next.Id));
         }

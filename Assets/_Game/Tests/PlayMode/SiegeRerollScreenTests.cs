@@ -89,11 +89,12 @@ namespace PokerDungeon.Tests.PlayMode
             return b;
         }
 
-        private PointerEventData Aim(Button button)
+        private PointerEventData Aim(Button button, bool body = false)
         {
             string name = button.name;
             Canvas.ForceUpdateCanvases();
-            var rect = (RectTransform)button.transform;
+            var area = (RectTransform)button.transform.Find("CardAction");
+            var rect = !body && area ? area : (RectTransform)button.transform;
             var pointer = new PointerEventData(EventSystem.current)
             {
                 pointerId = Touch ? 0 : -1,
@@ -106,12 +107,39 @@ namespace PokerDungeon.Tests.PlayMode
             _canvas.GetComponent<GraphicRaycaster>().Raycast(pointer, hits);
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null || hits.Count > 0)
             {
-                Assert.That(hits, Is.Not.Empty, name);
-                pointer.pointerCurrentRaycast = hits[0];
+                Assert.That(hits, Is.Not.Empty, $"{name} at {pointer.position}, depth={button.targetGraphic.depth}");
+                pointer.pointerPressRaycast = pointer.pointerCurrentRaycast = hits[0];
                 Assert.That(hits[0].gameObject.GetComponentInParent<Button>(), Is.EqualTo(button),
                     name + " covered by " + hits[0].gameObject.name);
             }
             return pointer;
+        }
+
+        private void RejectBodyGestures(Button button)
+        {
+            var area = (RectTransform)button.transform.Find("CardAction");
+            Assert.That(area, Is.Not.Null, button.name);
+            var run = Read<SiegeRun>("_run");
+            var state = run.CaptureProgress();
+            var body = Aim(button, true);
+            Assert.That(RectTransformUtility.RectangleContainsScreenPoint(area, body.position), Is.False);
+            int commits = 0;
+            void Committed() => commits++;
+            button.onClick.AddListener(Committed);
+            foreach (var path in new[] { (true, true), (true, false), (false, true) })
+            {
+                var pointer = Aim(button, path.Item1);
+                var release = Aim(button, path.Item2);
+                ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+                pointer.position = release.position;
+                pointer.pointerCurrentRaycast = release.pointerCurrentRaycast;
+                ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerUpHandler);
+                // A late click can still be dispatched after the release was cancelled.
+                ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                Assert.That(commits, Is.Zero, button.name + " committed a body gesture " + path);
+                Assert.That(run.CaptureProgress(), Is.EqualTo(state));
+            }
+            button.onClick.RemoveListener(Committed);
         }
 
         private IEnumerator Press(string name, bool enabled = true, bool repeat = false)
@@ -120,6 +148,8 @@ namespace PokerDungeon.Tests.PlayMode
             float first = (float)typeof(SiegeButton).GetField("EarliestPress", Private).GetValue(button);
             Assert.That(first - Time.unscaledTime, Is.LessThan(3), name);
             while (Time.unscaledTime < first) yield return null;
+            if (enabled && (name.StartsWith("Relic") || name.StartsWith("물약 구매") || name.StartsWith("무료 물약 선택")))
+                RejectBodyGestures(button);
             var pointer = Aim(button);
             var staleCard = repeat ? CheckButton("Relic0") : null;
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerDownHandler);
@@ -135,6 +165,38 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         private const string Reroll="다시 뽑기";
+
+        [UnityTest]
+        public IEnumerator FreePotionRequiresPressAndReleaseOnItsOwnTakeButton()
+        {
+            var run = Shop(26);
+            if (Touch) run.EnableMobileRewards();
+            Bind(run);
+            yield return null;
+            if (!Touch)
+            {
+                Assert.That(Find("물약 1병 받기"), Is.Null);
+                yield break;
+            }
+            int mana = run.Mana;
+            var expected = run.ShopPotionAt(1);
+            yield return Press("물약 1병 받기");
+            for (int slot = 1; slot <= 3; slot++)
+            {
+                var card = CheckButton("무료 물약 선택 " + slot);
+                var area = (RectTransform)card.transform.Find("CardAction");
+                Assert.That(area.rect.size, Is.EqualTo(new Vector2(358,92)));
+                Assert.That(Texts(area), Has.Member("받기"));
+                Aim(card);
+            }
+            yield return Press("무료 물약 선택 2");
+            Assert.That(run.FreePotionLeft, Is.Zero);
+            Assert.That(run.Mana, Is.EqualTo(mana));
+            Assert.That(run.PotionAt(1), Is.EqualTo(expected));
+            Assert.That(Enumerable.Range(0,3).Select(run.BoughtPotionAt), Is.EqualTo(new[] { false, true, false }));
+            Assert.That(Find("무료 물약 선택 2"), Is.Null);
+            CheckButton("물약 1병 받기", false);
+        }
 
         private void CheckRefresh(SiegeRun run, bool enabled)
         {
@@ -230,6 +292,8 @@ namespace PokerDungeon.Tests.PlayMode
             }
             run=Shop(12);
             Bind(run);
+            // The replacement canvas needs a rendered frame to publish its new raycast depths.
+            yield return null;
             yield return Press("Relic1");
             Assert.That(run.BoughtRelic && !run.Rerolled,Is.True);
             Assert.That(Find(Reroll),Is.Null);
@@ -246,14 +310,15 @@ namespace PokerDungeon.Tests.PlayMode
                 var status=card.transform.Find("BuyStatus").GetComponent<TMP_Text>();
                 var cost=card.transform.Find("Price/ManaCost").GetComponent<TMP_Text>();
                 var gem=card.transform.Find("Price/Mana").GetComponent<Image>();
-                var band=card.GetComponentsInChildren<Image>().Single(image=>image.transform.parent==card.transform &&
-                    image.rectTransform.sizeDelta==new Vector2(354,64));
+                var band=card.transform.Find("CardAction").GetComponent<Image>();
+                Assert.That(band.rectTransform.rect.size,Is.EqualTo(new Vector2(354,88)));
+                Assert.That(band.transform.Find("ActionFace")!=null,Is.EqualTo(ready));
                 Assert.That(status.text,Is.EqualTo(ready ? "구매" : "부족"),card.name);
                 Assert.That(cost.text,Is.EqualTo(price.ToString()),card.name);
-                Assert.That(ColorUtility.ToHtmlStringRGB(status.color),Is.EqualTo(ready ? "93F4CD" : "FFACA9"));
+                Assert.That(ColorUtility.ToHtmlStringRGB(status.color),Is.EqualTo(ready ? "401C23" : "FFACA9"));
                 Assert.That(ColorUtility.ToHtmlStringRGB(cost.color),Is.EqualTo(ready ? "B3F3FF" : "FFACA9"));
                 Assert.That(ColorUtility.ToHtmlStringRGB(gem.color),Is.EqualTo(ready ? "FFFFFF" : "AC95A0"));
-                Assert.That(ColorUtility.ToHtmlStringRGB(band.color),Is.EqualTo(ready ? "173534" : "321D30"));
+                Assert.That(ColorUtility.ToHtmlStringRGB(band.color),Is.EqualTo(ready ? "FFFFFF" : "9E89AE"));
                 Assert.That(Texts(card).Contains("-25%"),Is.EqualTo(i==run.SaleSlot));
                 if (!Touch)
                 {
@@ -403,10 +468,16 @@ namespace PokerDungeon.Tests.PlayMode
                 else Assert.That(Find(Reroll),Is.Null);
                 int before=run.Relics.Count, selected=run.Offer[0], mana=run.Mana, cost=run.RelicPrice(selected);
                 var card=CheckButton("Relic0");
+                if (!run.IsMarket)
+                {
+                    var select = (RectTransform)card.transform.Find("CardAction");
+                    Assert.That(select.rect.size, Is.EqualTo(new Vector2(338,88)));
+                    Assert.That(Texts(card), Has.Member("선택"));
+                }
                 float scale=run.IsMarket ? .935f : 1f;
                 if (!Touch)
                 {
-                    var pointer=Aim(card);
+                    var pointer=Aim(card, true);
                     ExecuteEvents.Execute(card.gameObject,pointer,ExecuteEvents.pointerEnterHandler);
                     yield return new WaitForSecondsRealtime(.16f);
                     CheckFocus(scale,true);

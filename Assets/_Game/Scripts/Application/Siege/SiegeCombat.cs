@@ -321,6 +321,9 @@ namespace PokerDungeon.Application.Siege
                     Trigger(32, victim);
                 }
                 int lost = Math.Min(victim.Hp, damage);
+                // Both opening attacks resolve at time zero, before ordinary strikes.
+                if (lost > 0 && _elapsed == 0 && (EliteStrikeState == 1 || VolleyState == 1))
+                    LastBattle?.RecordDangerHit();
                 victim.Taken += lost;
                 victim.Blocked -= lost;
             }
@@ -377,6 +380,7 @@ namespace PokerDungeon.Application.Siege
                 Cue?.Invoke(new SiegeCue("revive", victim, victim));
                 return;
             }
+            LastBattle?.RecordDeath(victim, attacker);
             _losses++;
             if (Has(23) && _losses % _balance.CandleLosses == 0) TeamHeal(_balance.CandleHeal, 23);
             if (Has(3) && _losses <= _balance.LossManaLimit)

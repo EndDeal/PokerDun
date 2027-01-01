@@ -37,7 +37,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void SettleHistory()
         {
-            if (!_history.Add(_run,DateTime.Now)) return;
+            if (!_history.Add(_run,DateTime.Now,EquippedTitle,EquippedBack)) return;
             EndProgress();
             if (_run.Phase=="won" && _codex.CompleteDifficulty(_run.Difficulty))
             {
@@ -62,6 +62,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OpenHistory()
         {
+            _reviewOpen=false;
             _historyOpen=true;
             _historyPage=0;
             Redraw();
@@ -104,7 +105,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private void CloseArchive()
         {
-            if (_report!=null)
+            if (_reviewOpen) _reviewOpen=false;
+            else if (_report!=null)
             {
                 _report=null;
                 _attackOrder=_tankOrder=null;
@@ -136,7 +138,7 @@ namespace PokerDungeon.Presentation.Siege
                 Label(panel,title,213,86,334,64,37,Gold,true);
                 Label(panel,subtitle,818,86,856,60,_report==null ? 26 : 23,"#E0CDE7");
             }
-            ButtonAt(panel,_difficultyOpen ? "뒤로" : _report!=null ? "목록" : "닫기",1380,86,214,79,CloseArchive,true,White,26);
+            ButtonAt(panel,_reviewOpen ? "돌아가기" : _difficultyOpen ? "뒤로" : _report!=null ? "목록" : "닫기",1380,86,214,79,CloseArchive,true,White,26);
             ArchiveRule(panel,774,145,1428);
             return panel;
         }
@@ -147,6 +149,7 @@ namespace PokerDungeon.Presentation.Siege
         private void HistoryPage()
         {
             var list=_history.Records;
+            if (_reviewOpen && _report?.LastBattle!=null) { ReviewPage(); return; }
             if (_report!=null) { ReportPage(); return; }
             var panel=ArchivePanel("전적",_historyFailed ? "전적 저장 실패  게임을 닫기 전에 저장 공간을 확인하세요" :
                 $"본게임   {list.Count} / {SiegeHistory.Capacity}판        최신순");
@@ -251,6 +254,7 @@ namespace PokerDungeon.Presentation.Siege
                 Tip(icon,()=>Names[id]+"\n"+RelicCopy(id));
             }
             ReportPager(panel,_fighterPage,order.Length,delta=>_fighterPage+=delta);
+            ReportExtras(panel,record);
         }
     }
 }

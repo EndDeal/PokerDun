@@ -13,7 +13,9 @@ namespace PokerDungeon.Application.Siege
         // A checkpoint is a value copy made on the game thread. No events, UI references,
         // profile totals or live collections are passed to the file writer.
         public const int MaxProgressBytes = 256 * 1024;
-        private const int ProgressVersion = 0x01524450; // PDR, version 1
+        private const int LegacyProgressVersion = 0x01524450; // PDR, version 1
+        private const int RewardProgressVersion = 0x02524450; // v22, no opening volley
+        private const int ProgressVersion = 0x03524450; // Explicit rules and optional failed-attempt review
         private const string Faces = "23456789TJQKA";
         private static readonly string[] EnemyKeys =
             { "knight", "guard", "mage", "king", "raider", "bastion", "bomber", "midboss", "finalboss" };
@@ -33,7 +35,9 @@ namespace PokerDungeon.Application.Siege
             if (!CanSaveProgress) return null;
             using var stream = new MemoryStream(1024 + _participants.Count * 64);
             using var w = new BinaryWriter(stream);
-            w.Write(ProgressVersion);
+            // An older campaign keeps its combat rules even if a retry now carries review data.
+            bool extended = _volleyRules || HasRetryReview;
+            w.Write(extended ? ProgressVersion : RewardProgressVersion);
             w.Write(_seed);
             w.Write(Difficulty);
             w.Write(Wave);
@@ -97,6 +101,17 @@ namespace PokerDungeon.Application.Siege
             }
             foreach (var unit in _units)
                 if (!unit.Ally) WriteFighter(w, unit);
+            // Keep the original payload intact. No platform flag is persisted.
+            w.Write((byte)_freeOpeningUsed);
+            w.Write((byte)_freeMarketUsed);
+            w.Write((byte)_freeEliteUsed);
+            w.Write((byte)_freePotionUsed);
+            w.Write(MobileReviveUsed);
+            if (extended)
+            {
+                w.Write(_volleyRules);
+                WriteRetryReview(w);
+            }
             w.Write(Checksum(stream.GetBuffer(), (int)stream.Position));
             return stream.ToArray();
         }
@@ -140,8 +155,9 @@ namespace PokerDungeon.Application.Siege
             run = null;
             // Reject malformed envelopes before allocating a stream, parsing the balance
             // or instantiating any fighters. BinaryWriter always uses little endian.
-            if (data == null || data.Length < 8 || data.Length > MaxProgressBytes ||
-                BinaryPrimitives.ReadInt32LittleEndian(data) != ProgressVersion ||
+            if (data == null || data.Length < 8 || data.Length > MaxProgressBytes) return false;
+            int version = BinaryPrimitives.ReadInt32LittleEndian(data);
+            if (version is not (ProgressVersion or RewardProgressVersion or LegacyProgressVersion) ||
                 BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(data.Length - 4)) != Checksum(data, data.Length - 4))
                 return false;
             try
@@ -149,6 +165,10 @@ namespace PokerDungeon.Application.Siege
                 using var stream = new MemoryStream(data, 4, data.Length - 8, false);
                 using var r = new BinaryReader(stream);
                 var restored = new SiegeRun(SiegeBalance.Parse(json), r);
+                if (version != LegacyProgressVersion) restored.ReadRewardUsage(r);
+                restored._volleyRules = version == ProgressVersion && Flag(r);
+                restored.AssignVolley();
+                if (version == ProgressVersion) restored.ReadRetryReview(r);
                 if (stream.Position != stream.Length) return false;
                 run = restored;
                 return true;
@@ -158,6 +178,24 @@ namespace PokerDungeon.Application.Siege
             {
                 return false;
             }
+        }
+
+        private void ReadRewardUsage(BinaryReader r)
+        {
+            _freeOpeningUsed = r.ReadByte();
+            _freeMarketUsed = r.ReadByte();
+            _freeEliteUsed = r.ReadByte();
+            _freePotionUsed = r.ReadByte();
+            MobileReviveUsed = Flag(r);
+            Require(_freeOpeningUsed <= _balance.FreeOpeningLimit && _freeMarketUsed <= _balance.FreeMarketLimit &&
+                _freeEliteUsed <= _balance.FreeEliteLimit && _freePotionUsed <= _balance.FreePotionLimit);
+            // A current visit with neither a reroll nor a sold potion cannot account
+            // for a spent allowance. Earlier visits may have spent it even after a sale.
+            int visits = Wave / 5;
+            Require(_freeMarketUsed <= visits - (IsMarket && !Rerolled ? 1 : 0));
+            Require(_freePotionUsed <= visits - (IsMarket && !BoughtPotion ? 1 : 0));
+            Require(_freeEliteUsed == 0 || Wave > 10 || Wave == 10 && EliteReward);
+            Require(!MobileReviveUsed || Wave > 1 || Phase == "prepare");
         }
 
         private static void Require(bool valid)

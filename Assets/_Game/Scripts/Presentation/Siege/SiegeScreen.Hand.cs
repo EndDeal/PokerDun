@@ -82,7 +82,9 @@ namespace PokerDungeon.Presentation.Siege
             if (groups.Length>0)
             {
                 var first=groups[0];
-                Pic(summary,"Units/"+first.Key,54,54,85,85,"#FFFFFF",0).name="SummonPreview";
+                string previewKey=!_desktop && _run.MobileReviveUsed && _run.LastBattle is { Won:false } last &&
+                    last.Wave==_run.Wave && last.FirstDeathKey!=null ? last.FirstDeathKey : first.Key;
+                Pic(summary,"Units/"+previewKey,54,54,85,85,"#FFFFFF",0).name="SummonPreview";
                 if (promoted)
                 {
                     rank+="  무지개 렌즈 승급";
@@ -99,6 +101,14 @@ namespace PokerDungeon.Presentation.Siege
                 roster="불사조 깃털을 썼습니다.\n배치와 물약을 바꿔 다시 싸우세요.\n"+roster;
                 Label(summary,"불사조 깃털 발동",279,30,366,47,29,Gold,true);
                 Label(summary,"다시 정비하세요",279,76,366,46,26);
+            }
+            else if (!_desktop && _run.MobileReviveUsed && _run.LastBattle is { Won:false } review &&
+                review.Wave==_run.Wave && review.FirstDeathKey!=null)
+            {
+                Label(summary,"먼저 쓰러진 아군",279,30,366,47,26,Gold);
+                Label(summary,UnitName(review.FirstDeathKey),279,76,366,46,29,White,true);
+                roster=ReviewAdvice(review)+"\n"+roster;
+                RetryMarker();
             }
             else
             {
@@ -132,6 +142,11 @@ namespace PokerDungeon.Presentation.Siege
         private void ReturnWithFeather()
         {
             _phoenixWave=_run.Wave;
+            PrepareAfterRetry();
+        }
+
+        private void PrepareAfterRetry()
+        {
             _battleStart=_run.Mana;
             _readySince=Time.unscaledTime;
             _protectUntil=_readySince+.35f;

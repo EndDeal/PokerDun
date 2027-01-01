@@ -65,7 +65,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(first - Time.unscaledTime, Is.LessThan(3), name);
             while (Time.unscaledTime < first || Time.unscaledTime < Read<float>("_protectUntil")) yield return null;
             Canvas.ForceUpdateCanvases();
-            var rect = (RectTransform)button.transform;
+            var rect = (RectTransform)button.transform.Find("CardAction") ?? (RectTransform)button.transform;
             var pointer = new PointerEventData(EventSystem.current)
             {
                 pointerId = Touch ? 0 : -1,
@@ -79,7 +79,7 @@ namespace PokerDungeon.Tests.PlayMode
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null || hits.Count > 0)
             {
                 Assert.That(hits, Is.Not.Empty, $"{name} pos={pointer.position} screen={Screen.width}x{Screen.height} rect={rect.rect} wave={Read<SiegeRun>("_run")?.Wave}");
-                pointer.pointerCurrentRaycast = hits[0];
+                pointer.pointerPressRaycast = pointer.pointerCurrentRaycast = hits[0];
                 Assert.That(hits[0].gameObject.GetComponentInParent<Button>(), Is.EqualTo(button),
                     name + " covered by " + hits[0].gameObject.name);
             }
@@ -398,6 +398,13 @@ namespace PokerDungeon.Tests.PlayMode
                 var pos = RectTransformUtility.WorldToScreenPoint(null, finger.transform.position);
                 Assert.That(RectTransformUtility.RectangleContainsScreenPoint(aim, pos), Is.True,
                     $"Glove misses {target} at {pos}");
+                if (target.StartsWith("Relic") || target.StartsWith("물약 구매"))
+                {
+                    var area = (RectTransform)CheckButton(target).transform.Find("CardAction");
+                    Assert.That(area, Is.Not.Null, target);
+                    Assert.That(RectTransformUtility.RectangleContainsScreenPoint(area, pos), Is.True,
+                        $"Glove points outside {target} confirmation button at {pos}");
+                }
                 if (!Touch && (target=="전투 시작" || target=="♠ 악마"))
                 {
                     var price=(RectTransform)Find("전체 회복").transform.Find("ServicePrice");

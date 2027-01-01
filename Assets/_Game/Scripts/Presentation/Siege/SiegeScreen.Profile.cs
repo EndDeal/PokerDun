@@ -76,6 +76,7 @@ namespace PokerDungeon.Presentation.Siege
             InterruptTouches();
             FlushProgress();
             FlushProfile();
+            TraceState("pause-flushed");
         }
 
         private void InterruptTouches()
@@ -106,17 +107,19 @@ namespace PokerDungeon.Presentation.Siege
 
         private bool CompleteWrite(System.Threading.Tasks.Task<bool> write,string kind)
         {
+            string failure = null;
             try
             {
-                if (write.GetAwaiter().GetResult()) return true;
-                TraceState(kind+" write rejected");
+                if (!write.GetAwaiter().GetResult()) failure = "write rejected";
             }
             catch (Exception error)
             {
-                TraceState(kind+" "+error.GetType().Name);
-                Debug.LogWarning($"[Siege] {kind} save failed ({error.GetType().Name})",this);
+                failure = error.GetType().Name;
+                Debug.LogWarning($"[Siege] {kind} save failed ({failure})",this);
             }
-            return false;
+            if (kind == "progress") TraceProgressResult(write, failure);
+            else if (failure != null) TraceState(kind+" "+failure);
+            return failure == null;
         }
 
         // Joining at pause, teardown and run boundaries cannot race a later save.

@@ -189,9 +189,9 @@ namespace PokerDungeon.Presentation.Siege
             bool valid=DropPoint(p,out var world) && _run.CanPlaceUnit(_picked,world.x,world.y);
             _dropShadow.rectTransform.anchoredPosition=CanvasPoint(p);
             bool exposed=false;
-            if (_run.ElitePattern!=0)
+            if (OpeningPattern!=0)
             {
-                exposed=valid && _run.InEliteStrike(world.x,world.y);
+                exposed=valid && _run.InOpeningAttack(world.x,world.y);
                 CountEliteRisk(valid ? _picked : -1,exposed);
             }
             else if (Practice && _practiceWarning && _practiceWarning.gameObject.activeSelf)
@@ -212,6 +212,7 @@ namespace PokerDungeon.Presentation.Siege
             SaveProgress();
             Fx("Place", .14f);
             SyncUnits();
+            RetryMarker();
             _resetArmy.gameObject.SetActive(true);
         }
 
@@ -222,6 +223,7 @@ namespace PokerDungeon.Presentation.Siege
             if (Practice) _skipMove=false;
             Fx("Place", .14f);
             SyncUnits();
+            RetryMarker();
             _resetArmy.gameObject.SetActive(false);
         }
 

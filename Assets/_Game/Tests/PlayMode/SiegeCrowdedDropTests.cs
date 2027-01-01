@@ -52,8 +52,7 @@ namespace PokerDungeon.Tests.PlayMode
         {
             // Replay the original reported formation even after rebalancing Easy.
             var json = SiegeFormationBenchmark.Easy(Resources.Load<TextAsset>("SiegeBalance").text, 85);
-            var r = SiegeRun.CreateForProfile(1427755939, json,
-                null, null, difficulty: 0);
+            var r = SiegeFormationBenchmark.Legacy(1427755939, json);
             r.Choose(r.Offer[0]);
             for (int wave = 1; wave <= target; wave++)
             {

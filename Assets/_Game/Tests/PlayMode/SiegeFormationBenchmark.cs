@@ -1,9 +1,21 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
+using PokerDungeon.Application.Siege;
 
 namespace PokerDungeon.Tests.PlayMode
 {
     internal static class SiegeFormationBenchmark
     {
+        // Freeze the combat version as well as the original balance. These drag
+        // regressions require the exact IDs, positions and survivor count of the old run.
+        internal static SiegeRun Legacy(int seed, string json)
+        {
+            var run = SiegeRun.CreateForProfile(seed, json, null, null, difficulty: 0);
+            typeof(SiegeRun).GetField("_volleyRules", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(run, false);
+            return run;
+        }
+
         // Recreate pre-v12 formations without changing the live data used by campaign tests.
         internal static string Easy(string json, int percent)
         {

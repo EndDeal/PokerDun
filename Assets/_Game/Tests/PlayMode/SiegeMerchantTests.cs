@@ -89,11 +89,12 @@ namespace PokerDungeon.Tests.PlayMode
             return b;
         }
 
-        private PointerEventData Aim(Button button)
+        private PointerEventData Aim(Button button, bool body = false)
         {
             string name = button.name;
             Canvas.ForceUpdateCanvases();
-            var rect = (RectTransform)button.transform;
+            var action = (RectTransform)button.transform.Find("CardAction");
+            var rect = !body && action ? action : (RectTransform)button.transform;
             var pointer = new PointerEventData(EventSystem.current)
             {
                 pointerId = Touch ? 0 : -1,
@@ -107,7 +108,7 @@ namespace PokerDungeon.Tests.PlayMode
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null || hits.Count > 0)
             {
                 Assert.That(hits, Is.Not.Empty, name);
-                pointer.pointerCurrentRaycast = hits[0];
+                pointer.pointerPressRaycast = pointer.pointerCurrentRaycast = hits[0];
                 Assert.That(hits[0].gameObject.GetComponentInParent<Button>(), Is.EqualTo(button),
                     name + " covered by " + hits[0].gameObject.name);
             }
@@ -160,6 +161,9 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(run.BoughtPotionAt(i), Is.EqualTo(gone), name);
                 Assert.That(run.CanBuyPotionAt(i), Is.EqualTo(available), name);
                 var button = CheckButton(name, available);
+                var buy = (RectTransform)button.transform.Find("CardAction");
+                Assert.That(buy.rect.size, Is.EqualTo(new Vector2(112, 98)));
+                Assert.That(buy.Find("ActionFace") != null, Is.EqualTo(available));
                 var rect = Box(button);
                 Assert.That(occupied.Any(r => r.Overlaps(rect)), Is.False, name + " overlaps another control");
                 occupied.Add(rect);
@@ -175,6 +179,7 @@ namespace PokerDungeon.Tests.PlayMode
                     continue;
                 }
                 Assert.That(Amount(button, "ManaCost"), Is.EqualTo(price.ToString()), name);
+                Assert.That(Texts(buy), Has.Member(available ? "구매" : "부족"), name);
                 if (sale) Assert.That(labels, Has.Member("30"), name);
             }
         }
@@ -546,7 +551,20 @@ namespace PokerDungeon.Tests.PlayMode
             int mana = run.Mana, count = run.Potions;
             float first = (float)typeof(SiegeButton).GetField("EarliestPress", Private).GetValue(button);
             while (Time.unscaledTime < first) yield return null;
-            var pointer = Aim(button);
+            bool shopCard = button.transform.Find("CardAction") != null;
+            if (Touch && shopCard)
+            {
+                // A long press on the price must still cancel the purchase, without a bottle hint.
+                var hold = Aim(button);
+                ExecuteEvents.Execute(button.gameObject, hold, ExecuteEvents.pointerDownHandler);
+                yield return new WaitForSecondsRealtime(.4f);
+                ExecuteEvents.Execute(button.gameObject, hold, ExecuteEvents.pointerUpHandler);
+                Assert.That(hold.eligibleForClick, Is.False);
+                ExecuteEvents.Execute(button.gameObject, hold, ExecuteEvents.pointerClickHandler);
+                Assert.That(run.Mana, Is.EqualTo(mana));
+                Assert.That(run.Potions, Is.EqualTo(count));
+            }
+            var pointer = Aim(button, body: true);
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
             if (Touch)
             {
@@ -571,8 +589,15 @@ namespace PokerDungeon.Tests.PlayMode
             if (Touch)
             {
                 ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerUpHandler);
-                Assert.That(pointer.eligibleForClick, Is.False);
+                Assert.That(pointer.eligibleForClick, Is.EqualTo(shopCard), "Only the card body can pin a hint");
                 ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                if (shopCard)
+                {
+                    Assert.That(tip.isActiveAndEnabled, Is.True);
+                    Assert.That(Read<float>("_touchUntil"), Is.GreaterThan(Time.unscaledTime));
+                    Set("_touchUntil", Time.unscaledTime - .01f);
+                    Invoke("RefreshTip");
+                }
             }
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerExitHandler);
             Assert.That(tip.isActiveAndEnabled, Is.False);

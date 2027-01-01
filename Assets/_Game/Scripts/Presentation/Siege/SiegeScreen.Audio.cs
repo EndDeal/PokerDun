@@ -101,14 +101,19 @@ namespace PokerDungeon.Presentation.Siege
             }
             SelectMusic(Track());
             // Observe the resolved strike once, independently of UI redraws and preview lanes.
-            int strike = _run?.Phase == "battle" ? _run.EliteStrikeState : 0;
+            int strike = _run?.Phase == "battle"
+                ? (_run.VolleyActive ? _run.VolleyState : _run.EliteStrikeState) : 0;
             if (strike != _heardEliteStrike)
             {
                 _heardEliteStrike = strike;
                 if (strike != 0)
                 {
-                    Fx(strike > 0 ? "FirstSlash" : "FrozenSlash", strike > 0 ? .22f : .16f, true);
-                    Duck(.26f);
+                    if (_run.VolleyActive && strike>0) SkillAudio("bolt");
+                    else
+                    {
+                        Fx(strike > 0 ? "FirstSlash" : "FrozenSlash", strike > 0 ? .22f : .16f, true);
+                        Duck(.26f);
+                    }
                 }
             }
             if (_run != null)

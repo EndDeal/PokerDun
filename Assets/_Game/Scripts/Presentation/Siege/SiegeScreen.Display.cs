@@ -227,7 +227,8 @@ namespace PokerDungeon.Presentation.Siege
         private void PositionOfferTip()
         {
             float scale=_dialogScale*_uiScale;
-            float x=((RectTransform)_inspecting.parent).anchoredPosition.x;
+            float x=(_inspecting.TryGetComponent<SiegeButton>(out var button) && button.ActionArea
+                ? (RectTransform)_inspecting : (RectTransform)_inspecting.parent).anchoredPosition.x;
             _tipBox.localScale=Vector3.one*scale;
             if (_run.IsMarket)
             {

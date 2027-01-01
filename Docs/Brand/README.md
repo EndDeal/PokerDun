@@ -1,5 +1,9 @@
 # PokerDun · 찢어진 카드
 
+## v23 게임 소개
+
+[후열 사격](FirstShot.png), [마지막 전투](LastBattle.png), [업적 보상](AchievementWardrobe.png)은 마왕성 디펜스의 PC 플레이 화면입니다. 전투 시작 전의 예고와 다른 판의 전적은 서로 다른 장면입니다.
+
 ## v21 게임 소개
 
 [밤의 성벽](Siege.svg)은 아래의 32×32 카드 도안을 중심에 두고 성벽과 로고를 도트로 그린 머리그림입니다. [풀하우스](FullHouse.svg)는 [두 번째 라운드](LastCard.png)에서 마지막에 나온 ♥ K를 펼친 모습입니다. 게임에서 직접 가져온 [40라운드](Cross.png), [상점](Market.png), [전투](Battle.png), [이어하기](Continue.png) 화면과 함께 사용합니다.

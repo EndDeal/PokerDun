@@ -68,7 +68,7 @@ namespace PokerDungeon.Tests.PlayMode
         {
             string name = button.name;
             Canvas.ForceUpdateCanvases();
-            var rect = (RectTransform)button.transform;
+            var rect = (RectTransform)button.transform.Find("CardAction") ?? (RectTransform)button.transform;
             var pointer = new PointerEventData(EventSystem.current)
             {
                 pointerId = Touch ? 0 : -1,

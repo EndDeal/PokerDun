@@ -56,6 +56,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private void SetFilter(int facet,int rank,int selected = -1)
         {
+            _cosmeticPreview=_section==3 ? selected : -1;
+            _cosmeticSaveFailed=false;
             _facet=facet;
             _rankFilter=rank;
             _choosingRank=false;
@@ -78,6 +80,8 @@ namespace PokerDungeon.Presentation.Siege
             if (_choosingRank || next<0 || next>=PageCount) return;
             _page=next;
             _entry=_results[next*PageSize];
+            _cosmeticPreview=-1;
+            _cosmeticSaveFailed=false;
             Redraw();
         }
 

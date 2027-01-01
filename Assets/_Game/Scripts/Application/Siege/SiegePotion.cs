@@ -122,20 +122,27 @@ namespace PokerDungeon.Application.Siege
             (_soldPotions & (1 << slot)) != 0;
 
         public bool CanBuyPotion => CanBuyPotionAt(0);
-        public bool CanBuyPotionAt(int slot) => ShopPotionAt(slot) != SiegePotion.None &&
-            (!IsPractice || BoughtRelic && !BoughtPotion) &&
-            !BoughtPotionAt(slot) && Potions < _potions.Length && Mana >= PotionPriceAt(slot);
+        private bool HasPotionStockAndSpace(int slot) => ShopPotionAt(slot) != SiegePotion.None &&
+            !BoughtPotionAt(slot) && Potions < _potions.Length;
+
+        public bool CanBuyPotionAt(int slot) => HasPotionStockAndSpace(slot) &&
+            (!IsPractice || BoughtRelic && !BoughtPotion) && Mana >= PotionPriceAt(slot);
 
         public bool BuyPotion() => BuyPotion(0);
 
         public bool BuyPotion(int slot)
         {
             if (!CanBuyPotionAt(slot)) return false;
+            TakeShopPotion(slot);
+            Mana -= PotionPriceAt(slot);
+            return true;
+        }
+
+        private void TakeShopPotion(int slot)
+        {
             int empty = Array.IndexOf(_potions, SiegePotion.None);
             _potions[empty] = _shopPotions[slot];
-            Mana -= PotionPriceAt(slot);
             _soldPotions |= 1 << slot;
-            return true;
         }
 
         // Selling addresses the belt, not the stall. Keep the gap and the sold-out marker.

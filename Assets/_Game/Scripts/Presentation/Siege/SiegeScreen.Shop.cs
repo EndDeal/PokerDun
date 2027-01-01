@@ -1,7 +1,6 @@
 using PokerDungeon.Application.Siege;
 using UnityEngine;
 using UnityEngine.UI;
-using static PokerDungeon.Presentation.Siege.SiegeLabels;
 
 namespace PokerDungeon.Presentation.Siege
 {
@@ -13,6 +12,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private const float ShopCardScale=.935f;
         private const float ShopTurnSeconds=.34f;
+        private const string MarketHint="유물은 하나만 살 수 있어요";
         private readonly RectTransform[] _turningBacks=new RectTransform[2];
         private int _turningCount;
         private bool _turnAfterPurchase;
@@ -76,7 +76,9 @@ namespace PokerDungeon.Presentation.Siege
             if (!Practice)
             {
                 var speech=Pic(display,"Panel",208,81,357,104);
-                Label(speech,line,178,52,322,56,23,Gold);
+                bool hint=MobileOffersEnabled && _coach && _run.Wave==5;
+                Label(speech,line,178,hint ? 34 : 52,322,hint ? 38 : 56,23,Gold);
+                if (hint) Label(speech,"7/7  "+MarketHint,178,70,322,34,20,White).name="MarketHint";
             }
             for(int i=0;i<SiegeRun.ShopPotionCount;i++)
             {
@@ -86,27 +88,33 @@ namespace PokerDungeon.Presentation.Siege
                 int price=_run.PotionPriceAt(slot);
                 bool sale=price<_data.PotionPrice && !sold && !full;
                 bool can=_run.CanBuyPotionAt(slot);
-                var bottle=Pic(display,"Button",88+120*i,645,112,224);
+                // Keep the upper label and bottle available for inspection. The whole
+                // width of the lower sign is the tap target, including the mana chip.
+                var bottle=Pic(display,null,88+120*i,644,112,242,"#241934");
                 Click(bottle,StockNames[i],()=>BuyStock(slot),can);
+                var buy=CardAction(bottle,56,193,112,98,can);
                 Tip(bottle,()=>PotionHint(kind),kind:TipKind.MarketPotion);
                 bottle.GetComponent<SiegeButton>().InspectOnHold=true;
-                Label(bottle,PotionName(kind).Split(' ')[0],56,36,86,36,25,PotionTint(kind),true);
-                var image=Bottle(bottle,kind,56,sale ? 80 : 103,sale ? 58 : 79);
+                Pic(bottle,null,56,2,112,4,PotionTint(kind)+"99");
+                Label(bottle,PotionName(kind).Split(' ')[0],56,25,96,36,25,PotionTint(kind),true);
+                var image=Bottle(bottle,kind,56,sale ? 64 : 92,sale ? 46 : 80);
                 if (sold) image.color=Ink("#A69BB980");
-                Pic(bottle,null,56,sale ? 184 : 178,88,45,"#191129");
                 if (sold || full)
-                    Label(bottle,sold ? "품절" : "가득 참",56,178,85,40,22,sold ? Gold : Lilac);
+                    Label(buy,sold ? "품절" : "가득 참",56,49,90,44,22,Lilac);
                 else
                 {
                     if (sale)
                     {
-                        Label(bottle,$"-{_data.SalePercent}%",56,119,85,28,22,"#FFBC99",true);
-                        Label(bottle,"정가",39,146,43,27,18,"#E4D8EB");
-                        Label(bottle,_data.PotionPrice.ToString(),76,146,32,27,18,"#E4D8EB");
+                        Label(bottle,$"-{_data.SalePercent}%",56,101,98,28,22,"#FFBC99",true);
+                        Label(bottle,"정가",38,127,45,27,18,"#E4D8EB");
+                        Label(bottle,_data.PotionPrice.ToString(),77,127,32,27,18,"#E4D8EB");
                     }
-                    ManaLabel(bottle,61,sale ? 184 : 178,price,true,price<=_run.Mana);
+                    bool affordable=price<=_run.Mana;
+                    Label(buy,affordable ? "구매" : "부족",56,30,86,34,23,can ? "#401C23" : Lilac);
+                    Pic(buy,null,56,64,82,34,"#191129");
+                    ManaLabel(buy,64,64,price,true,affordable);
                 }
-                if (Practice && can && slot==0) _practiceBuy=bottle;
+                if (Practice && can && slot==0) _practiceBuy=buy;
             }
             PotionInventory(display,166,813,72);
             Label(display,$"{_run.Potions}/{_data.PotionCapacity}",322,794,80,42,24,Lilac);
@@ -125,34 +133,40 @@ namespace PokerDungeon.Presentation.Siege
         private void CancelSale()
         {
             if (!_saleConfirm) return;
-            _saleConfirm.gameObject.SetActive(false);
             Destroy(_saleConfirm.gameObject);
-            _saleConfirm=null;
+            ResetMobileOffers();
             CloseSaleFocus();
             if (Practice) RefreshCoach();
             _protectUntil=Time.unscaledTime+.18f;
         }
 
+        // Both bottle dialogs use the same input shield, back action and safe-area layout.
+        private RectTransform OpenBottlePanel(string name,int width,int height)
+        {
+            HideTip();
+            _saleConfirm=Pic(_modal,null,800,450,1600,900,"#080615DA");
+            _saleConfirm.GetComponent<Image>().raycastTarget=true;
+            _saleConfirm.name=name;
+            if (Practice) RefreshCoach();
+            CoverView(_saleConfirm);
+            var box=_salePanel=Pic(_saleConfirm,"Panel",_overlaySize.x*.5f,_overlaySize.y*.5f,width,height);
+            box.anchoredPosition=-_overlayCenter;
+            box.localScale=Vector3.one*_uiScale;
+            _protectUntil=Time.unscaledTime+.18f;
+            return box;
+        }
+
         private void AskSale(int slot)
         {
             if (_saleConfirm || !_run.CanSellPotionAt(slot)) return;
-            HideTip();
             var item=_run.PotionAt(slot);
             int price=_run.PotionSellPriceAt(slot);
-            _saleConfirm=Pic(_modal,null,800,450,1600,900,"#080615DA");
-            _saleConfirm.GetComponent<Image>().raycastTarget=true;
-            _saleConfirm.name="ConfirmBottleSale";
-            if (Practice) RefreshCoach();
-            CoverView(_saleConfirm);
-            var box=_salePanel=Pic(_saleConfirm,"Panel",_overlaySize.x*.5f,_overlaySize.y*.5f,624,385);
-            box.anchoredPosition=-_overlayCenter;
-            box.localScale=Vector3.one*_uiScale;
+            var box=OpenBottlePanel("ConfirmBottleSale",624,385);
             Label(box,"물약 판매",312,60,510,60,35,Gold,true);
             Bottle(box,item,170,140,70);
             Label(box,PotionName(item),353,139,275,55,31,PotionTint(item),true);
             Pic(box,"Mana",276,211,36,36);
             Label(box,"+"+price,343,211,94,55,32,"#96EFF9",true);
-            _protectUntil=Time.unscaledTime+.18f;
             ButtonAt(box,"취소",184,300,224,91,CancelSale,true,Lilac);
             var confirm=ButtonAt(box,"판매 확정",440,300,224,91,()=>{
                 if (!_saleConfirm || _run.PotionAt(slot)!=item || !_run.SellPotion(slot)) return;

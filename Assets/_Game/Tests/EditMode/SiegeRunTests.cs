@@ -539,9 +539,9 @@ namespace PokerDungeon.Tests.EditMode
             var events = new List<SiegeRelicCue>();
             var run = PlayFifty(_json, false, false, events);
             Assert.That(run.Survivors, Is.Positive);
-            // Seed 20 starts with 80 and earns 4538. At 91% Normal HP and attack, waves 46 and 47
-            // also trigger healing (158 and 41 missing HP), for 47 heals, 15 upgrades and 10 relics.
-            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 47 * run.HealCost));
+            // In the opening-volley rules seed 20 skips healing on waves 1, 4, 9, 33, 34 and 48.
+            // The same 15 upgrades and ten purchases leave the cost of three more heals in reserve.
+            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 44 * run.HealCost));
             Assert.That(run.Levels, Is.EqualTo(new[] { 1, 0, 0, 14 }));
             Assert.That(run.Levels.Count(level => level > 0), Is.GreaterThan(1));
             Assert.That(run.Relics, Has.No.Member(9));

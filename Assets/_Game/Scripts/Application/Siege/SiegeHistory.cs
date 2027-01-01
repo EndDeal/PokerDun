@@ -14,13 +14,13 @@ namespace PokerDungeon.Application.Siege
         private int _potionDamage;
         private bool _recorded;
 
-        internal SiegeRecord Settle(DateTime ended)
+        internal SiegeRecord Settle(DateTime ended, int titleId, int backId)
         {
             if (IsPractice || _recorded || Phase is not ("won" or "lost")) return null;
             var fighters = new SiegeFighterRecord[_participants.Count];
             for (int i = 0; i < fighters.Length; ++i)
                 fighters[i] = new SiegeFighterRecord(_participants[i]);
-            var record = new SiegeRecord(this, ended, _relics.ToArray(), fighters, _potionDamage);
+            var record = new SiegeRecord(this, ended, _relics.ToArray(), fighters, _potionDamage, titleId, backId);
             _recorded = true;
             _participants.Clear();
             return record;
@@ -70,8 +70,15 @@ namespace PokerDungeon.Application.Siege
         [DataMember(IsRequired = true)] public int PotionDamage { get; private set; }
         [DataMember(IsRequired = true)] public int[] Relics { get; private set; }
         [DataMember(IsRequired = true)] public SiegeFighterRecord[] Fighters { get; private set; }
+        [DataMember(EmitDefaultValue = false)] public SiegeBattleReview LastBattle { get; private set; }
+        // Missing and unequipped both read as -1. Zero is a real cosmetic.
+        [DataMember(Name = "TitleId", EmitDefaultValue = false)] private int? _titleId;
+        [DataMember(Name = "BackId", EmitDefaultValue = false)] private int? _backId;
+        public int TitleId => _titleId ?? -1;
+        public int BackId => _backId ?? -1;
 
-        internal SiegeRecord(SiegeRun run, DateTime ended, int[] relics, SiegeFighterRecord[] fighters, int potionDamage)
+        internal SiegeRecord(SiegeRun run, DateTime ended, int[] relics, SiegeFighterRecord[] fighters,
+            int potionDamage, int titleId, int backId)
         {
             _endedTicks = (ended.Kind == DateTimeKind.Utc ? ended.ToLocalTime() : ended).Ticks;
             Difficulty = run.Difficulty;
@@ -81,10 +88,15 @@ namespace PokerDungeon.Application.Siege
             PotionDamage = potionDamage;
             Relics = relics;
             Fighters = fighters;
+            LastBattle = run.LastBattle;
+            if (titleId >= 0) _titleId = titleId;
+            if (backId >= 0) _backId = backId;
         }
 
         internal bool IsValid()
         {
+            if (TitleId is < -1 or > 11 || BackId is < -1 or > 11 ||
+                LastBattle != null && !LastBattle.IsValid(Wave, Won)) return false;
             if (_endedTicks < 0 || _endedTicks > DateTime.MaxValue.Ticks || Difficulty < 0 || Difficulty > 12 ||
                 Wave < 1 || Wave > 50 || PotionDamage < 0 || Won && Wave != 50 ||
                 Relics == null || Relics.Length > 16 || Fighters == null || Fighters.Length > 4096) return false;
@@ -115,9 +127,10 @@ namespace PokerDungeon.Application.Siege
         [DataMember(Name = "Records", IsRequired = true)] private List<SiegeRecord> _records = new List<SiegeRecord>(Capacity);
         public IReadOnlyList<SiegeRecord> Records => _records;
 
-        public bool Add(SiegeRun run, DateTime ended)
+        public bool Add(SiegeRun run, DateTime ended, int titleId = -1, int backId = -1)
         {
-            var record = run?.Settle(ended);
+            if (titleId is < -1 or > 11 || backId is < -1 or > 11) return false;
+            var record = run?.Settle(ended, titleId, backId);
             if (record == null) return false;
             if (_records.Count == Capacity) _records.RemoveAt(Capacity - 1);
             _records.Insert(0, record);

@@ -119,16 +119,17 @@ namespace PokerDungeon.Presentation.Siege
             lead.name="DifficultyLead";
             _portraitsBySlot[slot]=new Flipbook(lead.GetComponent<UnityEngine.UI.Image>(),Strip("Idle/"+art.lead));
             _animatedSlot[slot]=open;
-            var bar=Node(card,"DifficultyRibbon",192,451,316,70);
-            SiegeInlay.Ribbon(bar,Ink(open ? current ? Gold : art.tint : "#171126"),Ink(open ? "#FFF3D6" : "#836C92"));
             if (open)
             {
+                CardAction(card,192,451,316,88,true);
                 for (int s=-1;s<=1;s+=2)
                     Pic(card,null,192+s*92,451,10,10,"#402239").localRotation=Quaternion.Euler(0,0,45);
                 Label(card,"시작",192,451,276,54,33,"#291C33",true);
             }
             else
             {
+                var bar=Node(card,"DifficultyRibbon",192,451,316,70);
+                SiegeInlay.Ribbon(bar,Ink("#171126"),Ink("#836C92"));
                 Pic(card,null,66,442,22,23,Lilac);
                 Pic(card,null,66,444,12,14,"#110E20");
                 Pic(card,null,66,459,34,24,Lilac);

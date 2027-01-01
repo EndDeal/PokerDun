@@ -8,6 +8,8 @@
     <type fullname="PokerDungeon.Application.Siege.SiegeHistory" preserve="all"/>
     <type fullname="PokerDungeon.Application.Siege.SiegeRecord" preserve="all"/>
     <type fullname="PokerDungeon.Application.Siege.SiegeFighterRecord" preserve="all"/>
+    <type fullname="PokerDungeon.Application.Siege.SiegeBattleReview" preserve="all"/>
+    <type fullname="PokerDungeon.Application.Siege.SiegeReviewUnit" preserve="all"/>
   </assembly>
   <assembly fullname="PokerDungeon.Infrastructure">
     <type fullname="PokerDungeon.Infrastructure.SiegeCodexStore" preserve="all"/>

@@ -96,6 +96,7 @@ namespace PokerDungeon.Application.Siege
 
         private void StartBattle()
         {
+            LastBattle = IsPractice ? null : new SiegeBattleReview(this);
             BattleSteps = 0;
             _accumulator = _elapsed = _endDelay = 0;
             ClearPotionEffects();
@@ -167,10 +168,10 @@ namespace PokerDungeon.Application.Siege
 
         private void FinishWave()
         {
+            LastBattle?.Finish(this);
             if (Survivors == 0)
             {
-                if (TryReturnToPreparation()) return;
-                Phase = "lost";
+                ResolveDefeat();
                 return;
             }
             ClearRetry();
@@ -200,7 +201,11 @@ namespace PokerDungeon.Application.Siege
 
         private void SimulateStep()
         {
-            if (_elapsed == 0) ResolveEliteStrike();
+            if (_elapsed == 0)
+            {
+                ResolveEliteStrike();
+                ResolveVolley();
+            }
             _elapsed += Step;
             if (Has(2) && _rewinds < _balance.RewindCount && _elapsed >= _balance.RewindInterval * (_rewinds + 1))
             {
@@ -324,7 +329,7 @@ namespace PokerDungeon.Application.Siege
                 {
                     unit.ResetPursuit();
                     if (unit == _boss) BossThrust(enemy);
-                    else Strike(unit, enemy);
+                    else if (!ConsumeOpeningShot(unit)) Strike(unit, enemy);
                 }
             }
             else

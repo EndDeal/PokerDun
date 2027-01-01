@@ -79,7 +79,7 @@ namespace PokerDungeon.Application.Siege
         public IReadOnlyList<int> SummonSources { get; }
         public IReadOnlyList<string> SummonCards { get; private set; } = Array.Empty<string>();
         public IReadOnlyList<SiegeUnit> Units => _units;
-        public IReadOnlyList<int> Opening { get; }
+        public IReadOnlyList<int> Opening { get; private set; }
         public int HealCost => Has(26) && !_discountUsed ? _balance.DiscountHeal : _balance.HealCost;
 
         public static SiegeRun CreatePractice(string json) =>
@@ -207,6 +207,7 @@ namespace PokerDungeon.Application.Siege
                 enemy.PosX = key == "king" ? 301 : 324 + (i / 3) * 37 + (i % 3 == 1 ? 0 : 7);
                 enemy.PosY = key == "king" ? 65 : 24 + 42 * (i % 3);
             }
+            AssignVolley();
             Deploy();
         }
 
@@ -220,37 +221,48 @@ namespace PokerDungeon.Application.Siege
 
         private void OfferEliteReward()
         {
+            if (!TryDraftRelics(false, false)) throw new InvalidOperationException("Insufficient elite rewards");
+            SaleSlot = -1;
+            BoughtRelic = false;
+            EliteReward = true;
+            Phase = "offer";
+        }
+
+        private bool TryDraftRelics(bool opening, bool replacing)
+        {
             // Draw without replacement. The crown has the same weight as every epic or higher.
             Span<int> weights = stackalloc int[_eligibleRelics.Length];
+            Span<int> next = stackalloc int[3];
             int total = 0;
             for (int i = 0; i < weights.Length; i++)
             {
                 int id = _eligibleRelics[i];
-                weights[i] = !CanAcquire(id) ? 0 : SiegeBalance.RelicGrade(id) >= 3 ? _balance.EliteHighGradeWeight : 1;
+                bool excluded = !CanAcquire(id) || opening && id == 9 || replacing && _offer.Contains(id);
+                weights[i] = excluded ? 0 : !opening && SiegeBalance.RelicGrade(id) >= 3 ? _balance.EliteHighGradeWeight : 1;
                 total += weights[i];
             }
-            var random = new SiegeRandom(unchecked(_seed ^ (Wave * 34061)));
+            // Keep the original elite stream unchanged. A redraw never advances the market,
+            // potion, hand or combat streams, including after restoring an older checkpoint.
+            var random = new SiegeRandom(unchecked(_seed ^ (Wave * 34061) ^ (replacing ? 0x4D524C : 0)));
             random.Next();
             random.Next();
-            _offer.Clear();
-            for (int slot = 0; slot < 3; slot++)
+            for (int slot = 0; slot < next.Length; slot++)
             {
-                if (total <= 0) throw new InvalidOperationException("Insufficient elite rewards");
+                if (total <= 0) return false;
                 int pick = random.Pick(total);
                 for (int i = 0; i < weights.Length; i++)
                 {
                     pick -= weights[i];
                     if (pick >= 0) continue;
-                    _offer.Add(_eligibleRelics[i]);
+                    next[slot] = _eligibleRelics[i];
                     total -= weights[i];
                     weights[i] = 0;
                     break;
                 }
             }
-            SaleSlot = -1;
-            BoughtRelic = false;
-            EliteReward = true;
-            Phase = "offer";
+            _offer.Clear();
+            foreach (int id in next) _offer.Add(id);
+            return true;
         }
 
         public int RerollCost => _balance.RerollCost;
@@ -276,7 +288,7 @@ namespace PokerDungeon.Application.Siege
             while (count < next.Length && cursor < _market.Length)
             {
                 int id = _market[cursor++];
-                if (CanAcquire(id)) next[count++] = id;
+                if (CanAcquire(id) && (!replacing || !_offer.Contains(id))) next[count++] = id;
             }
 
             if (count < next.Length)

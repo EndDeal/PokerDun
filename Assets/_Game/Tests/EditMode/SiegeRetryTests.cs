@@ -64,6 +64,67 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(_run.PhoenixUsed, Is.False);
         }
 
+        [TestCase(1)]
+        [TestCase(10)]
+        [TestCase(50)]
+        public void MobileRetryReturnsToTheSamePreparationExactlyOnce(int wave)
+        {
+            Arena(wave);
+            _run.EnableMobileRewards();
+            var hand = _run.Cards.ToArray();
+            var before = (_hero.Hp, _hero.X, _hero.Y, _run.Mana, _hero.DamageTaken, _hero.DamageDealt);
+            _run.TogglePotionReservation(0);
+            _run.Fight();
+            Assert.That(_run.TryMobileRevive(), Is.False);
+            _run.Tick(120);
+            Assert.That(_run.CanMobileRevive, Is.True);
+            Assert.That(_run.Phase, Is.EqualTo("revive"));
+            Assert.That(new SiegeHistory().Add(_run, DateTime.Now), Is.False);
+            _run.Tick(100);
+            Assert.That(_run.TryMobileRevive(), Is.True);
+            Assert.That(_run.Phase, Is.EqualTo("prepare"));
+            Assert.That(_run.Wave, Is.EqualTo(wave));
+            Assert.That(_run.Cards, Is.EqualTo(hand));
+            Assert.That((_hero.Hp, _hero.X, _hero.Y, _run.Mana, _hero.DamageTaken, _hero.DamageDealt), Is.EqualTo(before));
+            Assert.That(_run.PotionAt(0), Is.EqualTo(SiegePotion.Guard));
+            Assert.That(_run.ConfirmMobileDefeat(), Is.False);
+            Assert.That(_run.TryMobileRevive(), Is.False);
+            _run.EnableMobileRewards();
+            _run.Fight();
+            Assert.That(_run.OpeningPotionAt(0), Is.EqualTo(SiegePotion.Guard));
+            _run.Tick(120);
+            Assert.That(_run.Phase, Is.EqualTo("lost"));
+            Assert.That(_run.MobileReviveUsed, Is.True);
+            Assert.That(_run.PhoenixUsed, Is.False);
+        }
+
+        [Test]
+        public void FeatherPrecedesOptionalRetryAndLossIsRecordedOnlyOnce()
+        {
+            Arena(30, 39);
+            _run.EnableMobileRewards();
+            var history = new SiegeHistory();
+            var codex = new SiegeCodex();
+            _run.Fight();
+            _run.Tick(120);
+            Assert.That(_run.PhoenixUsed, Is.True);
+            Assert.That(_run.MobileReviveUsed, Is.False);
+            Assert.That(_run.Phase, Is.EqualTo("prepare"));
+            _run.Fight();
+            _run.Tick(120);
+            Assert.That(_run.CanMobileRevive, Is.True);
+            Assert.That(codex.Observe(_run), Is.False);
+            Assert.That(history.Add(_run, DateTime.Now), Is.False);
+            Assert.That(_run.ConfirmMobileDefeat(), Is.True);
+            Assert.That(_run.ConfirmMobileDefeat(), Is.False);
+            Assert.That(_run.TryMobileRevive(), Is.False);
+            Assert.That(_run.Phase, Is.EqualTo("lost"));
+            Assert.That(codex.Observe(_run), Is.True);
+            Assert.That(history.Add(_run, DateTime.Now), Is.True);
+            Assert.That(history.Add(_run, DateTime.Now), Is.False);
+            Assert.That(history.Records.Count, Is.EqualTo(1));
+        }
+
         [Test]
         public void FailedAttemptRollsBackInventoryTotalsReinforcementsAndCombatStreamOnce()
         {

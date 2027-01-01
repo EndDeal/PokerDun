@@ -196,6 +196,10 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public int PotionSellPrice { get; private set; }
         [DataMember(IsRequired = true)] public int PotionCapacity { get; private set; }
         [DataMember(IsRequired = true)] public int RerollCost { get; private set; }
+        [DataMember(IsRequired = true)] public int FreeOpeningLimit { get; private set; }
+        [DataMember(IsRequired = true)] public int FreeMarketLimit { get; private set; }
+        [DataMember(IsRequired = true)] public int FreeEliteLimit { get; private set; }
+        [DataMember(IsRequired = true)] public int FreePotionLimit { get; private set; }
         [DataMember(IsRequired = true)] public int SaleChance { get; private set; }
         [DataMember(IsRequired = true)] public int SalePercent { get; private set; }
         [DataMember(IsRequired = true)] public double PotionHeal { get; private set; }
@@ -290,6 +294,9 @@ namespace PokerDungeon.Domain.Siege
             if (!(FirstApproachSeconds > 0 && FirstApproachSeconds < double.PositiveInfinity))
                 throw new InvalidDataException("Invalid FirstApproachSeconds");
             if (RerollCost <= 0) throw new InvalidDataException("Invalid RerollCost");
+            if (FreeOpeningLimit is < 0 or > 1 || FreeMarketLimit is < 0 or > 10 ||
+                FreeEliteLimit is < 0 or > 1 || FreePotionLimit is < 0 or > 1)
+                throw new InvalidDataException("Invalid mobile reward limits");
             if (PotionPrice <= 0 || PotionCapacity < 1 || SaleChance < 0 || SaleChance > 100 ||
                 SalePercent <= 0 || SalePercent >= 100)
                 throw new InvalidDataException("Invalid merchant stock or discount");

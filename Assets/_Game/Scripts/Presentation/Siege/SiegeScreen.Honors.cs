@@ -52,7 +52,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             BindHonors();
             // Mid-battle restores replay from preparation, including the opening potion.
-            var confirmed=_honorWave>0 && _run?.Phase=="battle" ? _beforeRelics : _honorRelics;
+            var confirmed=_honorWave>0 && _run?.Phase is "battle" or "revive" ? _beforeRelics : _honorRelics;
             return (int[])confirmed.Clone();
         }
 
@@ -87,7 +87,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void EndHonors()
         {
-            if (_honorWave==0 || _honorRun!=_run || _run.Phase=="battle") return;
+            if (_honorWave==0 || _honorRun!=_run || _run.Phase is "battle" or "revive") return;
             int wave=_honorWave;
             _honorWave=0;
             if (_run.Phase=="prepare") return; // The feather cancelled this attempt.

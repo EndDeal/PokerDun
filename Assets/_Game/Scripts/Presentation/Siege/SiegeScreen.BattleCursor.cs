@@ -57,8 +57,14 @@ namespace PokerDungeon.Presentation.Siege
                 w.Write(_drinkSteps[i]);
                 w.Write(_drinkSlots[i]);
             }
+            // An optional marker follows the v21 cursor. Older checkpoints end at the last slot.
+            if (_run.CanMobileRevive) w.Write(ReviveMarker);
             return buffer.ToArray();
         }
+
+        private const byte ReviveMarker = 1;
+        private static bool HasReviveMarker(byte[] cursor) =>
+            cursor.Length >= 17 && (cursor.Length - 17) % 8 == 0 && cursor[cursor.Length - 1] == ReviveMarker;
 
         private bool RestoreBattleCursor(SiegeCheckpoint frame)
         {
@@ -68,7 +74,8 @@ namespace PokerDungeon.Presentation.Siege
             _savedStep = r.ReadInt32();
             double remainder = r.ReadDouble();
             _drinkCount = r.ReadInt32();
-            if ((uint)_drinkCount > BeltSize || frame.Battle.Length != 16 + 8 * _drinkCount) return false;
+            bool decision = HasReviveMarker(frame.Battle);
+            if ((uint)_drinkCount > BeltSize || frame.Battle.Length != 16 + 8 * _drinkCount + (decision ? 1 : 0)) return false;
             _beforeBattle = frame.State;
             _battleStart = _run.Mana;
             BeginHonors();
@@ -86,6 +93,7 @@ namespace PokerDungeon.Presentation.Siege
                     _slotEffects[slot] = _run.PotionAt(slot);
                     if (!_run.UsePotion(slot)) return false;
                 }
+                if (decision) return _run.ResumeDefeat(_savedStep);
                 if (!_run.ResumeSteps(_savedStep, remainder)) return false;
                 _clock = (float)((_savedStep / 60d + remainder) / 1.2d);
                 _paused = true;

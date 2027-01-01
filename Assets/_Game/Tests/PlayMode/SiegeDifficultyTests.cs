@@ -51,12 +51,14 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
         }
 
-        private IEnumerator Gesture(string name,float dx=0,float dy=0)
+        private IEnumerator Gesture(string name,float dx=0,float dy=0,bool bodyDown=false,bool bodyUp=false)
         {
             while (Time.unscaledTime<Read<float>("_protectUntil")) yield return null;
             var button=Find(name);
             Canvas.ForceUpdateCanvases();
-            var rect=(RectTransform)button.transform;
+            var card=(RectTransform)button.transform;
+            var action=(RectTransform)card.Find("CardAction");
+            var rect=bodyDown || !action ? card : action;
             var pointer=new PointerEventData(EventSystem.current)
             {
                 pointerId=Touch ? 0 : -1, button=PointerEventData.InputButton.Left, eligibleForClick=true,
@@ -69,10 +71,15 @@ namespace PokerDungeon.Tests.PlayMode
             {
                 Assert.That(hits,Is.Not.Empty,name);
                 Assert.That(hits[0].gameObject.GetComponentInParent<Button>(),Is.EqualTo(button),name);
-                pointer.pointerPressRaycast=hits[0];
+                pointer.pointerCurrentRaycast=pointer.pointerPressRaycast=hits[0];
             }
             ExecuteEvents.Execute(button.gameObject,pointer,ExecuteEvents.pointerDownHandler);
             bool drag=dx!=0 || dy!=0;
+            if (bodyDown || bodyUp)
+            {
+                Assert.That(action,Is.Not.Null,name);
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,bodyUp ? card.position : action.position);
+            }
             if (drag)
             {
                 pointer.pointerDrag=ExecuteEvents.GetEventHandler<IDragHandler>(button.gameObject);
@@ -93,6 +100,12 @@ namespace PokerDungeon.Tests.PlayMode
         public IEnumerator DragAcrossOpenOrLockedCardsNeverStartsARun()
         {
             yield return Gesture("게임 시작");
+            yield return Gesture("쉬움",bodyDown:true,bodyUp:true);
+            Assert.That(Read<SiegeRun>("_run"),Is.Null);
+            yield return Gesture("쉬움",bodyDown:true);
+            Assert.That(Read<SiegeRun>("_run"),Is.Null);
+            yield return Gesture("쉬움",bodyUp:true);
+            Assert.That(Read<SiegeRun>("_run"),Is.Null);
             foreach (var move in new[] { new Vector2(150,0), new Vector2(-45,0), new Vector2(-95,170) })
             {
                 yield return Gesture("쉬움",move.x,move.y);
@@ -135,6 +148,9 @@ namespace PokerDungeon.Tests.PlayMode
                     var card=cards[i];
                     Assert.That(card.name,Is.EqualTo(Level(id)));
                     Assert.That(card.IsInteractable(),Is.EqualTo(id<=level));
+                    var action=(RectTransform)card.transform.Find("CardAction");
+                    Assert.That(action!=null,Is.EqualTo(id<=level),card.name);
+                    if (action) Assert.That(action.rect.size,Is.EqualTo(new Vector2(316,88)));
                     var labels=card.GetComponentsInChildren<TMP_Text>();
                     foreach (var label in labels)
                     {

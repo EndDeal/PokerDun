@@ -18,7 +18,7 @@ namespace PokerDungeon.Presentation.Siege
         private readonly int[] _traitBaseline = new int[4];
         private bool HasResume => _resumeSlot != null && _savedRun != null;
         private bool CanSuspend => _progressStore != null && !Practice &&
-            _run?.Phase is "offer" or "draw" or "prepare" or "battle";
+            _run?.Phase is "offer" or "draw" or "prepare" or "battle" or "revive";
 
         private void OpenProgress(string path)
         {
@@ -37,6 +37,7 @@ namespace PokerDungeon.Presentation.Siege
         private void BeginProgress()
         {
             if (Practice) return;
+            if (!_desktop) _run.EnableMobileRewards();
             _replacePrompt = _progressFailed = false;
             _resumeSlot = null;
             _savedRun = null;
@@ -45,24 +46,29 @@ namespace PokerDungeon.Presentation.Siege
             SaveProgress(true);
         }
 
+        private SiegeCheckpoint CaptureCheckpoint()
+        {
+            bool battle = _run.Phase is "battle" or "revive";
+            return new SiegeCheckpoint
+            {
+                State = battle ? _beforeBattle : _run.CaptureProgress(),
+                Battle = battle ? CaptureCursor() : Array.Empty<byte>(),
+                Speed = _speed,
+                Available = _availableAtStart,
+                NewUnlocks = _newUnlocks,
+                Traits = (int[])_traitBaseline.Clone(),
+                UnlockIds = _unlockIds.ToArray(),
+                RelicCounts = ExportHonorRelics()
+            };
+        }
+
         private void SaveProgress(bool newGame = false)
         {
             if (!CanSuspend) return;
             try
             {
-                bool battle = _run.Phase == "battle";
-                var frame = new SiegeCheckpoint
-                {
-                    State = battle ? _beforeBattle : _run.CaptureProgress(),
-                    Battle = battle ? CaptureCursor() : Array.Empty<byte>(),
-                    Speed = _speed,
-                    Available = _availableAtStart,
-                    NewUnlocks = _newUnlocks,
-                    Traits = (int[])_traitBaseline.Clone(),
-                    UnlockIds = _unlockIds.ToArray(),
-                    RelicCounts = ExportHonorRelics()
-                };
-                _progressWrite = _progressStore.SaveAsync(frame, newGame);
+                _progressWrite = _progressStore.SaveAsync(CaptureCheckpoint(), newGame);
+                TraceProgressQueued();
             }
             catch (Exception error)
             {
@@ -125,6 +131,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!HasResume || _run != null || _replacePrompt) return;
             var frame = _resumeSlot;
             _run = _savedRun;
+            if (!_desktop) _run.EnableMobileRewards();
             _difficulty = _run.Difficulty;
             _retryOpening = null;
             _coach = !_learned;
@@ -198,7 +205,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private string SavedDescription()
         {
-            string phase = _resumeSlot.Battle.Length > 0 ? "전투" : _savedRun.Phase switch
+            string phase = HasReviveMarker(_resumeSlot.Battle) ? "부활 선택" :
+                _resumeSlot.Battle.Length > 0 ? "전투" : _savedRun.Phase switch
             {
                 "offer" => _savedRun.IsMarket ? "보부상" : _savedRun.EliteReward ? "보상 선택" : "시작 유물",
                 "draw" => "카드 공개", _ => "정비"

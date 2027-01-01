@@ -72,8 +72,10 @@ namespace PokerDungeon.Presentation.Siege
         {
             _practiceLeave=leave;
             int step=!_run.BoughtRelic ? 7 : !_run.BoughtPotion ? 8 : 9;
-            string line=_practiceSold ? "이제 실전으로 가 보자!" : step==9 ? "방금 산 물약을 팔아 봐!" :
-                step==8 ? "물약 한 병을 사 봐!" : "원하는 유물을 사 봐!";
+            string line=_practiceSold ? "이제 실전으로 가 보자!" :
+                step==9 ? "가방에 든 물약을 눌러서\n팔아 봐!" :
+                step==8 ? "이번엔 물약이야!\n병 아래 ‘구매’를 눌러 봐!" :
+                "마음에 드는 유물 아래\n‘구매’를 눌러 봐!";
             PracticePrompt(display,step,line);
         }
 
@@ -106,14 +108,15 @@ namespace PokerDungeon.Presentation.Siege
             if (!_practiceFinger) return;
             switch (_lessonStep)
             {
-                case 6: case 7: GuideFinger(_practiceRelic,.19f,.17f,-90); break;
+                case 6: GuideFinger(_practiceRelic,.19f,.17f,-90); break;
+                case 7: GuideFinger(_practiceRelic,.08f,.5f,-90); break;
                 case 2: GuideFinger(_practiceCard,.52f,.76f,180); break;
                 case 3: GuideFinger(_practiceUpgrade,.91f,.63f,113); break;
                 case 4: PracticeFormationAction(); break;
                 case 5:
                     if (!_practiceDrank) GuideFinger((RectTransform)_bottles[0].transform,.8f,.23f,70);
                     break;
-                case 8: GuideFinger(_practiceBuy,.5f,.94f,180); break;
+                case 8: GuideFinger(_practiceBuy,.21f,.84f,180); break;
                 case 9:
                     if (_practiceSold) GuideFinger(_practiceLeave,.90f,.48f,90);
                     else GuideFinger(_practiceSale,.25f,.5f,-90);

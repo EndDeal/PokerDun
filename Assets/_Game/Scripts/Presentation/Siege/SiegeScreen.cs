@@ -240,13 +240,14 @@ namespace PokerDungeon.Presentation.Siege
                 if (!button || !button.isActiveAndEnabled || !button.IsInteractable() || DraggingArmy) return;
                 if (_turnSlot>=0 || _saleConfirm && !rect.IsChildOf(_saleConfirm)) return;
                 if ((_guide || _settings) && !rect.IsChildOf(_modal)) return;
-                if (_run?.Phase=="offer" && !rect.IsChildOf(_modal)) return;
+                if (_run?.Phase is "offer" or "revive" && !rect.IsChildOf(_modal)) return;
                 if (_run?.IsMarket == true) TraceState("tap "+name);
                 if (button.InspectOnHold) _lastSpend=Time.unscaledTime;
                 UiSound(name);
                 if (name=="닫기" || name=="게임 시작" || name=="전투 시작" || name=="다시 도전" || name.StartsWith("Relic") || name=="지나가기")
                     _protectUntil=Time.unscaledTime+.18f;
                 action();
+                TraceCompletedAction(name);
             });
         }
 
@@ -264,6 +265,21 @@ namespace PokerDungeon.Presentation.Siege
             }
             Label(b,text,w/2,h/2,w-46,h-32,Math.Max(23,size),enabled ? color : "#BBADCA",true);
             return b;
+        }
+
+        private RectTransform CardAction(RectTransform owner,float x,float y,float w,float h,bool enabled)
+        {
+            var button=owner.GetComponent<SiegeButton>();
+            var face=Pic(owner,"Button",x,y,w,h,enabled ? "#FFFFFF" : "#9E89AE");
+            face.name="CardAction";
+            button.ActionArea=face;
+            button.targetGraphic=face.GetComponent<Image>();
+            if (enabled)
+            {
+                SiegeInlay.ActionFace(face,Ink("#FFB355"),Ink("#FFE393"),Ink("#DA7332"));
+                button.targetGraphic=face.GetComponentInChildren<SiegeInlay>(true);
+            }
+            return face;
         }
 
         private enum TipKind { Normal, Unit, Wave, OfferSet, MarketPotion, BattlePotion }
@@ -291,6 +307,8 @@ namespace PokerDungeon.Presentation.Siege
             }
             pointer.Enter = (pos,pressed) => {
                 if (DraggingArmy || (ShowingHand && focus<0)) return false;
+                if (action && action.ActionArea && (action.InAction(pos) || kind==TipKind.OfferSet))
+                    return true;
                 // The reveal button can turn into the heal tile under a stationary pointer.
                 // Wait for deliberate movement or a press before taking focus.
                 if (!pressed && (ShowingHand || (_holdFocus && (pos-_revealPoint).sqrMagnitude<64))) return false;
@@ -311,7 +329,9 @@ namespace PokerDungeon.Presentation.Siege
                 HideTip();
             };
             pointer.Tap = pos => {
-                if (target.GetComponent<Button>() != null || ShowingHand || DraggingArmy) return;
+                if (!target || !target.gameObject.activeInHierarchy || ShowingHand || DraggingArmy) return;
+                if (action && action.InAction(pos)) return;
+                if (!action && target.GetComponent<Button>() != null) return;
                 Inspect();
                 _touchPoint=pos;
                 _touchUntil=Time.unscaledTime+2.2f;
@@ -428,6 +448,7 @@ namespace PokerDungeon.Presentation.Siege
                 }
                 return;
             }
+            if (_run.CanMobileRevive) return;
             if (_unlockRun==_run && _unlockSettled && _unlockPage<_unlockIds.Count && !_settings && !_guide)
             {
                 var keys=Keyboard.current;
@@ -456,6 +477,14 @@ namespace PokerDungeon.Presentation.Siege
                 RefreshPotion();
                 if (_run.Phase != "battle")
                 {
+                    if (_run.CanMobileRevive)
+                    {
+                        ClearEffects();
+                        _protectUntil=Time.unscaledTime+.32f;
+                        SaveProgress();
+                        Redraw();
+                        return;
+                    }
                     if (!Practice && _coach && _run.Phase=="lost") { _coach=false; RememberLesson(true); }
                     EndHonors();
                     ClearEffects();

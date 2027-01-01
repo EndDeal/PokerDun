@@ -33,5 +33,15 @@ namespace PokerDungeon.Application.Siege
             _accumulator = remainder;
             return true;
         }
+
+        // The last step must actually end in a pending decision. Never turn an arbitrary
+        // combat checkpoint into a free trip back to preparation.
+        public bool ResumeDefeat(int steps)
+        {
+            if (!MobileRewardsEnabled || steps <= 0 || steps > 60 * 600 ||
+                !ResumeSteps(steps - 1, 0)) return false;
+            AdvanceBattleStep();
+            return CanMobileRevive;
+        }
     }
 }

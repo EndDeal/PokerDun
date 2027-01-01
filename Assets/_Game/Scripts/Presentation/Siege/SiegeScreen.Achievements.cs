@@ -64,26 +64,27 @@ namespace PokerDungeon.Presentation.Siege
             {
                 int id=_page*PageSize+i;
                 var progress=achievements[id];
-                var strip=Pic(_slots,null,441,152+123*i,856,113,progress.Complete ? "#433046" : "#2D233D");
-                strip.name="Achievement"+id;
+                bool selected=_cosmeticPreview==id;
+                var strip=Pic(_slots,null,441,152+123*i,856,113,
+                    selected ? "#59405C" : progress.Complete ? "#433046" : "#2D233D");
+                Click(strip,"Achievement"+id,()=>{ _cosmeticPreview=id; _cosmeticSaveFailed=false; Redraw(); });
                 string color=progress.Complete ? Gold : Lilac;
                 Pic(strip,null,3,56,5,107,progress.Complete ? Gold : IndexEdge);
                 Pic(strip,null,64,56,74,74,"#1E162B").localRotation=Quaternion.Euler(0,0,45);
-                string icon=id switch
-                {
-                    0 => "TornCard", 1 => "CodexBook", 2 => "Synergy4", 3 => "MerchantSeal",
-                    >=4 and <8 => Icon(40+id-4), 8 => "Synergy5", 9 => "Synergy7",
-                    10 => "Synergy6", _ => Icon(9)
-                };
-                Pic(strip,icon,64,56,76,76,progress.Complete ? White : "#B6A6C9");
+                Pic(strip,CosmeticIcon(id),64,56,76,76,progress.Complete ? White : "#B6A6C9");
                 Label(strip,AchievementNames[id],336,34,438,48,30,color).alignment=TextAlignmentOptions.Left;
                 Label(strip,AchievementGoal(id),336,78,438,45,24,White).alignment=TextAlignmentOptions.Left;
                 Label(strip,$"{progress.Value} / {progress.Goal}",626,40,148,43,26,White).name="Progress"+id;
                 ProgressBar(strip,626,76,142,progress,progress.Complete ? Gold : "#B698FF");
-                Label(strip,progress.Complete ? "달성" : "진행 중",777,56,138,49,26,
+                Label(strip,progress.Complete ? "달성" : "진행 중",777,32,138,43,25,
                     progress.Complete ? AchievementGreen : Lilac).name="Status"+id;
+                bool worn=EquippedTitle==id || EquippedBack==id;
+                string action=worn ? "장착 중" : progress.Complete ? "꾸미기" : "미리보기";
+                Pic(strip,null,776,79,139,44,selected ? "#28162D" : ArchiveInk);
+                Label(strip,action+"  >",776,79,137,43,22,worn ? AchievementGreen : Gold);
             }
-            RelicGoals(achievements);
+            if (_cosmeticPreview>=0) CosmeticRewards(achievements);
+            else RelicGoals(achievements);
         }
 
         private void ProgressBar(RectTransform parent, float x, float y, float width, Progress progress, string color)

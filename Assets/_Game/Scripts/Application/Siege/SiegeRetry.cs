@@ -7,6 +7,9 @@ namespace PokerDungeon.Application.Siege
     public sealed partial class SiegeRun
     {
         public bool PhoenixUsed { get; private set; }
+        public bool MobileReviveUsed { get; private set; }
+        public bool CanMobileRevive => MobileRewardsEnabled && !MobileReviveUsed &&
+            Phase == "revive" && _retry != null;
         public bool RetryPending => _retry != null;
         private RetryFrame _retry;
         private HashSet<string> _confirmedUnits;
@@ -75,15 +78,46 @@ namespace PokerDungeon.Application.Siege
 
         private void CaptureRetry()
         {
-            if (!IsPractice && !PhoenixUsed && Has(39)) _retry = new RetryFrame(this);
+            if (!IsPractice && ((!PhoenixUsed && Has(39)) || (MobileRewardsEnabled && !MobileReviveUsed)))
+                _retry = new RetryFrame(this);
+        }
+
+        private void ResolveDefeat()
+        {
+            // A feather always resolves first and never consumes the optional mobile retry.
+            if (TryReturnToPreparation()) return;
+            Phase = _retry != null && MobileRewardsEnabled && !MobileReviveUsed ? "revive" : "lost";
         }
 
         private bool TryReturnToPreparation()
         {
-            var frame = _retry;
-            if (frame == null) return false;
-            _retry = null;
+            if (_retry == null || PhoenixUsed || !Has(39)) return false;
             PhoenixUsed = true;
+            ReturnToPreparation();
+            Trigger(39);
+            return true;
+        }
+
+        public bool TryMobileRevive()
+        {
+            if (!CanMobileRevive) return false;
+            MobileReviveUsed = true;
+            ReturnToPreparation();
+            return true;
+        }
+
+        public bool ConfirmMobileDefeat()
+        {
+            if (!CanMobileRevive) return false;
+            ClearRetry();
+            Phase = "lost";
+            return true;
+        }
+
+        private void ReturnToPreparation()
+        {
+            var frame = _retry;
+            _retry = null;
 
             _units.Clear();
             foreach (var state in frame.Fighters)
@@ -104,12 +138,11 @@ namespace PokerDungeon.Application.Siege
             _kingDefeated = CrownActive = _timeUsed = _survivorUsed = false;
             _accumulator = _elapsed = _endDelay = 0;
             EliteStrikeState = 0;
+            AssignVolley();
             _boss = null;
             EndPattern();
             _thrustDue = false;
             Phase = "prepare";
-            Trigger(39);
-            return true;
         }
 
         // Observation is deferred until victory. Enemies and temporary summons may already be gone.

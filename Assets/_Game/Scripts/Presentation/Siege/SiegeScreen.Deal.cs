@@ -162,7 +162,7 @@ namespace PokerDungeon.Presentation.Siege
                     // A nearly transparent target stays clickable while its back is in flight.
                     var hit=Pic(felt,null,x,y,w,h,"#00000001");
                     Click(hit,"Card"+i,()=>TurnCard(slot),!Practice || i==open);
-                    _backs[i]=Pic(hit,"Back",w/2,h/2,w,h);
+                    _backs[i]=CosmeticBack(hit,EquippedBack,w/2,h/2,w,h);
                     if (Practice && i==open) MarkLesson(_practiceCard=hit);
                     continue;
                 }

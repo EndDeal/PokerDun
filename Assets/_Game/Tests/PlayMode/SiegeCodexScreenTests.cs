@@ -407,7 +407,7 @@ namespace PokerDungeon.Tests.PlayMode
 
         private PointerEventData Center(Button button, Camera camera)
         {
-            var rect = (RectTransform)button.transform;
+            var rect = (RectTransform)button.transform.Find("CardAction") ?? (RectTransform)button.transform;
             var pointer = new PointerEventData(EventSystem.current)
             {
                 position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center))

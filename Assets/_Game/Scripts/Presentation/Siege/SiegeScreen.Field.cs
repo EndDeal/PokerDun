@@ -434,7 +434,7 @@ namespace PokerDungeon.Presentation.Siege
                 }
                 if (!preparing && unit.Id<=cutoff) continue;
                 _lastUnitId = Mathf.Max(unit.Id,_lastUnitId);
-                string visual=EnemyEntry(unit.Key,_run.Wave);
+                string visual=unit.Id==_run.VolleyShieldId ? "bastion" : EnemyEntry(unit.Key,_run.Wave);
                 string key = "Units/" + visual;
                 float size=FieldSize(unit);
                 var root = Node(_field,unit.Key,0,0,size,size);
@@ -481,6 +481,16 @@ namespace PokerDungeon.Presentation.Siege
             string special=stats.HasSignature ? "첫 공격  "+Special(key) : Special(key);
             string detail=stats.HasSignature ? $"\n<size=82%>{SkillDetail(stats)}</size>" : "";
             if (u.Key=="king") race=BossRole(_run.Wave);
+            if (u.Id==_run.VolleyShooterId)
+            {
+                race="사수";
+                special="후열 사격  ·  첫 발은 붉은 띠를 관통";
+            }
+            if (u.Id==_run.VolleyShieldId)
+            {
+                race="사수 호위";
+                special="방패를 들고 사수 앞에서 전진";
+            }
             string origin = u.SummonRelicId==RainbowLens ? " (렌즈 승급)" :
                 u.SummonRelicId==1 ? " (복제)" :
                 _run.SummonStatPercent(u.SummonRelicId,u.Key)<100 ? " (유물)" : "";

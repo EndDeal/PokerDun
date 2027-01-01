@@ -766,7 +766,9 @@ namespace PokerDungeon.Tests.PlayMode
                     Assert.That(run.Units.Any(u=>u.Ally && u.Hp>0),Is.False);
                     Assert.That(run.Mana, Is.GreaterThan(80));
                     AssertText("아군 전멸");
-                    AssertText("생존 아군  0마리");
+                    Assert.That(run.Survivors, Is.Zero);
+                    AssertText("먼저 쓰러진 아군");
+                    Assert.That(VisibleLabel("DefeatAdvice"),Is.Not.Empty);
                     Assert.That(Ready("다시 도전"), Is.True);
                     Capture("Lose", results);
                     Click("타이틀");
@@ -2843,8 +2845,9 @@ namespace PokerDungeon.Tests.PlayMode
         {
             var json = Resources.Load<TextAsset>("SiegeBalance").text;
             // Keep the original 36, 38 and 58-unit layouts reproducible across balance changes.
-            if (legacyEasy != 0) json = SiegeFormationBenchmark.Easy(json, legacyEasy);
-            var run = SiegeRun.CreateForProfile(seed, json, null, null, difficulty:0);
+            var run = legacyEasy != 0
+                ? SiegeFormationBenchmark.Legacy(seed, SiegeFormationBenchmark.Easy(json, legacyEasy))
+                : SiegeRun.CreateForProfile(seed, json, null, null, difficulty:0);
             run.Choose(run.Offer[0]);
             for (int wave = 1; wave <= targetWave; wave++)
             {
@@ -3438,6 +3441,8 @@ namespace PokerDungeon.Tests.PlayMode
             Canvas.ForceUpdateCanvases();
             var rect = (RectTransform)button.transform;
             var local = new Vector2(rect.rect.center.x, rect.rect.yMax - fromTop);
+            var action = (RectTransform)rect.Find("CardAction");
+            if (!inspect && action) local = rect.InverseTransformPoint(action.TransformPoint(action.rect.center));
             var raycaster = _canvas.GetComponent<GraphicRaycaster>();
             var position = RectTransformUtility.WorldToScreenPoint(raycaster.eventCamera, rect.TransformPoint(local));
             var pointer = new PointerEventData(EventSystem.current)
@@ -3792,7 +3797,7 @@ namespace PokerDungeon.Tests.PlayMode
             var hits = new List<RaycastResult>();
             foreach (var button in buttons)
             {
-                var rect = (RectTransform)button.transform;
+                var rect = (RectTransform)button.transform.Find("CardAction") ?? (RectTransform)button.transform;
                 pointer.position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center));
                 hits.Clear();
                 raycaster.Raycast(pointer, hits);

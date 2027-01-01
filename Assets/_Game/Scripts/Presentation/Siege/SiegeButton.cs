@@ -5,14 +5,20 @@ using UnityEngine.UI;
 namespace PokerDungeon.Presentation.Siege
 {
     // Pointer gestures are isolated from the simulation and from keyboard submit.
-    public sealed class SiegeButton : Button
+    public sealed class SiegeButton : Button, IPointerMoveHandler
     {
+        internal RectTransform ActionArea;
         internal bool InspectOnHold;
         internal System.Action<bool> Hover;
         internal float EarliestPress;
         private int? _id, _released;
         private float _start;
-        private bool _cancelled;
+        private bool _cancelled, _reading;
+
+        // Offer cards share their hover and input guard with the price button.
+        // Coordinates come from the current canvas, including safe area and hover scale.
+        internal bool InAction(Vector2 point, Camera camera = null) =>
+            !ActionArea || RectTransformUtility.RectangleContainsScreenPoint(ActionArea, point, camera);
 
         public override void OnPointerDown(PointerEventData e)
         {
@@ -21,7 +27,15 @@ namespace PokerDungeon.Presentation.Siege
             _id = e.pointerId;
             _start = Time.unscaledTime;
             _cancelled = _start < EarliestPress;
+            _reading = !InAction(e.position, e.pressEventCamera);
+            if (_reading) return;
             base.OnPointerDown(e);
+        }
+
+        public void OnPointerMove(PointerEventData e)
+        {
+            if (ActionArea && _id == e.pointerId && !_reading && !InAction(e.position, e.pressEventCamera))
+                CancelPress();
         }
 
         public override void OnPointerEnter(PointerEventData e)
@@ -44,8 +58,16 @@ namespace PokerDungeon.Presentation.Siege
                 e.eligibleForClick=false;
                 return;
             }
+            if (_reading)
+            {
+                // Leave only the description's click handler eligible. Never arm the purchase.
+                if (_cancelled || InAction(e.position, e.pressEventCamera)) e.eligibleForClick=false;
+                _id=null;
+                return;
+            }
             base.OnPointerUp(e);
-            if (_cancelled || (InspectOnHold && Time.unscaledTime-_start >= .36f))
+            if (_cancelled || !InAction(e.position, e.pressEventCamera) ||
+                (InspectOnHold && Time.unscaledTime-_start >= .36f))
                 e.eligibleForClick=false;
             if (e.eligibleForClick) _released=e.pointerId;
             _id=null;
@@ -55,7 +77,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (_released!=e.pointerId) return;
             _released=null;
-            if (e.eligibleForClick) base.OnPointerClick(e);
+            if (e.eligibleForClick && InAction(e.position, e.pressEventCamera)) base.OnPointerClick(e);
         }
 
         // A suspended app can lose Up, or receive the old Click after a different finger has pressed.

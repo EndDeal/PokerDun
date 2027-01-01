@@ -57,6 +57,15 @@ namespace PokerDungeon.Infrastructure
             _pending = null;
         }
 
+        // A scarce reward is a checkpoint boundary. Commit synchronously before exposing
+        // the result to input, and never roll back the allowance via the previous backup.
+        public bool CommitReward(SiegeCheckpoint frame)
+        {
+            WaitForWrite();
+            var bytes = Encode(frame);
+            return bytes != null && Write(bytes, true, true);
+        }
+
         // Called before the history is settled. A late asynchronous save cannot revive this slot.
         public bool Clear()
         {
@@ -71,9 +80,10 @@ namespace PokerDungeon.Infrastructure
             catch (Exception e) when (StorageError(e)) { return false; }
         }
 
-        private bool Write(byte[] data, bool newGame)
+        private bool Write(byte[] data, bool newGame, bool reward = false)
         {
             string temp = _path + ".tmp", backup = _path + ".bak";
+            bool committed = false;
             // If disk access fails, the next successful command still starts a new backup chain.
             _replacing |= newGame;
             try
@@ -84,9 +94,13 @@ namespace PokerDungeon.Infrastructure
                     output.Write(data, 0, data.Length);
                     output.Flush(true);
                 }
+                // Keep the old primary usable until the atomic replacement. A backup recovered
+                // from a damaged primary is the sole good copy and must survive a failed write.
+                if (reward && _primaryValid) File.Delete(backup);
                 // Never back up a damaged primary or the game explicitly replaced by the player.
                 SiegeSaveFile.Commit(temp, _path, _primaryValid && !_replacing ? backup : null, File.Replace);
                 _primaryValid = true;
+                committed = true;
                 if (_replacing || !File.Exists(backup))
                 {
                     File.Copy(_path, temp);
@@ -95,7 +109,12 @@ namespace PokerDungeon.Infrastructure
                 _replacing = false;
                 return true;
             }
-            catch (Exception e) when (StorageError(e)) { return false; }
+            catch (Exception e) when (StorageError(e))
+            {
+                // The primary commit is final. Keep _replacing set to repair a failed mirror
+                // on the next save rather than granting twice after a backup-only error.
+                return reward && committed;
+            }
             finally
             {
                 try { if (File.Exists(temp)) File.Delete(temp); }

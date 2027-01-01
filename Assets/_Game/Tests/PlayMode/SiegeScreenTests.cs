@@ -351,9 +351,8 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Ready("첫 안내 켬"), Is.True);
             var options = new[] { "닫기", "정지", "음악 켬", "효과음 켬", "첫 안내 켬" };
             foreach (string name in DisplayNames) Assert.That(Ready(name), Is.EqualTo(!TouchLayout));
-            Assert.That(Ready("게임 종료"), Is.EqualTo(!TouchLayout));
-            Capture("Settings", TouchLayout ? options : options.Concat(DisplayNames).Append("게임 종료").ToArray());
-            if (!TouchLayout)
+            Assert.That(Ready("게임 종료"), Is.True);
+            Capture("Settings", (TouchLayout ? options : options.Concat(DisplayNames)).Append("게임 종료").ToArray());
             {
                 var before = run.Units.Select(unit => unit.Hp).ToArray();
                 Click("게임 종료");
@@ -1765,15 +1764,12 @@ namespace PokerDungeon.Tests.PlayMode
         {
             var run = WithOpening(2, 43);
             ShowRun(run);
-            if (!TouchLayout)
-            {
-                var original = run.Offer.ToArray();
-                Click("설정");
-                Click("게임 종료");
-                Click("취소");
-                Click("닫기");
-                Assert.That(run.Offer, Is.EqualTo(original));
-            }
+            var original = run.Offer.ToArray();
+            Click("설정");
+            Click("게임 종료");
+            Click("취소");
+            Click("닫기");
+            Assert.That(run.Offer, Is.EqualTo(original));
             Click("Relic0");
             yield return null;
             var hud = _canvas.transform.Find("SafeArea/Controls");
@@ -2908,7 +2904,8 @@ namespace PokerDungeon.Tests.PlayMode
             var label=notice.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="EliteRisk");
             int AtRisk() => run.Units.Count(u=>u.Ally && u.Hp>0 && run.InEliteStrike(u.X,u.Y));
             int initial=AtRisk();
-            int Markers() => notice.GetComponentsInChildren<SiegeCombatTrim>().Count(t=>t.name=="AtRisk");
+            int Markers() => _canvas.GetComponentsInChildren<Image>()
+                .Count(img=>img.material.shader.name=="PokerDungeon/UI/SiegeDangerRim");
             Assert.That(Markers(),Is.EqualTo(initial));
             Assert.That(label.text,Does.Contain($"위험 {initial}마리"));
             if(!freeze) Capture("EliteWarning"+wave,"전투 시작");
@@ -2950,6 +2947,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.EliteStrikeState,Is.EqualTo(freeze ? -1 : 1));
             Assert.That(floor.gameObject.activeInHierarchy,Is.False);
             Assert.That(notice.gameObject.activeInHierarchy,Is.False);
+            Assert.That(Markers(),Is.Zero);
             var impact=safe.Find("EliteImpact");
             Assert.That(impact.GetSiblingIndex(),Is.GreaterThan(safe.Find("Field").GetSiblingIndex()));
             Assert.That(impact.gameObject.activeInHierarchy,Is.True);

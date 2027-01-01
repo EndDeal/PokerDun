@@ -18,9 +18,6 @@ namespace PokerDungeon.Presentation.Siege
         private CanvasGroup _eliteFade, _impactFade;
         private readonly SiegeEliteLane[] _eliteSlashes=new SiegeEliteLane[2];
         private int _eliteCount=-1, _elitePlayed;
-        private const float RiskFootOffset=18;
-        private float RiskGripSpan => _warningIsVolley ? FormationGrabLift+RiskFootOffset : 0;
-        private readonly System.Collections.Generic.List<SiegeCombatTrim> _riskMarkers=new();
         private float _eliteStart;
         private RectTransform _eliteSpeech;
         private TextMeshProUGUI _eliteTaunt;
@@ -215,8 +212,6 @@ namespace PokerDungeon.Presentation.Siege
             if (_warningIsVolley!=_run.VolleyActive)
             {
                 _warningIsVolley=_run.VolleyActive;
-                // Refit the pooled marks once per attack type, never on each drag sample.
-                foreach (var marker in _riskMarkers) marker.RiskMarker(RiskGripSpan);
                 _eliteCount=-1;
                 _eliteShielded=null;
             }
@@ -259,47 +254,58 @@ namespace PokerDungeon.Presentation.Siege
             }
         }
 
-        private int _previewRiskId=-1, _stationaryRisk;
+        private Material _riskRim;
+        private bool _showRisk;
+        private int _deployedRisk;
 
-        private void PlaceRiskMarker(int index,Vector2 feet)
+        private bool Threatened(SiegeUnit unit) => Practice
+            ? InPracticeBand(unit.Y) : _run.InOpeningAttack(unit.X,unit.Y);
+
+        private void ShowRiskOutlines(bool show,bool formationChanged)
         {
-            if (index==_riskMarkers.Count)
+            if (show && !_riskRim)
+                _riskRim=new Material(Resources.Load<Shader>("SiegeDangerRim"));
+            if (show!=_showRisk || show && formationChanged)
             {
-                var marker=Node(_eliteNotice,"AtRisk",800,450,54,28);
-                var trim=marker.gameObject.AddComponent<SiegeCombatTrim>();
-                trim.RiskMarker(RiskGripSpan);
-                marker.SetAsFirstSibling();
-                _riskMarkers.Add(trim);
+                _showRisk=show;
+                _deployedRisk=0;
+                foreach (var actor in _actors)
+                {
+                    var unit=actor.Unit;
+                    if (!unit.Ally) continue;
+                    bool exposed=show && unit.Hp>0 && Threatened(unit);
+                    actor.Figure.material=exposed ? _riskRim : null;
+                    if (exposed) _deployedRisk++;
+                }
+                if (show && !Practice) SetRiskCount(_deployedRisk);
             }
-            var pointer=_riskMarkers[index].rectTransform;
-            pointer.anchoredPosition=feet+Vector2.up*(RiskGripSpan-RiskFootOffset);
-            if (!pointer.gameObject.activeSelf) pointer.gameObject.SetActive(true);
+            // A single slow pulse follows the existing presentation clock. The
+            // shader follows each sprite's animation without adding hit targets.
+            if (show) _riskRim.SetFloat("_Pulse",.5f-.5f*Mathf.Cos(_fxTime*Mathf.PI));
         }
 
-        private void CountEliteRisk(Actor held=null,bool valid=false,bool exposed=false)
+        private void PreviewRisk(Actor held,bool valid,bool exposed)
         {
-            if (!_eliteRisk || _run?.Phase!="prepare" || OpeningPattern==0) return;
-            // Only the held unit can move during a drag. Reserve the last slot for it.
-            // A redraw, release or cancellation rebuilds the full set at the saved feet.
-            if (held==null || _previewRiskId!=held.Unit.Id)
-            {
-                _previewRiskId=held?.Unit.Id ?? -1;
-                _stationaryRisk=0;
-                var units=_run.Units;
-                for (int i=0;i<units.Count;i++)
-                {
-                    var unit=units[i];
-                    if (!unit.Ally || unit.Hp<=0 || unit.Id==_previewRiskId ||
-                        !_run.InOpeningAttack(unit.X,unit.Y)) continue;
-                    PlaceRiskMarker(_stationaryRisk++,CanvasPoint(PreparationPoint(unit.X,unit.Y)));
-                }
-            }
-            int count=_stationaryRisk;
-            if (held!=null && (valid ? exposed : _run.InOpeningAttack(held.Unit.X,held.Unit.Y)))
-                PlaceRiskMarker(count++,valid ? _dropShadow.rectTransform.anchoredPosition : CanvasPoint(held.Point));
+            if (!_showRisk) return;
+            bool original=Threatened(held.Unit);
+            held.Figure.material=!valid && original ? _riskRim : null;
+            _dragFigure.material=valid && exposed ? _riskRim : null;
+            if (!Practice)
+                SetRiskCount(valid ? _deployedRisk-(original ? 1 : 0)+(exposed ? 1 : 0) : _deployedRisk);
+        }
+
+        private void RestoreRisk()
+        {
+            _dragFigure.material=null;
+            if (!_showRisk) return;
+            if (_actorById.TryGetValue(_picked,out var actor))
+                actor.Figure.material=Threatened(actor.Unit) ? _riskRim : null;
+            if (!Practice) SetRiskCount(_deployedRisk);
+        }
+
+        private void SetRiskCount(int count)
+        {
             if (_eliteCount==count) return;
-            for (int i=count;i<_riskMarkers.Count;i++)
-                if (_riskMarkers[i].gameObject.activeSelf) _riskMarkers[i].gameObject.SetActive(false);
             _eliteCount=count;
             _eliteRisk.color=Ink(count==0 ? "#94FFD7" : "#FFAF91");
             _eliteRisk.SetText(_run.VolleyActive ? "후열 사격   위험 {0}마리" : "선제 검기   위험 {0}마리",count);
@@ -307,6 +313,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ResetEliteFloor()
         {
+            if (_showRisk) ShowRiskOutlines(false,false);
             if (_practiceWarning) _practiceWarning.gameObject.SetActive(false);
             _practiceAlly=null;
             _eliteShielded=null;
@@ -331,8 +338,8 @@ namespace PokerDungeon.Presentation.Siege
                 if (!_eliteWarning) _eliteWarning=EliteFloor(true);
                 RefreshEliteDamageHint();
                 EliteLanes(_eliteWarning,0);
-                CountEliteRisk();
             }
+            ShowRiskOutlines(preview || (_practiceWarning && _practiceWarning.gameObject.activeSelf),formationChanged);
             if (_eliteWarning && _eliteWarning.gameObject.activeSelf!=preview)
                 _eliteWarning.gameObject.SetActive(preview);
             if (_eliteNotice && _eliteNotice.gameObject.activeSelf!=preview)

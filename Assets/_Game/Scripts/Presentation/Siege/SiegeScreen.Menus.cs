@@ -13,6 +13,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             LoadCosmetics();
             _titleArt=Pic(_modal,"Title",800,450,1600,900);
+            if (_confirmQuit) { QuitPrompt(); return; }
             if (_replacePrompt) { ConfirmReplacement(_modal); return; }
             if (_difficultyOpen) { DifficultyPage(); return; }
             if (_historyOpen) { HistoryPage(); return; }
@@ -209,6 +210,7 @@ namespace PokerDungeon.Presentation.Siege
             UpdateCastle();
             _relicIcons.Clear();
             SyncUnits();
+            if (_confirmQuit) { QuitPrompt(); return; }
             if (_run.CanMobileRevive)
             {
                 ShowMobileRevive();
@@ -561,19 +563,21 @@ namespace PokerDungeon.Presentation.Siege
             Shade();
             if (_desktop) { DesktopSettings(); return; }
             if (_diagnosticPage) { DiagnosticsPage(); return; }
-            int pauseRow=_run==null ? 0 : 107;
-            var box=Pic(_modal,"Panel",800,450,590,497+pauseRow+(CanSuspend ? 105 : 0));
+            bool live=_run?.Phase=="battle";
+            int pauseRow=live ? 107 : 0;
+            int bottom=394+pauseRow+(CanSuspend ? 105 : 0);
+            var box=Pic(_modal,"Panel",800,450,590,bottom+103);
             box.localScale=Vector3.one*.89f;
             ArchiveTitle(box,295,74,410,130);
             Label(box,"설정",295,74,470,60,36,Gold,true);
             ButtonAt(box,_music ? "음악 켬" : "음악 끔",182,170,207,94,ToggleMusic,true,White,26);
             ButtonAt(box,_sound ? "효과음 켬" : "효과음 끔",408,170,207,94,ToggleSound,true,White,26);
-            if (_run!=null)
-                ButtonAt(box,_paused ? "계속" : "정지",295,277,426,94,TogglePause,_run.Phase=="battle",Gold,28);
-            ButtonAt(box,Practice ? "연습 진행 중" : _coach ? "첫 안내 켬" : "첫 안내 끔",295,277+pauseRow,426,94,ToggleCoach,!Practice,White,28);
-            ButtonAt(box,"진단 기록",182,394+pauseRow,207,90,()=>{ _diagnosticPage=true; Redraw(); },true,Lilac,25);
-            ButtonAt(box,"닫기",408,394+pauseRow,207,90,CloseSettings,true,White,26);
-            if (CanSuspend) SaveButton(box,295,499+pauseRow,426,90);
+            if (live) ButtonAt(box,_paused ? "계속" : "정지",295,277,426,94,TogglePause,true,Gold,28);
+            ButtonAt(box,Practice ? "연습 진행 중" : _coach ? "첫 안내 켬" : "첫 안내 끔",182,277+pauseRow,207,94,ToggleCoach,!Practice,White,25);
+            ButtonAt(box,"진단 기록",408,277+pauseRow,207,94,()=>{ _diagnosticPage=true; Redraw(); },true,Lilac,25);
+            if (CanSuspend) SaveButton(box,295,394+pauseRow,426,90);
+            ButtonAt(box,"게임 종료",182,bottom,207,90,AskToQuit,true,"#FFB3AA",26);
+            ButtonAt(box,"닫기",408,bottom,207,90,CloseSettings,true,White,26);
         }
 
         private void Battle()

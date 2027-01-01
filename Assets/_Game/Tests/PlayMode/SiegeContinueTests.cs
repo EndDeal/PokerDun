@@ -8,6 +8,8 @@ using PokerDungeon.Application.Siege;
 using PokerDungeon.Presentation.Siege;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -86,6 +88,73 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Run,Is.Null);
             Assert.That(File.Exists(_path),Is.True);
             Assert.That(Find("이어하기"),Is.Not.Null);
+        }
+
+        [Test]
+        public void BackOpensQuitFromTitleAndFreezesBattleUntilDismissed()
+        {
+            var settings=InputSystem.settings;
+            var oldInput=settings.editorInputBehaviorInPlayMode;
+            var oldBackground=settings.backgroundBehavior;
+            settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+            var keyboard=InputSystem.AddDevice<Keyboard>();
+            void Back(bool quick=false)
+            {
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Escape));
+                if (quick) InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                InputSystem.Update();
+                keyboard.MakeCurrent();
+                Call("Update");
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                InputSystem.Update();
+                Assert.That(Get<bool>("_screenRecovery"),Is.False);
+            }
+            try
+            {
+                // A newly connected Android keyboard can report both edges before the first Update.
+                Back(true);
+                Assert.That(Find("종료"),Is.Not.Null);
+                Back(true);
+                Assert.That(Find("게임 시작"),Is.Not.Null);
+                Tap("게임 시작");
+                Back();
+                Assert.That(Find("게임 시작"),Is.Not.Null);
+                Back();
+                Assert.That(Find("종료").IsInteractable(),Is.True);
+                Capture("QuitTitle");
+                Back();
+                Assert.That(Find("게임 시작"),Is.Not.Null);
+                Start();
+                Back();
+                Assert.That(Find("게임 종료").IsInteractable(),Is.True);
+                Back();
+                Call("Reveal",-1);
+                Call("EndSummon");
+                Call("BeginBattle");
+                Run.Tick(.47f);
+                int steps=Run.BattleSteps;
+                Back();
+                Assert.That(Find("저장하고 타이틀로"),Is.Not.Null);
+                Capture("ExitMenu");
+                Tap("게임 종료");
+                Assert.That(Get<bool>("_progressFailed"),Is.False);
+                Assert.That(File.Exists(_path),Is.True);
+                Assert.That(Find("종료").IsInteractable(),Is.True);
+                Capture("QuitBattle");
+                Back();
+                Assert.That(Find("게임 종료"),Is.Not.Null);
+                Back();
+                Assert.That(Find("닫기"),Is.Null);
+                Assert.That(Run.BattleSteps,Is.EqualTo(steps));
+                Assert.That(Get<bool>("_paused"),Is.False);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                settings.editorInputBehaviorInPlayMode=oldInput;
+                settings.backgroundBehavior=oldBackground;
+            }
         }
 
         [Test]
@@ -560,7 +629,9 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.PlaceUnit(first.Id,68,68),Is.True);
             BindCampaign(run);
             int exposed=run.Units.Count(u=>u.Ally && SiegeRun.InVolley(u.X,u.Y));
-            Assert.That(_canvas.GetComponentsInChildren<RectTransform>().Count(t=>t.name=="AtRisk"),Is.EqualTo(exposed));
+            int Outlined() => _canvas.GetComponentsInChildren<Image>()
+                .Count(img=>img.material.shader.name=="PokerDungeon/UI/SiegeDangerRim");
+            Assert.That(Outlined(),Is.EqualTo(exposed));
             Assert.That(_canvas.GetComponentsInChildren<RectTransform>().Count(t=>t.name=="VolleyShooter"),Is.EqualTo(1));
             Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="EliteRisk").text,Does.Contain("후열 사격"));
             Call("FlushProgress");
@@ -574,6 +645,7 @@ namespace PokerDungeon.Tests.PlayMode
             run.Tick(.03f);
             Call("Redraw");
             Assert.That(run.VolleyState,Is.EqualTo(1));
+            Assert.That(Outlined(),Is.Zero);
             Assert.That(run.VolleyHits,Is.EqualTo(exposed));
             Capture("VolleyHit"+wave);
             run.Tick(.2f);

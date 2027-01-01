@@ -156,7 +156,7 @@ namespace PokerDungeon.Presentation.Siege
             HidePlacementHint();
             if (_heldActor) _heldActor.alpha=1;
             if (_practiceDrop) _practiceDrop.transform.parent.gameObject.SetActive(false);
-            if (DraggingArmy) CountEliteRisk();
+            if (DraggingArmy) RestoreRisk();
             _heldActor=null;
             _picked=-1;
             _dragPointer=NoPointer;
@@ -195,12 +195,10 @@ namespace PokerDungeon.Presentation.Siege
             _dropShadow.rectTransform.anchoredPosition=CanvasPoint(p);
             bool exposed=false;
             if (OpeningPattern!=0)
-            {
                 exposed=valid && _run.InOpeningAttack(world.x,world.y);
-                CountEliteRisk(held,valid,exposed);
-            }
             else if (Practice && _practiceWarning && _practiceWarning.gameObject.activeSelf)
                 exposed=PreviewPracticeDrop(valid,world.y);
+            PreviewRisk(held,valid,exposed);
             _dropShadow.color=!valid ? new Color32(246,80,69,255) :
                 exposed ? new Color32(255,160,69,255) : new Color32(255,220,137,196);
             _landingMark.MarkLanding(valid,exposed);

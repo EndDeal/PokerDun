@@ -9,8 +9,6 @@ namespace PokerDungeon.Presentation.Siege
     {
         private bool _plaque;
         private int _direction;
-        private bool _danger;
-        private float _gripSpan;
         private float _extent;
         private int _phase;
         private static readonly Color32 Night=new(23,11,35,255), Light=new(255,250,206,255);
@@ -27,17 +25,6 @@ namespace PokerDungeon.Presentation.Siege
             _direction=ally ? 1 : -1;
             color=ally ? new Color32(119,255,210,255) : new Color32(255,125,114,255);
             raycastTarget=false;
-        }
-
-        internal void RiskMarker(float gripSpan)
-        {
-            _danger=true;
-            raycastTarget=false;
-            _gripSpan=gripSpan;
-            // The pivot is the actual drag start. Allow room below it for the feet.
-            rectTransform.sizeDelta=gripSpan>0 ? new Vector2(24,gripSpan+16) : new Vector2(54,28);
-            rectTransform.pivot=gripSpan>0 ? new Vector2(.5f,1-8/(gripSpan+16)) : new Vector2(.5f,.5f);
-            SetVerticesDirty();
         }
 
         internal void SetExtent(float edge)
@@ -84,32 +71,6 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     float dx=_direction*(4-4*Mathf.Abs(i));
                     Block(vh,dx,i*h/5,w-8,h/5+1,color);
-                }
-                return;
-            }
-            if (_danger)
-            {
-                if (_gripSpan>0)
-                {
-                    // Same twelve quads as the sword warning. The upper pair brackets
-                    // the lower body without hiding it. The small V stays under its feet.
-                    for (int side=-1;side<=1;side+=2)
-                    {
-                        Block(vh,side*8,0,8,12,Night);
-                        Block(vh,side*8,0,4,8,Light);
-                        Block(vh,side*8,2-_gripSpan,8,9,Night);
-                        Block(vh,side*8,2-_gripSpan,5,5,Light);
-                        Block(vh,side*3,-2-_gripSpan,8,9,Night);
-                        Block(vh,side*3,-2-_gripSpan,5,5,Light);
-                    }
-                    return;
-                }
-                for(int side=-1;side<=1;side+=2)
-                for(int i=0;i<3;i++)
-                {
-                    float x=side*(20-5*i),y=6-5*i;
-                    Block(vh,x,y,13,14,Night);
-                    Block(vh,x,y,8,8,Light);
                 }
                 return;
             }

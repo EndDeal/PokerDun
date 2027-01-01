@@ -34,8 +34,18 @@ namespace PokerDungeon.Presentation.Siege
         private Vector2 _touchPoint;
         private int _iconCount;
 
+        private static void TrackBackKey(InputDevice device, InputDeviceChange change)
+        {
+            // Start edge tracking before Android can deliver both Back events in the same frame.
+            if (device is Keyboard keyboard &&
+                change is InputDeviceChange.Added or InputDeviceChange.Reconnected or InputDeviceChange.Enabled)
+                _ = keyboard.escapeKey.wasPressedThisFrame;
+        }
+
         private void Awake()
         {
+            InputSystem.onDeviceChange += TrackBackKey;
+            foreach (var device in InputSystem.devices) TrackBackKey(device, InputDeviceChange.Added);
             _desktop = !UnityEngine.Application.isMobilePlatform;
             StartDiagnostics();
             StartDisplay();
@@ -133,9 +143,11 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OnDestroy()
         {
+            InputSystem.onDeviceChange -= TrackBackKey;
             FlushProgress();
             StopDiagnostics();
             ReleaseDamageInk();
+            if (_riskRim) Destroy(_riskRim);
             FlushProfile();
             if (_sprites.TryGetValue("FocusRing",out var ring)) Destroy(ring.texture);
             if (_sprites.TryGetValue("Fx/Eclipse",out var moon)) Destroy(moon.texture);
@@ -440,16 +452,17 @@ namespace PokerDungeon.Presentation.Siege
                 }
                 return;
             }
-            if (_run == null)
+            bool back=Keyboard.current?.escapeKey.wasPressedThisFrame==true;
+            if (_confirmQuit)
             {
-                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
-                {
-                    _settings=!_settings;
-                    Redraw();
-                }
+                if (back) CancelQuit();
                 return;
             }
-            if (_run.CanMobileRevive) return;
+            if (_run == null || _run.CanMobileRevive)
+            {
+                if (back) HandleBack();
+                return;
+            }
             if (_unlockRun==_run && _unlockSettled && _unlockPage<_unlockIds.Count && !_settings && !_guide)
             {
                 var keys=Keyboard.current;
@@ -457,13 +470,10 @@ namespace PokerDungeon.Presentation.Siege
                     keys.spaceKey.wasPressedThisFrame)) AdvanceUnlock();
                 return;
             }
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (back)
             {
-                if (DraggingArmy) CloseFormation();
-                else if (_confirmQuit) CancelQuit();
-                else if (_settings) CloseSettings();
-                else if (_guide) { _guide=false; Redraw(); }
-                else if (_run.Phase=="battle") { _paused=!_paused; Redraw(); }
+                HandleBack();
+                return;
             }
             else HandleDesktopKeys(Keyboard.current);
             if (_run.Phase == "battle" && !_guide && !_settings && !_paused)

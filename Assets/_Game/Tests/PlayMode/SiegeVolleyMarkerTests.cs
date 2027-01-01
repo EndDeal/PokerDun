@@ -93,8 +93,39 @@ namespace PokerDungeon.Tests.PlayMode
             return RectTransformUtility.WorldToScreenPoint(null,_root.TransformPoint(new Vector3(p.x-800,450-p.y+lift)));
         }
 
-        private SiegeCombatTrim[] Marks() => _root.GetComponentsInChildren<SiegeCombatTrim>()
-            .Where(t=>t.name=="AtRisk").ToArray();
+        private Image[] Marks() => _root.GetComponentsInChildren<Image>()
+            .Where(img=>img.material.shader.name=="PokerDungeon/UI/SiegeDangerRim").ToArray();
+
+        // The art animates independently of the feet and the input target.
+        private Vector2 Grip(Image figure)
+        {
+            if (figure.name=="HeldUnit")
+                return Read<Image>("_dropShadow").transform.TransformPoint(Vector3.up*20);
+            var root=(RectTransform)figure.transform.parent;
+            return root.TransformPoint(new Vector3(0,root.rect.yMin+20));
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyThreatenedBodiesPulseTogetherAndStopAtBattle()
+        {
+            var run=Deployment(45);
+            yield return null;
+            Assert.That(_root.GetComponentsInChildren<RectTransform>().Any(t=>t.name=="AtRisk"),Is.False);
+            var ink=Read<Material>("_riskRim");
+            Assert.That(ink.shader.isSupported,Is.True);
+            foreach (var t in new [] { 0f, .5f, 1f, 1.5f, 2f })
+            {
+                Set("_fxTime",t);
+                Call("Animate");
+                var marks=Marks();
+                Assert.That(marks.Length,Is.EqualTo(19));
+                Assert.That(marks.All(m=>m.material==ink && !m.raycastTarget && m.name.StartsWith("Units/")),Is.True);
+                Assert.That(ink.GetFloat("_Pulse"),Is.EqualTo(1-Mathf.Abs(1-t)).Within(.001f));
+            }
+            run.Fight();
+            Call("Animate");
+            Assert.That(Marks(),Is.Empty);
+        }
 
         [UnityTest]
         public IEnumerator FourVolleyGripsPickTheirOwnAllies() => EveryVolleyGripPicksItsOwnAlly(35,17,4,268,54,55);
@@ -183,7 +214,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(marks.Length,Is.EqualTo(count));
                 Assert.That(Read<int>("_eliteCount"),Is.EqualTo(count));
                 if (marker!=default)
-                    Assert.That(marks.Any(m=>Vector2.Distance(marker,m.transform.position)<.1f),Is.True);
+                    Assert.That(marks.Any(m=>Vector2.Distance(marker,Grip(m))<.1f),Is.True);
             }
             Check(safe,18,default);
             Check(exposed,19,lane);
@@ -236,10 +267,10 @@ namespace PokerDungeon.Tests.PlayMode
             foreach (var unit in marked.OrderBy(u=>u.Id==moveId))
             {
                 var expected=ScreenPoint(unit.X,unit.Y,20);
-                var mark=marks.Single(m=>Vector2.Distance(expected,m.transform.position)<.1f);
+                var mark=marks.Single(m=>Vector2.Distance(expected,Grip(m))<.1f);
                 Assert.That(mark.raycastTarget,Is.False);
                 var e=new PointerEventData(EventSystem.current) {pointerId=_touch ? 0 : -1,button=PointerEventData.InputButton.Left};
-                e.position=e.pressPosition=RectTransformUtility.WorldToScreenPoint(null,mark.transform.position);
+                e.position=e.pressPosition=Grip(mark);
                 hits.Clear();
                 _raycaster.Raycast(e,hits);
                 if (hits.Count==0)

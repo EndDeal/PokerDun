@@ -137,7 +137,22 @@ namespace PokerDungeon.Presentation.Siege
 #endif
         }
 
-        private void AskToQuit() { FlushProgress(); _confirmQuit=true; Redraw(); }
+        private void HandleBack()
+        {
+            if (DraggingArmy) CloseFormation();
+            else if (_settings) CloseSettings();
+            else if (_guide) { _guide=false; Redraw(); }
+            else if (_run==null || _run.CanMobileRevive || _run.Phase is "won" or "lost") AskToQuit();
+            else OpenSettings();
+        }
+
+        private void AskToQuit()
+        {
+            FlushProgress();
+            FlushProfile();
+            _confirmQuit=true;
+            Redraw();
+        }
         private void CancelQuit() { _confirmQuit=false; Redraw(); }
 
         private const string ArchiveInk="#1E162B", ArchiveBrass="#997249", ArchiveLeaf="#D7AE6C";
@@ -162,22 +177,23 @@ namespace PokerDungeon.Presentation.Siege
                 Pic(p,null,x+side*width*.5f,y,8,8,ArchiveLeaf).localRotation=Quaternion.Euler(0,0,45);
         }
 
+        private void QuitPrompt()
+        {
+            Shade();
+            var prompt=Pic(_modal,"Panel",800,450,646,332);
+            prompt.name="QuitPrompt";
+            Dialog(prompt,1);
+            ArchiveTitle(prompt,323,73,472,208);
+            Label(prompt,"게임 종료",323,73,554,68,36,Gold,true);
+            Label(prompt,Practice ? "연습 전투는 저장되지 않아요." :
+                _progressFailed || _historyFailed || _saveFailed ? "저장에 실패했어요. 그래도 종료할까요?" :
+                CanSuspend ? "다음에 이 판을 이어 할 수 있어요." : "게임을 종료할까요?",323,150,570,60,26,White);
+            ButtonAt(prompt,"취소",192,244,238,88,CancelQuit,true,Gold,26);
+            ButtonAt(prompt,"종료",454,244,238,88,QuitGame,true,"#FFA49C",26);
+        }
+
         private void DesktopSettings()
         {
-            if (_confirmQuit)
-            {
-                var prompt=Pic(_modal,"Panel",800,450,646,332);
-                prompt.name="QuitPrompt";
-                Dialog(prompt,1);
-                ArchiveTitle(prompt,323,73,472,208);
-                Label(prompt,"게임 종료",323,73,554,68,36,Gold,true);
-                Label(prompt,Practice ? "연습 전투는 저장되지 않아요." :
-                    _progressFailed ? "저장에 실패했어요. 그래도 종료할까요?" :
-                    CanSuspend ? "다음에 이 판을 이어 할 수 있어요." : "게임을 종료할까요?",323,150,570,60,26,White);
-                ButtonAt(prompt,"취소",192,244,238,88,CancelQuit,true,Gold,26);
-                ButtonAt(prompt,"종료",454,244,238,88,QuitGame,true,"#FFA49C",26);
-                return;
-            }
             var box = Pic(_modal,"Panel",800,450,984,CanSuspend ? 654 : 558);
             box.name = "DesktopSettings";
             Dialog(box, .96f);

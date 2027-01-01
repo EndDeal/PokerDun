@@ -19,6 +19,20 @@ namespace PokerDungeon.Tests.PlayMode
             return label;
         }
 
+        private static void CheckRollLine(Component button, params string[] expected)
+        {
+            var labels = button.GetComponentsInChildren<TMP_Text>();
+            Assert.That(labels.Select(label => label.text), Is.EquivalentTo(expected));
+            var rect = (RectTransform)button.transform;
+            foreach (var label in labels)
+            {
+                label.ForceMeshUpdate();
+                Assert.That(label.isTextOverflowing || label.isTextTruncated, Is.False, label.text);
+                var center = label.rectTransform.TransformPoint(label.rectTransform.rect.center);
+                Assert.That(rect.InverseTransformPoint(center).y, Is.EqualTo(rect.rect.center.y).Within(1f), label.text);
+            }
+        }
+
         private void CheckRollControls()
         {
             var paid = Find(PaidRoll);
@@ -26,12 +40,13 @@ namespace PokerDungeon.Tests.PlayMode
             else
             {
                 Assert.That(paid.IsInteractable(), Is.EqualTo(Run.CanReroll));
-                if (!Run.Rerolled)
+                if (Run.Rerolled) CheckRollLine(paid,"다시 뽑기 완료");
+                else
                 {
                     Assert.That(paid.transform.Find("RerollArrows"), Is.Not.Null);
                     Assert.That(paid.transform.Find("RerollPrice"), Is.Not.Null);
                     Assert.That(VisibleLabel(paid,"ManaCost").text, Is.EqualTo(Run.RerollCost.ToString()));
-                    VisibleLabel(paid,"RerollStatus");
+                    CheckRollLine(paid,PaidRoll,Run.RerollCost.ToString());
                 }
             }
             var free = Find(FreeRoll);
@@ -40,7 +55,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(free.transform.Find("FreeRerollTag"), Is.Not.Null);
             Assert.That(free.transform.Find("RerollArrows"), Is.Not.Null);
             Assert.That(free.GetComponentsInChildren<TMP_Text>().Any(t => t.name == "ManaCost"), Is.False);
-            VisibleLabel(free,"RewardStatus");
+            CheckRollLine(free,"무료",PaidRoll);
         }
 
         [Test]
@@ -55,9 +70,6 @@ namespace PokerDungeon.Tests.PlayMode
             int left = run.FreeMarketLeft;
             CheckRollControls();
             var paid = Find(PaidRoll);
-            var status = Touch ? VisibleLabel(Find(FreeRoll),"RewardStatus") : VisibleLabel(paid,"RerollStatus");
-            Assert.That(status.text, Does.Contain("마지막 상점").And.Contain("1회"));
-            Assert.That(status.text, Does.Not.Contain("남음"));
             Capture("V25LastMarket");
             if (Touch)
             {
@@ -80,9 +92,7 @@ namespace PokerDungeon.Tests.PlayMode
             CheckRollControls();
             Assert.That(Run.CaptureProgress(), Is.EqualTo(state));
             Assert.That(Find(PaidRoll).IsInteractable(), Is.False);
-            if (Touch)
-                Assert.That(VisibleLabel(Find(FreeRoll),"RewardStatus").text,
-                    Does.Contain("사용 완료").And.Not.Contain("남음"));
+            if (Touch) Assert.That(Find(FreeRoll).IsInteractable(), Is.False);
             Capture("V25LastUsed");
         }
 
@@ -95,7 +105,9 @@ namespace PokerDungeon.Tests.PlayMode
             typeof(SiegeRun).GetProperty("Mana").SetValue(run,run.RerollCost - 1);
             BindCampaign(run);
             CheckRollControls();
-            Assert.That(VisibleLabel(Find(PaidRoll),"RerollStatus").text, Does.Contain("마력 부족"));
+            Assert.That(Find(PaidRoll).IsInteractable(), Is.False);
+            Assert.That(ColorUtility.ToHtmlStringRGB(VisibleLabel(Find(PaidRoll),"ManaCost").color),
+                Is.EqualTo("FFACA9"));
             var state = run.CaptureProgress();
             Find(PaidRoll).onClick.Invoke();
             Assert.That(run.CaptureProgress(), Is.EqualTo(state));
@@ -103,7 +115,7 @@ namespace PokerDungeon.Tests.PlayMode
             if (!Touch) return;
             Assert.That(Find("물약 1병 받기").IsInteractable(), Is.False);
             Assert.That(VisibleLabel(Find("물약 1병 받기"),"RewardStatus").text, Does.Contain("가방 가득 참"));
-            Assert.That(VisibleLabel(Find(FreeRoll),"RewardStatus").text, Does.Contain("방문당 1회"));
+            Assert.That(Find(FreeRoll).IsInteractable(), Is.True);
             Tap(FreeRoll);
             Assert.That(run.Mana, Is.EqualTo(run.RerollCost - 1));
             Assert.That(run.Potions, Is.EqualTo(3));
@@ -127,12 +139,10 @@ namespace PokerDungeon.Tests.PlayMode
             int mana = run.Mana;
             if (Touch && exhausted)
             {
-                Assert.That(VisibleLabel(Find(FreeRoll),"RewardStatus").text, Does.Contain("소진"));
                 Assert.That(Find(FreeRoll).IsInteractable(), Is.False);
                 Capture("V25PaidOnly");
             }
-            if (Touch && !exhausted)
-                Assert.That(VisibleLabel(Find(PaidRoll),"RerollStatus").text, Does.Contain("무료와 합쳐 방문당 1회"));
+            if (!exhausted) Capture("MerchantReroll");
             Tap(PaidRoll);
             CheckRollControls();
             Assert.That(run.Mana, Is.EqualTo(mana - run.RerollCost));
@@ -141,7 +151,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.FreeMarketLeft, Is.EqualTo(left));
             Tap("Relic0");
             CheckRollControls();
-            if (Touch) Assert.That(VisibleLabel(Find(FreeRoll),"RewardStatus").text, Does.Contain("구매 완료"));
+            if (Touch) Assert.That(Find(FreeRoll).IsInteractable(), Is.False);
         }
 
         [Test]

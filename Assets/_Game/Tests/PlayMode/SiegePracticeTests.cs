@@ -96,6 +96,59 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(ready(), Is.True, stage);
         }
 
+        private IEnumerator TakePracticeStone(SiegeRun run, bool capture = false)
+        {
+            Assert.That(run.IsPractice && run.Adventures && run.HasPendingEvent, Is.True);
+            Assert.That(run.EventChoices, Is.EqualTo(1));
+            Assert.That(Find("Card0"), Is.Null);
+            CheckMerchantHint();
+            CheckPracticeStep(2);
+            AssertGuide("EventChoice0");
+            var emblem = _canvas.GetComponentsInChildren<SiegeSpecialIcon>().Single();
+            Assert.That(emblem.raycastTarget, Is.False);
+            var renderer = emblem.GetComponent<CanvasRenderer>();
+            Assert.That(renderer, Is.Not.Null, "The stone needs a visible emblem, not just its card background.");
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+                Assert.That(renderer.GetMesh()?.vertexCount ?? 0, Is.GreaterThan(4), "Missing stone emblem");
+            if (capture) yield return Capture("Event");
+            yield return Press("EventChoice0");
+            Assert.That(run.HasPendingEvent, Is.False);
+            Assert.That(run.PotionAt(0), Is.EqualTo(SiegePotion.Guard));
+            Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.Stone));
+            Assert.That(run.Cards, Is.All.Null);
+            CheckPracticeStep(3);
+        }
+
+        private IEnumerator CompletePracticeHand(SiegeRun run, bool capture = false)
+        {
+            yield return Until(() => Find("SpecialSlot1"), 7, "Practice special card available");
+            // The final flip replaces the card tray in Update. Its freshly created
+            // graphics enter the raycaster only after that frame has been rendered.
+            yield return null;
+            Assert.That(run.AwaitingSummon, Is.True);
+            Assert.That(run.Cards, Is.EqualTo(new[] { "9s", "Js", "Qs", "Ks", "As" }));
+            Assert.That(run.Survivors, Is.Zero);
+            foreach (string button in new[] { "SpecialSlot1", "SpecialTarget0", "SpecialChoice1", "소환 확정" })
+            {
+                Assert.That(run.AwaitingSummon, Is.True);
+                Assert.That(run.Survivors, Is.Zero, "Summon only when confirmed");
+                CheckPracticeStep(4);
+                CheckMerchantHint();
+                AssertGuide(button);
+                if (button=="소환 확정")
+                {
+                    Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.None));
+                    Assert.That(run.Cards[0], Is.EqualTo("Ts"));
+                }
+                else Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.Stone));
+                if (capture) yield return Capture(button=="소환 확정" ? "ConfirmSummon" : button);
+                yield return Press(button);
+            }
+            Assert.That(run.AwaitingSummon, Is.False);
+            Assert.That(run.Survivors, Is.EqualTo(1));
+            Assert.That(run.Summons, Is.EqualTo(new[] { "s9" }));
+        }
+
         [UnityTest]
         public IEnumerator ReservationButtonsSurviveRedrawAndLeaveManualUseAvailableInBattle()
         {
@@ -149,7 +202,9 @@ namespace PokerDungeon.Tests.PlayMode
             yield return Press("연습 전투");
             var run = Read<SiegeRun>("_run");
             yield return Press("Relic0");
+            yield return TakePracticeStone(run);
             for (int i = 0; i < 5; i++) yield return Press("Card" + i);
+            yield return CompletePracticeHand(run);
             yield return Until(() => run.Phase == "prepare" &&
                 _canvas.transform.Find("SafeArea/Arrival/SummonRank"), 8, "Practice preparation");
             // The reveal attaches the controls before its result animation enables input.
@@ -223,13 +278,20 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Find("뒤로"), Is.Null);
         }
 
-        private void CheckPracticeShop(int step)
+        private void CheckPracticeStep(int step)
         {
             var hint = Read<RectTransform>("_coachLine").Find("PracticeStep").GetComponent<TMP_Text>();
-            Assert.That(hint.text, Does.Contain(step + " / 9"));
+            Assert.That(hint.text, Is.EqualTo(step + " / 11"));
+        }
+
+        private void CheckPracticeShop(int step)
+        {
+            CheckPracticeStep(step);
             Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(t => t.name is "MarketHint" or "MerchantSpeech"), Is.False);
             CheckMerchantHint();
-            AssertGuide(step == 7 ? "Relic0" : step == 8 ? "물약 구매" : "물약 판매 1");
+            if (step == 9) CheckPurchaseChoices("Relic0", "Relic1", "Relic2");
+            else if (step == 10) CheckPurchaseChoices("물약 구매", "물약 구매 2", "물약 구매 3");
+            else AssertGuide("물약 판매 1");
             CheckButton("실전으로", false);
         }
 
@@ -270,6 +332,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(Find("쉬움"), Is.Null);
                 CheckOpeningChoices();
                 yield return Press("Relic" + (attempt + 1));
+                yield return TakePracticeStone(Read<SiegeRun>("_run"));
                 AssertGuide("Card0");
                 Invoke("FinishPractice");
                 Assert.That(Read<bool>("_practiceDone"), Is.False);
@@ -290,7 +353,7 @@ namespace PokerDungeon.Tests.PlayMode
             var intro=prompt.Find("FirstHint").GetComponent<TMP_Text>();
             var preview=warning.Find("PracticeDrop").GetComponentInChildren<TMP_Text>(true);
             Assert.That(run.ElitePattern,Is.Zero);
-            Assert.That(intro.text, Is.EqualTo("붉은 띠를 피해서 유닛을 배치해 봐!"));
+            Assert.That(intro.text, Does.Contain("붉은 띠").And.Contain("검기").And.Contain("끌어"));
             AssertGuide("UnitInfo");
             yield return Capture("PlacementBefore");
             Vector2 Point(float x, float y, float lift = 0)
@@ -370,6 +433,16 @@ namespace PokerDungeon.Tests.PlayMode
             {
                 var select = CheckButton("Relic" + i).GetComponentsInChildren<TMP_Text>().Single(t => t.text == "선택");
                 AssertGuide("Relic" + i, select.rectTransform);
+            }
+        }
+
+        private void CheckPurchaseChoices(params string[] buttons)
+        {
+            foreach (var button in buttons)
+            {
+                var area = (RectTransform)CheckButton(button).transform.Find("CardAction");
+                Assert.That(area, Is.Not.Null, button);
+                AssertGuide(button, area);
             }
         }
 
@@ -484,6 +557,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return Press("게임 시작");
             Assert.That(Find("쉬움"), Is.Null);
             CheckMerchantHint();
+            CheckPracticeStep(1);
             CheckOpeningChoices();
             yield return Capture("MerchantGuide");
             var run = Read<SiegeRun>("_run");
@@ -491,6 +565,7 @@ namespace PokerDungeon.Tests.PlayMode
             int first = run.Offer[0];
             yield return Press("Relic0");
             Assert.That(run.Relics, Is.EqualTo(new[] { first }));
+            yield return TakePracticeStone(run, true);
             CheckMerchantHint();
             SiegeScreenTests.AssertDealSlots(_canvas, true);
             yield return Until(() => !Read<bool>("_dealing"), 3, "Opening cards dealt");
@@ -509,7 +584,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Find("Card4").GetComponentsInChildren<RectTransform>().Any(t => t.name == "Heartbeat"), Is.True);
             Assert.That(run.Cards[4], Is.Null);
             float deadline = Time.unscaledTime + 6;
-            while ((run.Phase=="draw" || Read<RectTransform>("_turnCard")) && Time.unscaledTime<deadline)
+            while ((!run.AwaitingSummon || Read<RectTransform>("_turnCard")) && Time.unscaledTime<deadline)
                 yield return null;
             double visible=Time.unscaledTimeAsDouble;
             Assert.That(_canvas.GetComponentsInChildren<Image>().Count(i=>i.name=="Face" &&
@@ -519,9 +594,11 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(_canvas.transform.Find("SafeArea/Arrival/SummonRank"),Is.Null);
             Assert.That(_canvas.GetComponentsInChildren<Image>().Any(i => i.name == "PracticeMerchant"), Is.False);
             yield return Capture("FullHand");
+            yield return Until(() => Find("SpecialSlot1"), 5, "Full hand before special card lesson");
+            Assert.That(Time.unscaledTimeAsDouble-visible,Is.GreaterThanOrEqualTo(1d));
+            yield return CompletePracticeHand(run, true);
             yield return Until(() => run.Phase == "prepare" &&
                 _canvas.transform.Find("SafeArea/Arrival/SummonRank"), 5, "Royal result");
-            Assert.That(Time.unscaledTimeAsDouble-visible,Is.GreaterThanOrEqualTo(1d));
             Assert.That(run.Cards, Is.EqualTo(new[] { "Ts", "Js", "Qs", "Ks", "As" }));
             Assert.That(run.Summons, Is.EqualTo(new[] { "s9" }));
             if (Touch)
@@ -543,12 +620,14 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Phase, Is.EqualTo("prepare"));
             yield return Until(() => Read<RectTransform>("_coachLine").gameObject.activeInHierarchy, 8, "Upgrade prompt");
             CheckMerchantHint();
-            Assert.That(Read<TMP_Text>("_practiceText").text, Is.EqualTo("아래에서 강화를 눌러 봐!"));
+            CheckPracticeStep(5);
+            Assert.That(Read<TMP_Text>("_practiceText").text, Does.Contain("마력").And.Contain("강화"));
             AssertGuide("♠ 악마");
             yield return Capture("UpgradePrompt");
             yield return Press("♠ 악마", true, .21f);
             Assert.That(run.Levels, Is.EqualTo(new[] { 0, 0, 0, 1 }));
             yield return Until(() => Read<RectTransform>("_coachLine").gameObject.activeSelf, 5, "Placement prompt");
+            CheckPracticeStep(6);
             CheckMerchantHint(true);
             yield return TryPracticePlacement(run);
             CheckButton("♠ 악마", false);
@@ -563,6 +642,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Read<float>("_clock"), Is.EqualTo(1.15f).Within(.001f));
             Assert.That(run.Units.Select(u => u.Hp), Is.EqualTo(hp));
             Assert.That(run.Phase, Is.EqualTo("battle"));
+            CheckPracticeStep(7);
             AssertGuide("PotionSlot0");
             yield return Capture("Guard");
             CheckMerchantHint();
@@ -575,14 +655,15 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Offer.Select(run.RelicPrice), Is.All.EqualTo(0));
             int reward = run.Offer[0];
             yield return null;
-            AssertGuide("Relic0");
+            CheckPracticeStep(8);
+            CheckOpeningChoices();
             yield return Capture("Reward");
             CheckMerchantHint();
             yield return Press("Relic0");
             Assert.That(run.IsMarket, Is.True);
             Assert.That(run.Relics, Is.EqualTo(new[] { first, reward }));
             Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Select(t => t.text), Does.Contain("보부상 거래 연습"));
-            CheckPracticeShop(7);
+            CheckPracticeShop(9);
             for (int i = 0; i < 3; i++) CheckButton("Relic" + i);
             var stock = new[] { "물약 구매", "물약 구매 2", "물약 구매 3" };
             foreach (string name in stock) CheckButton(name, false);
@@ -596,7 +677,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Relics, Is.EqualTo(new[] { first, reward, chosen }));
             Assert.That(run.Mana, Is.EqualTo(before - relicCost));
             Assert.That(run.BoughtPotion, Is.False);
-            CheckPracticeShop(8);
+            CheckPracticeShop(10);
             float afterPurchase = Read<float>("_fxTime");
             yield return Until(() => Read<float>("_fxTime") >= afterPurchase + .4f, 5, "Practice relic flip");
             CheckPurchasedRelic();
@@ -611,7 +692,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Mana, Is.EqualTo(mana - price));
             foreach (string name in stock) CheckButton(name, false);
             CheckPurchasedRelic();
-            CheckPracticeShop(9);
+            CheckPracticeShop(11);
             yield return Capture("Merchant");
             yield return Press("물약 판매 1");
             Assert.That(run.Potions, Is.EqualTo(1));
@@ -619,7 +700,7 @@ namespace PokerDungeon.Tests.PlayMode
             AssertGuide("판매 확정");
             yield return Capture("SaleConfirm");
             yield return Press("취소");
-            CheckPracticeShop(9);
+            CheckPracticeShop(11);
             yield return Capture("SaleCancelled");
             yield return Press("물약 판매 1");
             AssertGuide("판매 확정");
@@ -666,6 +747,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(replay.IsPractice, Is.True);
             Assert.That(replay.Offer, Is.EqualTo(run.Opening));
             yield return Press("Relic0");
+            yield return TakePracticeStone(replay);
             CheckButton("Card0");
             CheckButton("Card1", false);
             Assert.That(Find("한 번에 공개"), Is.Null);

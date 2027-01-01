@@ -99,7 +99,7 @@ namespace PokerDungeon.Application.Siege
                 LastBattle != null && !LastBattle.IsValid(Wave, Won)) return false;
             if (_endedTicks < 0 || _endedTicks > DateTime.MaxValue.Ticks || Difficulty < 0 || Difficulty > 12 ||
                 Wave < 1 || Wave > 50 || PotionDamage < 0 || Won && Wave != 50 ||
-                Relics == null || Relics.Length > 16 || Fighters == null || Fighters.Length > 4096) return false;
+                Relics == null || Relics.Length > 18 || Fighters == null || Fighters.Length > 4096) return false;
             if (_survivors.HasValue == _legacyCastle.HasValue ||
                 _legacyCastle < 0 || Won && _legacyCastle == 0 ||
                 _survivors < 0 || _survivors > Fighters.Length || Won && _survivors == 0) return false;

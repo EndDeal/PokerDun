@@ -266,8 +266,15 @@ namespace PokerDungeon.Tests.PlayMode
                     if (frame == 30) Call("StartPractice");
                     var run = Read<SiegeRun>("_run");
                     if (frame == 54) Call("ChooseOffer", run.Offer[0]);
+                    if (frame == 71) Call("ChooseAdventureEvent", 0);
                     if (frame >= 90 && frame <= 150 && frame % 15 == 0) Call("TurnCard", (frame-90)/15);
                     // Allow for the manual face opening and the full-hand reading interval.
+                    if (frame >= 240 && frame < 357 && run.AwaitingSummon && Read<int>("_turnSlot") < 0)
+                    {
+                        Assert.That(run.UseSpecial(1, 0, 1), Is.True);
+                        Call("PlayCardMagic", false);
+                        Call("FinishSpecialReveal");
+                    }
                     if (frame == 357)
                     {
                         Assert.That(run.Phase, Is.EqualTo("prepare"));

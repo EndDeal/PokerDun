@@ -72,8 +72,8 @@ namespace PokerDungeon.Application.Siege
             VolleyShooterId = VolleyActive ? run.VolleyShooterId : 0;
             VolleyShieldId = VolleyActive ? run.VolleyShieldId : 0;
             Mana = StartMana = run.Mana;
-            Potions = StartPotions = run.Potions;
-            HealCost = run.HealCost;
+            Potions = StartPotions = run.BottleCount;
+            HealCost = run.HealingLocked ? int.MaxValue : run.HealCost;
             int allies = 0, enemies = 0;
             for (int i = 0; i < run.Units.Count; i++)
             {
@@ -115,7 +115,7 @@ namespace PokerDungeon.Application.Siege
             Won = run.Survivors > 0;
             OpeningFrozen = run.EliteStrikeState == -1 || run.VolleyState == -1;
             Mana = run.Mana;
-            Potions = run.Potions;
+            Potions = run.BottleCount;
         }
 
         internal bool IsValid(int wave, bool won)

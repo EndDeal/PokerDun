@@ -13,8 +13,9 @@ namespace PokerDungeon.Presentation.Siege
     {
         private int _battleStart;
         private TextMeshProUGUI _income, _stage;
-        private TextMeshProUGUI _survivorCount;
-        private int _shownSurvivors, _shownMana, _shownGain;
+        private TextMeshProUGUI _survivorCount, _armyPercent;
+        private RectTransform _armyHealth, _manaTitle, _manaCrystal;
+        private int _shownSurvivors, _shownHealth, _shownMana, _shownGain;
         private bool _shownPause, _shownCrown;
         private readonly RectTransform[] _bars = new RectTransform[5];
         private readonly int[] _current = new int[5], _maximum = new int[5];
@@ -33,23 +34,40 @@ namespace PokerDungeon.Presentation.Siege
 
         private TextMeshProUGUI ManaLabel(RectTransform p,float x,float y,int amount,bool price=false,bool affordable=true)
         {
-            const int size=24;
-            float side=price ? 28 : 33;
-            float prefix=price ? 0 : 122;
-            var badge=Node(p,price ? "Price" : "Purse",x,y,price ? 86 : 250,price ? 36 : 49);
-            float half=badge.sizeDelta.x/2, center=badge.sizeDelta.y/2;
-            if (!price) Label(badge,"보유 마력",57,center,114,40,22,"#E4D6EB");
-            Pic(badge,"Mana",prefix+side/2,center,side,side,affordable ? "#FFFFFF" : "#AC95A0");
-            var value=Label(badge,amount.ToString(),half+prefix*.5f+side*.56f,center,half*2-prefix-side-3,badge.sizeDelta.y,
-                size,affordable ? "#B3F3FF" : "#FFACA9");
-            value.name=price ? "ManaCost" : "ManaBalance";
-            value.alignment=TextAlignmentOptions.MidlineLeft;
-            if (!price)
+            if (price)
             {
-                var hit=Pic(badge,null,half,center,half*2,54,"#00000001");
-                Tip(hit,()=>"보유 마력\n적을 쓰러뜨리거나 유물로 얻어요.\n상점, 종족 강화, 전체 회복에 써요.");
+                var badge=Node(p,"Price",x,y,86,36);
+                Pic(badge,"Mana",14,18,28,28,affordable ? "#FFFFFF" : "#AC95A0");
+                var cost=Label(badge,amount.ToString(),58.68f,18,55,36,24,affordable ? "#B3F3FF" : "#FFACA9");
+                cost.name="ManaCost";
+                cost.alignment=TextAlignmentOptions.MidlineLeft;
+                return cost;
             }
+            var purse=Node(p,"Purse",x,y,250,54);
+            var title=Label(purse,"마력",125,27,80,40,24,"#E4D6EB");
+            title.alignment=TextAlignmentOptions.Midline;
+            _manaTitle=title.rectTransform;
+            _manaTitle.sizeDelta=new Vector2(Mathf.Ceil(title.GetPreferredValues(title.text).x)+6,40);
+            _manaCrystal=Pic(purse,"Mana",125,27,33,33);
+            var value=Label(purse,amount.ToString(),125,27,100,40,24,"#B3F3FF");
+            value.name="ManaBalance";
+            value.alignment=TextAlignmentOptions.Midline;
+            CenterMana(value);
+            var hit=Pic(purse,null,125,27,250,54,"#00000001");
+            Tip(hit,()=>"마력\n적을 쓰러뜨리거나 유물로 얻어요.\n상점, 종족 강화, 전체 회복에 써요.");
             return value;
+        }
+
+        private void CenterMana(TextMeshProUGUI value)
+        {
+            float title=_manaTitle.sizeDelta.x-6;
+            float digits=Mathf.Ceil(value.GetPreferredValues(value.text).x);
+            float side=_manaCrystal.sizeDelta.x;
+            float half=(title+15+side+7+digits)*.5f;
+            _manaTitle.anchoredPosition=Vector2.right*(title*.5f-half);
+            _manaCrystal.anchoredPosition=Vector2.right*(title+15+side*.5f-half);
+            value.rectTransform.anchoredPosition=Vector2.right*(half-digits*.5f);
+            value.rectTransform.sizeDelta=new Vector2(digits+6,40);
         }
 
         private void Gear(RectTransform bar,float x,float y)
@@ -83,47 +101,36 @@ namespace PokerDungeon.Presentation.Siege
             return _waveTips[index]=$"<color={Gold}>{wave}라운드  {title}</color>\n"+line;
         }
 
-        private void WaveTarget(RectTransform parent,float x,float y,float width,int wave)
+        private void WaveTarget(RectTransform parent,float x,float y,float width,int wave,float height=39)
         {
-            var hit=Pic(parent,null,x,y,width,52,"#00000001");
+            var hit=Pic(parent,null,x,y,width,height,"#00000001");
             hit.name="WaveInfo"+wave;
-            var line=Pic(hit,null,width/2,50,Mathf.Min(width-12,160),3,Gold);
+            var line=Pic(hit,null,width/2,height-3,Mathf.Min(width-12,160),3,Gold);
             line.name="WaveLine";
             line.gameObject.SetActive(false);
             Tip(hit,()=>WaveTip(wave),kind:TipKind.Wave,underline:line);
         }
 
         // Short stepped brass edges echo the pixel-art battlements. Keep the sky between groups.
-        private static void Crest(RectTransform parent,float x,float y,int w,int h,Inlay part)
+        private static RectTransform Crest(RectTransform parent,float x,float y,int w,int h,Inlay part)
         {
-            SiegeHudInlay.Attach(Node(parent,"Crest",x,y,w,h),part);
+            var crest=Node(parent,"Crest",x,y,w,h);
+            SiegeHudInlay.Attach(crest,part);
+            return crest;
         }
 
         private const float RelicStart=40, RelicPitch=60, RelicSide=52;
-        private RectTransform _waveTrack;
 
-        // Fit the track beside a single left-anchored inventory. The logical strip
-        // widens on desktop and landscape phones, often leaving the track centered.
-        private void FitWaveTrack()
-        {
-            if (!_waveTrack) return;
-            float lastEdge=RelicStart+RelicPitch*(_iconCount-1)+RelicSide*.5f;
-            const float crestHalfWidth=281, gap=16;
-            float shift=Mathf.Max(0,lastEdge+gap+crestHalfWidth-_strip.rect.width*.5f);
-            // Shifted crests sit below the top row rather than behind the mana counter.
-            _waveTrack.anchoredPosition=new Vector2(shift,shift>0 ? -26 : 2);
-        }
-
+        // The ten targets occupy the lower half of the round crest, above the inventory.
         private void WaveTrack(RectTransform strip)
         {
             const int step=52;
-            var row=Node(strip,"WaveTrack",800,25,550,52);
-            _waveTrack=row;
-            Crest(row,275,13,562,66,Inlay.Route);
-            Pic(row,null,260,23,468,3,"#68536A");
+            const float mid=19.5f;
+            var row=Node(strip,"WaveTrack",800,3.5f,550,39);
+            Pic(row,null,260,mid,468,3,"#68536A");
             int start=(_run.Wave-1)/10*10;
             float length=(_run.Wave-start-1)*step;
-            if (length>0) Pic(row,null,26+length/2,23,length,3,"#D89C54");
+            if (length>0) Pic(row,null,26+length/2,mid,length,3,"#D89C54");
             for(int i=0;i<10;i++)
             {
                 int wave=start+i+1;
@@ -132,19 +139,19 @@ namespace PokerDungeon.Presentation.Siege
                 bool market=i==4;
                 string color=current ? "#FFE298" : past ? "#D59854" : elite ? "#FF807E" : market ? "#81DBC8" : "#89748E";
                 float side=current ? 22 : elite || market ? 17 : 13;
-                if (current) Pic(row,null,x,11,24,22,"#8C3D50");
+                if (current) Pic(row,null,x,mid-10,18,15,"#8C3D50");
                 void Gem(float size,string tone) =>
-                    Pic(row,null,x,23,size,size,tone).localRotation=Quaternion.Euler(0,0,45);
+                    Pic(row,null,x,mid,size*.8f,size*.8f,tone).localRotation=Quaternion.Euler(0,0,45);
                 Gem(side+4,"#150D22");
                 Gem(side,color);
                 if (!past) Gem(side-6,current ? "#F4AC44" : "#22172E");
                 if (current) Gem(8,"#FFF7CA");
                 if (elite)
                 {
-                    Pic(row,Icon(9),x+34,23,31,31,_run.Wave>=wave-1 ? "#FFFFFF" : "#FFAC95").name="EliteWave";
-                    WaveTarget(row,x+15,26,step+30,wave);
+                    Pic(row,Icon(9),x+34,mid,27,27,_run.Wave>=wave-1 ? "#FFFFFF" : "#FFAC95").name="EliteWave";
+                    WaveTarget(row,x+15,mid,step+30,wave);
                 }
-                else WaveTarget(row,x,26,step,wave);
+                else WaveTarget(row,x,mid,step,wave);
             }
         }
 
@@ -218,34 +225,43 @@ namespace PokerDungeon.Presentation.Siege
         private void Hud()
         {
             bool live=_run.Phase=="battle";
-            var bar=Node(_controls,"StatusCrests",800,28,1600,56);
-            Crest(bar,126,36,234,68,Inlay.Army);
-            Crest(bar,800,28,572,74,Inlay.Round);
-            Crest(bar,1268,32,274,60,Inlay.Purse);
-            Crest(bar,1543,32,76,62,Inlay.Gear);
-            _survivorCount=Label(bar,"",126,35,216,48,26,"#A4F3D0");
+            var bar=Node(_controls,"StatusCrests",800,BeltY,1600,2*BeltY);
+            const int height=BeltPitch-5;
+            var army=Crest(bar,126,BeltY,234,height,Inlay.Army);
+            var round=Crest(bar,800,BeltY,572,height,Inlay.Round);
+            Crest(bar,1268,BeltY,274,height,Inlay.Purse);
+            Crest(bar,1543,BeltY,76,height,Inlay.Gear);
+            _survivorCount=Label(army,"",117,23,216,36,25,"#A4F3D0");
             _survivorCount.name="Survivors";
-            _shownSurvivors=-1;
+            Label(army,"♥",27,55,31,34,27,Tints[0]).name="ArmyHeart";
+            _armyHealth=Gauge(army,100,55,112,"#76EDB2");
+            _armyHealth.name="ArmyHealth";
+            _armyPercent=Label(army,"",192,55,65,35,22,White);
+            _armyPercent.name="ArmyPercent";
+            _shownSurvivors=_shownHealth=-1;
             _shownMana=_run.Mana;
             _shownGain=0;
             _shownPause=_shownCrown=false;
-            Label(bar,Practice ? "연습 전투" : $"라운드  {_run.Wave:00} / {_data.Layouts.Length}",673,28,227,46,24,Gold,true);
-            Label(bar,Practice ? "엘리트   성왕" : (_run.Wave%10==0 ? BossRole(_run.Wave)+"  " : "")+Waves[_run.Wave-1],935,28,276,44,24);
-            WaveTarget(bar,800,28,516,_run.Wave);
-            _mana=ManaLabel(bar,1268,28,_run.Mana);
+            if (!Practice)
+            {
+                Pic(round,null,286,56,556,36,"#1B1329");
+                Pic(round,null,286,37.5f,556,1.6f,"#725036");
+            }
+            float titleY=Practice ? BeltY : 21.5f;
+            Label(bar,Practice ? "연습 전투" : $"라운드  {_run.Wave:00} / {_data.Layouts.Length}",673,titleY,227,35,24,Gold,true);
+            Label(bar,Practice ? "엘리트   성왕" : (_run.Wave%10==0 ? BossRole(_run.Wave)+"  " : "")+Waves[_run.Wave-1],935,titleY,276,35,24);
+            WaveTarget(bar,800,titleY,516,_run.Wave,Practice ? 64 : 37);
+            _mana=ManaLabel(bar,1268,BeltY,_run.Mana);
             _income=null;
             if (live || ShowingInterest)
             {
-                _income=Label(bar,live ? "" : $"이자 +{_run.InterestEarned}",IncomeX,28,92,41,20,"#9EF0C2");
+                _income=Label(bar,live ? "" : $"이자 +{_run.InterestEarned}",IncomeX,BeltY,92,41,20,"#9EF0C2");
                 _income.name=live ? "BattleIncome" : "InterestIncome";
             }
 
             var strip=Node(_controls,"RelicStrip",800,83,1600,54);
-            _waveTrack=null;
             if (!Practice) WaveTrack(strip);
-            // Status names and hit boxes stay above the progress crest.
-            bar.SetAsLastSibling();
-            Gear(bar,1543,31);
+            Gear(bar,1543,BeltY);
             _topBar=bar;
             _strip=strip;
             if (live) PotionBelt(bar);
@@ -277,6 +293,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             ActiveSynergies();
             InvaderPortraits();
+            DisplayEncounterEffects();
             if (_run.Wave%10==9 && _run.Phase!="offer")
             {
                 var warning=Pic(_controls,null,1358,160,425,46,"#310F24DC");
@@ -299,8 +316,36 @@ namespace PokerDungeon.Presentation.Siege
             {
                 _shownMana=_run.Mana;
                 _mana.text=_shownMana.ToString();
+                CenterMana(_mana);
             }
-            int living=_run.Survivors;
+            // Count survivors and sum their health together. Dead units no longer dilute the bar.
+            bool preparing=_run.Phase=="prepare";
+            if (preparing)
+                for (int i=0;i<4;i++) _current[i]=_maximum[i]=0;
+            int living=0, hp=0, max=0;
+            var units=_run.Units;
+            for (int i=0;i<units.Count;i++)
+            {
+                var unit=units[i];
+                if (!unit.Ally || unit.Hp<=0) continue;
+                living++;
+                hp+=unit.Hp;
+                max+=unit.MaxHp;
+                if (!preparing) continue;
+                _current[unit.Clan]+=unit.Hp;
+                _maximum[unit.Clan]+=unit.MaxHp;
+            }
+            _current[4]=hp;
+            _maximum[4]=max;
+            float ratio=max==0 ? 0 : Mathf.Clamp01((float)hp/max);
+            if (_armyHealth.localScale.x!=ratio) _armyHealth.localScale=new Vector3(ratio,1,1);
+            // Reserve 0% for an empty army and 100% for genuinely full health.
+            int percent=hp==0 ? 0 : hp>=max ? 100 : Mathf.Clamp((int)((100L*hp+max/2)/max),1,99);
+            if (_shownHealth!=percent)
+            {
+                _shownHealth=percent;
+                _armyPercent.SetText("{0}%",percent);
+            }
             if (_shownSurvivors!=living)
             {
                 _shownSurvivors=living;
@@ -323,15 +368,8 @@ namespace PokerDungeon.Presentation.Siege
                 }
                 return;
             }
-            if (_run.Phase!="prepare") return;
+            if (!preparing) return;
             if (_income && !ShowingInterest) _income.enabled=false;
-            for (int i=0;i<5;i++) _current[i]=_maximum[i]=0;
-            foreach(var u in _run.Units)
-            {
-                if (!u.Ally || u.Hp<=0) continue;
-                _current[u.Clan]+=u.Hp; _maximum[u.Clan]+=u.MaxHp;
-                _current[4]+=u.Hp; _maximum[4]+=u.MaxHp;
-            }
             for(int i=0;i<5;i++)
                 _bars[i].localScale=new Vector3(_maximum[i]==0 ? 0 : (float)_current[i]/_maximum[i],1,1);
         }

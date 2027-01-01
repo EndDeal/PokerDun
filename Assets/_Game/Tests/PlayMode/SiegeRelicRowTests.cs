@@ -57,8 +57,8 @@ namespace PokerDungeon.Tests.PlayMode
                 yield return null;
                 var canvas=host.GetComponentInChildren<Canvas>();
                 var json=Resources.Load<TextAsset>("SiegeBalance").text;
-                // 15 is the current final inventory. Keep space for a 16-item legacy snapshot.
-                foreach (int count in new[] { 1,8,9,15,16 })
+                // Include three extra event rewards without moving the round header.
+                foreach (int count in new[] { 1,8,9,15,16,17,18 })
                 {
                     var run=SiegeRun.Create(26,json);
                     run.Choose(run.Offer[0]);
@@ -81,9 +81,15 @@ namespace PokerDungeon.Tests.PlayMode
                         Invoke("FitViewport",new Rect(Vector2.zero,size),size);
                         Canvas.ForceUpdateCanvases();
                         CheckLine(icons,count);
-                        foreach (var icon in icons)
+                        Assert.That(Bounds((RectTransform)track).center.x,Is.EqualTo(Bounds(bar).center.x).Within(.1f));
+                        Assert.That(track.GetComponentsInChildren<Image>().Count(i=>i.raycastTarget),Is.EqualTo(10));
+                        for (int index=0;index<icons.Length;index++)
                         {
+                            var icon=icons[index];
+                            Assert.That(icon.rectTransform.sizeDelta,Is.EqualTo(new Vector2(52,52)));
+                            Assert.That(icon.rectTransform.anchoredPosition,Is.EqualTo(new Vector2(40+60*index,-26)));
                             var bounds=Bounds(icon.rectTransform);
+                            Assert.That(bounds.xMax,Is.LessThan(Bounds(strip).xMax));
                             foreach (var target in targets)
                                 Assert.That(bounds.Overlaps(Bounds(target.rectTransform)),Is.False,
                                     icon.name+" overlaps "+target.name+" at "+size);

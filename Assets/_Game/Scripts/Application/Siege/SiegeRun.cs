@@ -80,7 +80,8 @@ namespace PokerDungeon.Application.Siege
         public IReadOnlyList<string> SummonCards { get; private set; } = Array.Empty<string>();
         public IReadOnlyList<SiegeUnit> Units => _units;
         public IReadOnlyList<int> Opening { get; private set; }
-        public int HealCost => Has(26) && !_discountUsed ? _balance.DiscountHeal : _balance.HealCost;
+        public int HealCost => (Has(26) && !_discountUsed ? _balance.DiscountHeal : _balance.HealCost)
+            + (Wave <= _healTaxUntil ? _balance.EventHealTax : 0);
 
         public static SiegeRun CreatePractice(string json) =>
             new SiegeRun(678, SiegeBalance.Parse(json), null, null, practice: true);
@@ -148,19 +149,26 @@ namespace PokerDungeon.Application.Siege
         {
             if (IsPractice && wave == 1) return _balance.PracticeLayout;
             string layout = _balance.Layouts[wave - 1];
-            if (Difficulty < 2 || wave < 4 || wave % 10 == 0) return layout;
+            if (Difficulty < 2 || wave < 4 || wave % 10 == 0) return wave == _bonusEnemyWave ? layout + "k" : layout;
             int type = (wave - 4) % 3;
             int slot = layout.IndexOf("kgm"[type]);
-            if (slot < 0) return layout;
-            char[] roster = layout.ToCharArray();
-            roster[slot] = "abp"[type];
-            return new string(roster);
+            if (slot >= 0)
+            {
+                char[] roster = layout.ToCharArray();
+                roster[slot] = "abp"[type];
+                layout = new string(roster);
+            }
+            return wave == _bonusEnemyWave ? layout + "k" : layout;
         }
 
         private void BeginWave()
         {
             _combat = new SiegeRandom(unchecked(_seed ^ (97103 * Wave)));
-            _hand = IsPractice && Wave == 1 ? new[] { "Ts", "Js", "Qs", "Ks", "As" } : null;
+            _hand = null;
+            _raisedRank = false;
+            _swappedRelic = -1;
+            _specialUsed = SiegePotion.None;
+            _specialSlot = _specialTarget = _specialChoice = -1;
             Array.Clear(_cards, 0, _cards.Length);
             _summons.Clear();
             _summonSources.Clear();
@@ -193,6 +201,14 @@ namespace PokerDungeon.Application.Siege
                         if (sale.Pick(i + 1) == i) SaleSlot = i;
                 }
             }
+            if (IsPractice && Adventures && Wave == 5)
+            {
+                // All nine combinations of starting and reward relics lead to the same lesson.
+                _offer.Clear();
+                _offer.AddRange(new[] { 32, 34, 37 });
+                _shopPotions = new[] { SiegePotion.Heal, SiegePotion.Fire, SiegePotion.Frost };
+                SaleSlot = -1;
+            }
             Phase = _offer.Count > 0 ? "offer" : "draw";
 
             _units.RemoveAll(u => !u.Ally || u.Hp <= 0);
@@ -208,6 +224,7 @@ namespace PokerDungeon.Application.Siege
                 enemy.PosY = key == "king" ? 65 : 24 + 42 * (i % 3);
             }
             AssignVolley();
+            if (Adventures) StartEncounterWave();
             Deploy();
         }
 
@@ -221,7 +238,12 @@ namespace PokerDungeon.Application.Siege
 
         private void OfferEliteReward()
         {
-            if (!TryDraftRelics(false, false)) throw new InvalidOperationException("Insufficient elite rewards");
+            if (IsPractice && Adventures)
+            {
+                _offer.Clear();
+                _offer.AddRange(new[] { 0, 5, 14 });
+            }
+            else if (!TryDraftRelics(false, false)) throw new InvalidOperationException("Insufficient elite rewards");
             SaleSlot = -1;
             BoughtRelic = false;
             EliteReward = true;
@@ -315,8 +337,15 @@ namespace PokerDungeon.Application.Siege
         public int SaleSlot { get; private set; } = -1;
         public int CurrentPotionPrice => PotionPriceAt(0);
 
-        private int PriceForSlot(int index, int price) => IsMarket && SaleSlot==index
-            ? Math.Max(1, (int)((long)price * (100 - _balance.SalePercent) / 100)) : price;
+        public int VisitPrice(int basePrice) => !IsMarket || MerchantModifier == 0 ? basePrice :
+            Math.Max(1, (int)((long)basePrice * (100 + MerchantModifier) / 100));
+
+        private int PriceForSlot(int index, int price)
+        {
+            if (!IsMarket) return price;
+            price = VisitPrice(price);
+            return SaleSlot == index ? Math.Max(1, (int)((long)price * (100 - _balance.SalePercent) / 100)) : price;
+        }
 
         public int RelicPrice(int id)
         {
@@ -368,15 +397,25 @@ namespace PokerDungeon.Application.Siege
 
         public void Reveal(int slot)
         {
-            if (Phase != "draw" || slot < -1 || slot >= 5 || (slot >= 0 && _cards[slot] != null)) return;
-            if (_hand == null)
+            if (Phase != "draw" || HasPendingEvent || AwaitingSummon ||
+                slot < -1 || slot >= 5 || (slot >= 0 && _cards[slot] != null)) return;
+            // The caller opts into adventures after creating the run, before the first reveal.
+            if (_hand == null && IsPractice && Wave == 1)
+                _hand = new[] { Adventures ? "9s" : "Ts", "Js", "Qs", "Ks", "As" };
+            else if (_hand == null)
             {
                 var random = new SiegeRandom(unchecked(_seed + 73313 * (Wave - 1)));
                 _hand = SiegeHand.Deal(random, _balance, Wave, _cold, _relics, out _raisedRank, out _swappedRelic, Levels);
             }
             if (slot < 0) _hand.CopyTo(_cards, 0);
             else _cards[slot] = _hand[slot];
+            RefreshHandPreview();
+            if (Array.IndexOf(_cards, null) < 0 && (!Adventures || SpecialsBlocked || !HasSpecialInBag()))
+                CommitSummons();
+        }
 
+        private void RefreshHandPreview()
+        {
             var visible = _cards.Where(c => c != null).ToArray();
             Rank = SiegeHand.Evaluate(visible);
             SummonCards = SiegeHand.SummonCards(visible, Rank);
@@ -385,8 +424,18 @@ namespace PokerDungeon.Application.Siege
             _summonSources.Clear();
             SiegeHand.Plan(visible, Rank, SummonCards, _retained, _relics, _balance, _summons,
                 visible.Length == 5 ? _summonSources : null);
-            if (visible.Length < 5) return;
+        }
 
+        public void ConfirmSummon()
+        {
+            if (!AwaitingSummon || HasPendingEvent) return;
+            if (IsPractice && Wave == 1 && _specialUsed != SiegePotion.Stone) return;
+            CommitSummons();
+        }
+
+        private void CommitSummons()
+        {
+            var visible = _cards;
             Phase = "prepare";
             int greed = SynergyCount(7);
             if (greed >= 2)
@@ -489,7 +538,7 @@ namespace PokerDungeon.Application.Siege
 
         public void Heal()
         {
-            if (Phase != "prepare" || Mana < HealCost) return;
+            if (Phase != "prepare" || HealingLocked || Mana < HealCost) return;
             bool salve = Has(31);
             if (!TeamHeal(salve ? _balance.SalveHeal : _balance.Heal, salve ? 31 : -1)) return;
             int cost = HealCost;

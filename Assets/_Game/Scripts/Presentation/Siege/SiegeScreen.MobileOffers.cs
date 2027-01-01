@@ -69,7 +69,7 @@ namespace PokerDungeon.Presentation.Siege
         private bool FreePotionAvailable()
         {
             for (int slot=0;slot<SiegeRun.ShopPotionCount;slot++)
-                if (_run.CanFreePotionAt(slot)) return true;
+                if (!SiegeRun.IsSpecial(_run.ShopPotionAt(slot)) && _run.CanFreePotionAt(slot)) return true;
             return false;
         }
 
@@ -80,12 +80,17 @@ namespace PokerDungeon.Presentation.Siege
             Label(box,"무료 물약 1병 선택",705,62,1000,60,35,Gold,true);
             Label(box,$"원하는 물약 아래 ‘받기’를 눌러 주세요.    가방 {_run.Potions}/{_data.PotionCapacity}",
                 705,116,1210,46,25,White);
+            int count=0;
+            for (int i=0;i<SiegeRun.ShopPotionCount;i++)
+                if (!SiegeRun.IsSpecial(_run.ShopPotionAt(i))) count++;
+            int shown=0;
             for (int i=0;i<SiegeRun.ShopPotionCount;i++)
             {
                 int slot=i;
                 var kind=_run.ShopPotionAt(slot);
+                if (SiegeRun.IsSpecial(kind)) continue;
                 bool can=_run.CanFreePotionAt(slot);
-                var card=Pic(box,"Panel",263+442*i,344,420,392);
+                var card=Pic(box,"Panel",705+442*(shown++-(count-1)*.5f),344,420,392);
                 Click(card,$"무료 물약 선택 {i+1}",()=>{
                     if (!_saleConfirm || _salePanel!=box || !MobileOffersEnabled || _run.ShopPotionAt(slot)!=kind ||
                         !_run.CanFreePotionAt(slot) || !ApplyMobileReward(()=>_run.TryFreePotion(slot))) return;

@@ -3,7 +3,11 @@ using PokerDungeon.Domain.Siege;
 
 namespace PokerDungeon.Application.Siege
 {
-    public enum SiegePotion { None, Guard, Heal, Fire, Lightning, Acid, Frost, Rage, Regen }
+    public enum SiegePotion
+    {
+        None, Guard, Heal, Fire, Lightning, Acid, Frost, Rage, Regen,
+        Glove, Copy, Redraw, RedInk, BlackInk, Stone, Oracle, Joker
+    }
 
     public sealed partial class SiegeRun
     {
@@ -52,6 +56,7 @@ namespace PokerDungeon.Application.Siege
             int index = Array.IndexOf(_shopPotions, first);
             _shopPotions[index] = _shopPotions[0];
             _shopPotions[0] = first;
+            if (Adventures && !IsPractice) _shopPotions[2] = ShopSpecial();
         }
 
         public SiegePotion ShopPotion => ShopPotionAt(0);
@@ -59,8 +64,13 @@ namespace PokerDungeon.Application.Siege
         public SiegePotion ShopPotionAt(int slot) =>
             IsMarket && (uint)slot < ShopPotionCount ? _shopPotions[slot] : SiegePotion.None;
 
+        private int ItemBasePrice(SiegePotion item) => IsSpecial(item)
+            ? _balance.SpecialPrices[(int)item - (int)SiegePotion.Glove] : _balance.PotionPrice;
+
+        public int StockBasePrice(int slot) => ItemBasePrice(ShopPotionAt(slot));
+
         public int PotionPriceAt(int slot) => (uint)slot < ShopPotionCount
-            ? PriceForSlot(_offer.Count + slot, _balance.PotionPrice) : _balance.PotionPrice;
+            ? PriceForSlot(_offer.Count + slot, StockBasePrice(slot)) : _balance.PotionPrice;
 
         public SiegePotion PotionAt(int slot) =>
             (uint)slot < _potions.Length ? _potions[slot] : SiegePotion.None;
@@ -70,7 +80,8 @@ namespace PokerDungeon.Application.Siege
 
         public bool TogglePotionReservation(int slot)
         {
-            if (Phase != "prepare" || PotionAt(slot) == SiegePotion.None) return false;
+            var item = PotionAt(slot);
+            if (Phase != "prepare" || item == SiegePotion.None || IsSpecial(item)) return false;
             _reservedPotions ^= 1 << slot;
             return true;
         }
@@ -92,6 +103,7 @@ namespace PokerDungeon.Application.Siege
             }
         }
 
+        // The shop counts occupied slots. Combat and the review count only bottles.
         public int Potions
         {
             get
@@ -146,25 +158,31 @@ namespace PokerDungeon.Application.Siege
         }
 
         // Selling addresses the belt, not the stall. Keep the gap and the sold-out marker.
-        public int PotionSellPriceAt(int slot) =>
-            IsMarket && PotionAt(slot) != SiegePotion.None ? _balance.PotionSellPrice : 0;
+        public int PotionSellPriceAt(int slot)
+        {
+            var item = PotionAt(slot);
+            if (!IsMarket || item == SiegePotion.None) return 0;
+            return IsSpecial(item) ? ItemBasePrice(item) / 2 : _balance.PotionSellPrice;
+        }
 
-        public bool CanSellPotionAt(int slot) =>
-            (!IsPractice || BoughtPotion) && PotionSellPriceAt(slot) > 0 &&
-            Mana <= int.MaxValue - _balance.PotionSellPrice;
+        public bool CanSellPotionAt(int slot)
+        {
+            int refund = PotionSellPriceAt(slot);
+            return (!IsPractice || BoughtPotion) && refund > 0 && Mana <= int.MaxValue - refund;
+        }
 
         public bool SellPotion(int slot)
         {
             if (!CanSellPotionAt(slot)) return false;
+            Mana += PotionSellPriceAt(slot);
             _potions[slot] = SiegePotion.None;
-            Mana += _balance.PotionSellPrice;
             return true;
         }
 
         public bool CanUsePotionAt(int slot)
         {
             var item = PotionAt(slot);
-            if (item == SiegePotion.None || Phase != "battle" || _endDelay > 0) return false;
+            if (item == SiegePotion.None || IsSpecial(item) || Phase != "battle" || _endDelay > 0) return false;
             if (EffectSecondsLeft(item) > 0) return false;
 
             // A potion can kill the last enemy between two simulation steps.

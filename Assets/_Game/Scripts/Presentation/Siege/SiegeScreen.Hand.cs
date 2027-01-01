@@ -251,7 +251,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             int mask=wounded ? 32 : 0;
             for (int i=0;i<4;i++) if (_run.Mana>=_run.UpgradeCost(i)) mask|=1<<i;
-            if (wounded && _run.Mana>=_run.HealCost) mask|=16;
+            if (wounded && !_run.HealingLocked && _run.Mana>=_run.HealCost) mask|=16;
             return mask;
         }
 
@@ -291,7 +291,7 @@ namespace PokerDungeon.Presentation.Siege
             string tint=heal ? "#8DE6DD" : Tints[c];
             string name=heal ? "전체 회복" : $"{Symbols[c]} {Tribes[c]}";
             int cost=heal ? _run.HealCost : _run.UpgradeCost(c);
-            bool eligible=(!heal || wounded) && (!Practice || c==3 && !_practiced);
+            bool eligible=(!heal || wounded && !_run.HealingLocked) && (!Practice || c==3 && !_practiced);
             bool can=eligible && _run.Mana>=cost;
             int amount=Percent(_run.Relics.Contains(31) ? _data.SalveHeal : _data.Heal);
             float x=(_desktop ? 125 : 137)+250*c;
@@ -300,7 +300,11 @@ namespace PokerDungeon.Presentation.Siege
             float payY=(85+height)*.5f;
             _focusTiles[c]=Pic(tray,null,x,y,246,height+6,tint);
             _focusTiles[c].gameObject.SetActive(false);
-            var box=Pic(tray,null,x,y,240,height,heal ? "#1F3B43" : "#31263F");
+            string panel=c switch
+            {
+                0=>"#3D1D2D", 1=>"#12342F", 2=>"#3E2C20", 3=>"#2D2045", _=>"#12303C"
+            };
+            var box=Pic(tray,null,x,y,240,height,panel);
             Click(box,name,()=>{
                 int oldHp=_run.Units.Where(u=>u.Ally).Sum(u=>u.Hp);
                 if(heal) _run.Heal(); else _run.Upgrade(c);
@@ -323,14 +327,15 @@ namespace PokerDungeon.Presentation.Siege
             if (heal)
             {
                 Label(box,name,120,27,209,39,25);
-                primary=wounded ? $"체력 +{amount}%" : "체력 가득";
+                primary=_run.HealingLocked ? "회복 봉인" : wounded ? $"체력 +{amount}%" : "체력 가득";
                 detail=$"부상자 전체    최대 체력의 {amount}% 회복";
             }
             else
             {
                 Label(box,Symbols[c].ToString(),31,27,46,39,32,tint);
                 Label(box,Tribes[c],101,27,95,40,25);
-                Label(box,$"Lv. {_run.Levels[c]}",191,27,86,40,24,"#DBD0EE");
+                var level=Label(box,$"Lv. {_run.Levels[c]}",191,27,86,40,24,"#DBD0EE");
+                if (can) level.color=Color.Lerp(Ink(tint),Color.white,.52f);
                 string[] attributes = { "체력", "공격력", "공속" };
                 int[] values = { _data.HpGrowth[c], _data.AttackGrowth[c], _data.SpeedGrowth[c] };
                 int strongest=Array.IndexOf(values,values.Max());
@@ -352,11 +357,16 @@ namespace PokerDungeon.Presentation.Siege
             priceBand.anchorMin=new Vector2(0,.5f);
             priceBand.anchorMax=new Vector2(1,.5f);
             priceBand.sizeDelta=new Vector2(-39,height-99);
-            SiegeInlay.Ribbon(priceBand,Ink(can ? "#604099" : "#211B2D"),Ink(can ? tint : "#674F77"));
+            string face=c switch
+            {
+                0=>"#BA4160", 1=>"#197958", 2=>"#9C6020", 3=>"#7C4FB3", _=>"#13747B"
+            };
+            SiegeInlay.Ribbon(priceBand,Ink(can ? face : "#211B2D"),Ink(can ? tint : "#674F77"));
             Label(box,heal ? "회복" : "강화",74,payY,79,46,26,can ? White : "#CEC3DA");
             var price=ManaLabel(box,166,payY,cost,true,can);
             // Reserve the red cost for insufficient mana. Full health and lesson locks are neutral.
-            if (!eligible) price.color=Ink("#BEB0CD");
+            if (can) price.color=Ink("#C7FBFF");
+            else if (!eligible) price.color=Ink("#BEB0CD");
             string info=null;
             string Info() => info ??= $"<color={tint}>{name}</color>     HP {_current[c]} / {_maximum[c]}      {detail}\n{FocusRoster(c)}";
             Tip(box,Info,c);
@@ -384,22 +394,23 @@ namespace PokerDungeon.Presentation.Siege
             HideTip();
             _tray.gameObject.SetActive(false);
             Destroy(_tray.gameObject);
-            Hand();
             if (_coachLine)
             {
                 _coachLine.gameObject.SetActive(false);
                 if (_turnSlot<0)
                 {
                     Destroy(_coachLine.gameObject);
-                    CoachLine();
+                    _coachLine=null;
                 }
             }
+            Hand();
+            if (_coach && _turnSlot<0 && !_settings && !_guide) CoachLine();
             LayoutControls(new Vector2(Screen.width,Screen.height));
         }
 
         private void Reveal(int slot)
         {
-            if (_run.Phase!="draw") return;
+            if (_run.Phase!="draw" || ShowingAdventure || _run.AwaitingSummon) return;
             int firstNew=_run.Units.Count;
             _run.Reveal(slot);
             Fx(slot<0 ? "OpenAll" : Flips[_cardIndex++%3], .20f, true);
@@ -413,6 +424,20 @@ namespace PokerDungeon.Presentation.Siege
                 RefreshHand();
                 return;
             }
+            PresentSummon(firstNew);
+        }
+
+        private void FinishSpecialReveal()
+        {
+            if (_run == null || !_run.AwaitingSummon || _turnSlot >= 0 || _guide || _settings) return;
+            int firstNew = _run.Units.Count;
+            _run.ConfirmSummon();
+            if (_run.Phase != "prepare") return;
+            _protectUntil = Time.unscaledTime + .22f;
+            PlayCardMagic(true);
+            Duck(.54f);
+            RecordDiscoveries();
+            SaveProgress();
             PresentSummon(firstNew);
         }
 

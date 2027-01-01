@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using PokerDungeon.Application.Siege;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,13 +8,20 @@ namespace PokerDungeon.Presentation.Siege
 {
     public sealed partial class SiegeScreen
     {
-        private RectTransform _practiceCard, _practiceUpgrade, _practiceFight, _practiceRelic;
+        // The event and the special-card tray draw their own, single-action prompts.
+        private enum PracticeStage
+        {
+            Opening=1, Event, Draw, Special, Upgrade, Formation, Battle, Reward, ShopRelic, Buy, Sell
+        }
+
+        private RectTransform _practiceCard, _practiceUpgrade, _practiceFight;
         private RectTransform _practiceBuy, _practiceSale, _practiceLeave;
         private RectTransform _practiceSkip, _practiceAim, _practicePointers;
         private TextMeshProUGUI _practiceText;
         private SiegePracticeGlove _practiceFinger;
         private bool _skipMove, _skipReserve;
-        private int _lessonStep, _practiceAction;
+        private PracticeStage _lessonStep;
+        private int _practiceAction;
 
         private static SiegePracticeGlove PracticeGlove(RectTransform parent)
         {
@@ -21,20 +30,34 @@ namespace PokerDungeon.Presentation.Siege
             return glove;
         }
 
-        private void PracticePrompt(RectTransform parent,int step,string message,RectTransform[] choices=null)
+        private void PracticePrompt(RectTransform parent,PracticeStage step,string message,
+            IReadOnlyList<RectTransform> choices=null)
         {
             _lessonStep=step;
             _practiceAction=-1;
             _practiceAim=null;
             _practiceSkip=null;
-            if (step==1) _skipMove=_skipReserve=false;
-            bool market=step>=7;
-            int width=market ? 876 : step==5 ? 1080 : 1250;
-            int x=market ? 814 : step==5 ? 568 : 800;
-            int y=market ? 830 : step==2 ? 819 : step is 3 or 4 ? (_desktop ? 662 : 568) : step==5 ? 824 : 833;
+            if (step==PracticeStage.Opening) _skipMove=_skipReserve=false;
+            bool market=step is PracticeStage.ShopRelic or PracticeStage.Buy or PracticeStage.Sell;
+            int width=market ? 876 : step==PracticeStage.Battle ? 1080 : step==PracticeStage.Special ? 1140 : 1250;
+            int x=market ? 814 : step==PracticeStage.Battle ? 568 : step==PracticeStage.Special ? 670 : 800;
+            int y=market ? 830 : step switch
+            {
+                PracticeStage.Draw=>819,
+                PracticeStage.Special=>815,
+                PracticeStage.Upgrade or PracticeStage.Formation=>_desktop ? 662 : 568,
+                PracticeStage.Battle=>824,
+                _=>833
+            };
             _coachLine=Node(parent,"Lesson",x,y,width,128);
-            SiegeHudInlay.Attach(_coachLine,SiegeHudInlay.Part.Merchant,step);
-            string key=step==1 ? "MerchantWave" : "MerchantTalk";
+            int number=(int)step, total=(int)PracticeStage.Sell;
+            if (!_run.Adventures)
+            {
+                number-=step==PracticeStage.Opening ? 0 : step==PracticeStage.Draw ? 1 : 2;
+                total-=2;
+            }
+            SiegeHudInlay.Attach(_coachLine,SiegeHudInlay.Part.Merchant,number,total);
+            string key=step==PracticeStage.Opening ? "MerchantWave" : "MerchantTalk";
             string portrait="Practice/"+key;
             if (!_sprites.TryGetValue(portrait,out var sprite))
             {
@@ -47,36 +70,67 @@ namespace PokerDungeon.Presentation.Siege
             cat.name="PracticeMerchant";
             cat.GetComponent<Image>().sprite=sprite;
             Label(_coachLine,"고양이 보부상",220,42,179,43,26,"#FFD68D");
-            Label(_coachLine,step+" / 9",220,86,160,43,27,"#E3D5EB").name="PracticeStep";
+            Label(_coachLine,$"{number} / {total}",220,86,160,43,27,"#E3D5EB").name="PracticeStep";
             _practiceText=Label(_coachLine,message,(width+313)/2f,64,width-372,98,market ? 34 : 36);
             _practiceText.lineSpacing=4;
             _practiceText.name="FirstHint";
-            if (step==4)
+            if (step==PracticeStage.Formation)
             {
                 _practiceSkip=ButtonAt(_coachLine,"배치 생략",width-132,64,212,86,SkipPracticeAction,true,Gold,27);
                 _practiceSkip.gameObject.SetActive(false);
             }
             _practicePointers=Node(_coachLine,"PracticePointers",width*.5f,64,width,128);
             _practiceFinger=PracticeGlove(_practicePointers);
-            // Each opening choice is equally valid. Point at its "선택" label, not its synergy tags.
-            if (choices!=null)
-            {
-                GuideFinger(choices[0],.32f,.5f,-90);
-                for (int i=1;i<choices.Length;i++)
-                    PracticeGlove(_practicePointers).Follow(choices[i],.32f,.5f,-90);
-            }
+            // Only action areas from this step participate. A disabled or sold item
+            // must never inherit another item's glove after the dialog is rebuilt.
+            if (choices!=null) PointToPracticeChoices(choices);
             RefreshCoach();
         }
 
-        private void PracticeShopPrompt(RectTransform display,RectTransform leave)
+        private void PointToPracticeChoices(IReadOnlyList<RectTransform> choices)
+        {
+            for (int i=0;i<choices.Count;i++)
+            {
+                var target=choices[i];
+                if (!target) continue;
+                var glove=_practiceAim ? PracticeGlove(_practicePointers) : _practiceFinger;
+                if (!_practiceAim) _practiceAim=target;
+                // The market is denser. Leave room for the price, discount and
+                // neighbouring items, including when a desktop card grows on hover.
+                if (_lessonStep==PracticeStage.Buy)
+                {
+                    glove.rectTransform.sizeDelta=new Vector2(50,56);
+                    glove.Follow(target,.14f,.85f,180);
+                }
+                else if (_lessonStep is PracticeStage.ShopRelic or PracticeStage.Sell)
+                {
+                    glove.rectTransform.sizeDelta=new Vector2(50,56);
+                    glove.Follow(target,_lessonStep==PracticeStage.Sell ? .24f : .05f,.5f,-90);
+                }
+                else if (_lessonStep==PracticeStage.Special)
+                {
+                    // Keep the palm off the selected number and the next card.
+                    if (_run.SpecialUsed!=SiegePotion.None)
+                    {
+                        glove.rectTransform.sizeDelta=new Vector2(50,56);
+                        glove.Follow(target,.86f,.5f,90);
+                    }
+                    else glove.Follow(target,.07f,.5f,-90);
+                }
+                else glove.Follow(target,_lessonStep==PracticeStage.Event ? .12f : .32f,.5f,-90);
+            }
+        }
+
+        private void PracticeShopPrompt(RectTransform display,RectTransform leave,RectTransform[] relics)
         {
             _practiceLeave=leave;
-            int step=!_run.BoughtRelic ? 7 : !_run.BoughtPotion ? 8 : 9;
-            string line=_practiceSold ? "이제 실전으로 가 보자!" :
-                step==9 ? "가방에 든 물약을 눌러서\n팔아 봐!" :
-                step==8 ? "이번엔 물약이야!\n병 아래 ‘구매’를 눌러 봐!" :
-                "마음에 드는 유물 아래\n‘구매’를 눌러 봐!";
-            PracticePrompt(display,step,line);
+            if (!_run.BoughtRelic)
+                PracticePrompt(display,PracticeStage.ShopRelic,"다섯 라운드마다 찾아올게.\n유물 하나를 사 봐!",relics);
+            else if (!_run.BoughtPotion)
+                PracticePrompt(display,PracticeStage.Buy,"물약도 특수 카드도 팔아.\n왼쪽에서 물약을 사 봐!",_practiceBuys);
+            else if (!_practiceSold)
+                PracticePrompt(display,PracticeStage.Sell,"안 쓰는 물건은 내게 팔아.\n가방에서 물약을 눌러 봐!",_practiceSales);
+            else PracticePrompt(display,PracticeStage.Sell,"이제 실전으로 가 보자!");
         }
 
         private void SkipPracticeAction()
@@ -108,18 +162,14 @@ namespace PokerDungeon.Presentation.Siege
             if (!_practiceFinger) return;
             switch (_lessonStep)
             {
-                case 6: GuideFinger(_practiceRelic,.19f,.17f,-90); break;
-                case 7: GuideFinger(_practiceRelic,.08f,.5f,-90); break;
-                case 2: GuideFinger(_practiceCard,.52f,.76f,180); break;
-                case 3: GuideFinger(_practiceUpgrade,.91f,.63f,113); break;
-                case 4: PracticeFormationAction(); break;
-                case 5:
+                case PracticeStage.Draw: GuideFinger(_practiceCard,.52f,.76f,180); break;
+                case PracticeStage.Upgrade: GuideFinger(_practiceUpgrade,.91f,.63f,113); break;
+                case PracticeStage.Formation: PracticeFormationAction(); break;
+                case PracticeStage.Battle:
                     if (!_practiceDrank) GuideFinger((RectTransform)_bottles[0].transform,.8f,.23f,70);
                     break;
-                case 8: GuideFinger(_practiceBuy,.21f,.84f,180); break;
-                case 9:
+                case PracticeStage.Sell:
                     if (_practiceSold) GuideFinger(_practiceLeave,.90f,.48f,90);
-                    else GuideFinger(_practiceSale,.25f,.5f,-90);
                     break;
             }
             bool show=_practiceAim && _practiceAim.gameObject.activeInHierarchy && _getTip==null;
@@ -153,18 +203,19 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (action==1)
             {
-                _practiceText.text="붉은 띠를 피해서 유닛을 배치해 봐!";
+                _practiceText.text="붉은 띠에는 검기가 날아와.\n유닛을 끌어 띠 밖에 배치해 봐!";
                 GuideFinger(actor.HitArea.rectTransform,.82f,.32f,90);
             }
             else if (action==2)
             {
-                _practiceText.text=safe ? "잘 피했어! 이제 안전하다냥!\n수호 물약을 눌러 예약해 봐!" :
-                    "수호 물약을 눌러 예약해 봐!";
+                _practiceText.text=safe ? "여긴 안전해! 물약을 예약해 볼까?\n위쪽 수호 물약을 눌러 봐!" :
+                    "물약은 미리 예약할 수 있어.\n위쪽 수호 물약을 눌러 봐!";
                 GuideFinger((RectTransform)_bottles[0].transform,.8f,.23f,70);
             }
             else
             {
-                _practiceText.text=reserved ? "물약 예약 완료! 전투 시작을 눌러 봐." : "이제 전투 시작을 눌러 봐!";
+                _practiceText.text=reserved ? "예약 완료! 싸움이 시작되면 바로 쓸게.\n‘전투 시작’을 눌러 봐!" :
+                    "물약은 싸우는 중에도 쓸 수 있어.\n‘전투 시작’을 눌러 봐!";
                 GuideFinger(_practiceFight,.1f,.56f,-90);
             }
         }

@@ -1401,7 +1401,7 @@ namespace PokerDungeon.Tests.PlayMode
                     BindRun(screen,run);
                     yield return null;
                     CheckState();
-                    AssertText($"보유 마력 {expected.Mana}");
+                    AssertText($"보부상     마력 {expected.Mana}");
                     Assert.That(Ready("화면 다시 표시") && Ready("지나가기"),Is.True);
                     var wares=_canvas.GetComponentsInChildren<SiegeButton>()
                         .Where(b=>Regex.IsMatch(b.name,@"마력 \d+$")).ToArray();

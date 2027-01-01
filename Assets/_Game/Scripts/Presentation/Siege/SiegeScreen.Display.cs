@@ -143,7 +143,7 @@ namespace PokerDungeon.Presentation.Siege
             else if (_settings) CloseSettings();
             else if (_guide) { _guide=false; Redraw(); }
             else if (_run==null || _run.CanMobileRevive || _run.Phase is "won" or "lost") AskToQuit();
-            else OpenSettings();
+            else if (!_run.AwaitingSummon || !CancelSpecialSelection()) OpenSettings();
         }
 
         private void AskToQuit()
@@ -313,11 +313,10 @@ namespace PokerDungeon.Presentation.Siege
             if (_topBar && _strip)
             {
                 _topBar.localScale=_strip.localScale=Vector3.one*k;
-                _topBar.sizeDelta=new Vector2((1600+_sideRoom*2)/k,56);
+                _topBar.sizeDelta=new Vector2((1600+_sideRoom*2)/k,2*BeltY);
                 _strip.sizeDelta=new Vector2((1600+_sideRoom*2)/k,54);
-                _topBar.anchoredPosition=new Vector2(0,450-28*k);
+                _topBar.anchoredPosition=new Vector2(0,450-BeltY*k);
                 _strip.anchoredPosition=new Vector2(0,450-83*k);
-                FitWaveTrack();
             }
             if (_tip && _tip.gameObject.activeSelf) FitDealCaptions(true);
             if (!_desktop) return;

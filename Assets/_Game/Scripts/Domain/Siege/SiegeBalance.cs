@@ -192,6 +192,23 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] private SiegeStats[] Units { get; set; }
 
         [DataMember(IsRequired = true)] public double FirstApproachSeconds { get; private set; }
+        [DataMember(IsRequired = true)] public int[] SpecialPrices { get; private set; }
+        [DataMember(IsRequired = true)] public int SpecialWeight { get; private set; }
+        [DataMember(IsRequired = true)] public int JokerWeight { get; private set; }
+        [DataMember(IsRequired = true)] public int FeastMana { get; private set; }
+        [DataMember(IsRequired = true)] public int FeastHealPercent { get; private set; }
+        [DataMember(IsRequired = true)] public int EventToll { get; private set; }
+        [DataMember(IsRequired = true)] public int PlagueToll { get; private set; }
+        [DataMember(IsRequired = true)] public int PlaguePercent { get; private set; }
+        [DataMember(IsRequired = true)] public int EventShopPercent { get; private set; }
+        [DataMember(IsRequired = true)] public int EventCursePercent { get; private set; }
+        [DataMember(IsRequired = true)] public int EventDuration { get; private set; }
+        [DataMember(IsRequired = true)] public int HatchDelay { get; private set; }
+        [DataMember(IsRequired = true)] public int GambleCost { get; private set; }
+        [DataMember(IsRequired = true)] public int GambleWin { get; private set; }
+        [DataMember(IsRequired = true)] public int EventHealTax { get; private set; }
+        [DataMember(IsRequired = true)] public int CoinBoost { get; private set; }
+        [DataMember(IsRequired = true)] public int CoinPenalty { get; private set; }
         [DataMember(IsRequired = true)] public int PotionPrice { get; private set; }
         [DataMember(IsRequired = true)] public int PotionSellPrice { get; private set; }
         [DataMember(IsRequired = true)] public int PotionCapacity { get; private set; }
@@ -297,6 +314,16 @@ namespace PokerDungeon.Domain.Siege
             if (FreeOpeningLimit is < 0 or > 1 || FreeMarketLimit is < 0 or > 10 ||
                 FreeEliteLimit is < 0 or > 1 || FreePotionLimit is < 0 or > 1)
                 throw new InvalidDataException("Invalid mobile reward limits");
+            if (SpecialPrices == null || SpecialPrices.Length != 8 || Array.Exists(SpecialPrices, p => p is < 2 or > 999))
+                throw new InvalidDataException("Invalid special card prices");
+            if (SpecialWeight is < 1 or > 10000 || JokerWeight is < 1 or > 10000 ||
+                FeastMana is < 1 or > 10000 || FeastHealPercent is < 1 or > 100 ||
+                EventToll is < 1 or > 10000 || PlagueToll is < 1 or > 10000 || PlaguePercent is < 1 or > 99 ||
+                EventShopPercent is < 1 or > 80 || EventCursePercent is < 1 or > 95 ||
+                EventDuration is < 1 or > 5 || HatchDelay is < 1 or > 9 ||
+                GambleCost is < 1 or > 10000 || GambleWin <= GambleCost || GambleWin > 100000 ||
+                EventHealTax is < 1 or > 10000 || CoinBoost is < 101 or > 500 || CoinPenalty is < 1 or > 99)
+                throw new InvalidDataException("Invalid special card or encounter settings");
             if (PotionPrice <= 0 || PotionCapacity < 1 || SaleChance < 0 || SaleChance > 100 ||
                 SalePercent <= 0 || SalePercent >= 100)
                 throw new InvalidDataException("Invalid merchant stock or discount");

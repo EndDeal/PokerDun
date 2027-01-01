@@ -51,25 +51,27 @@ namespace PokerDungeon.Presentation.Siege
 
         private void PracticeLine()
         {
+            if (_run.HasPendingEvent || _run.AwaitingSummon) return;
             if (_run.Phase=="draw")
             {
                 int n=_run.Cards.Count(c=>c!=null);
                 string line=n switch
                 {
-                    0=>"금테 카드를 눌러 봐!",
-                    1=>"♠는 악마를 불러. 다음 카드도 열어 봐!",
-                    2=>"같은 문양을 모으자. 한 장 더!",
-                    3=>"숫자가 이어지네! 다음 카드를 열어 봐.",
-                    _=>"마지막 카드를 눌러 족보를 완성해 봐!"
+                    0=>"다섯 장의 조합을 ‘족보’라고 해.\n금테가 있는 첫 카드를 눌러 봐!",
+                    1=>"♠는 악마를 불러.\n두 번째 카드도 열어 볼까?",
+                    2=>"벌써 ♠가 두 장이야.\n세 번째 카드를 열어 봐!",
+                    3=>"족보가 높을수록 강한 친구가 와.\n네 번째 카드를 열어 봐!",
+                    _=>"♠가 하나 더 나오면 플러시야.\n마지막 카드를 열어 봐!"
                 };
-                PracticePrompt(_controls,2,line);
+                PracticePrompt(_controls,PracticeStage.Draw,line);
             }
             else if (_run.Phase=="prepare")
-                PracticePrompt(_controls,_practiced ? 4 : 3,"아래에서 강화를 눌러 봐!");
+                PracticePrompt(_controls,_practiced ? PracticeStage.Formation : PracticeStage.Upgrade,
+                    "마력을 쓰면 악마가 더 강해져.\n아래에서 ‘강화’를 눌러 봐!");
             else if (_run.Phase=="battle")
-                PracticePrompt(_controls,5,_practiceDrank ?
-                    "수호 물약을 썼어! 전투를 지켜봐." : "수호 물약을 눌러 아군을 지켜 줘!");
-            RefreshCoach();
+                PracticePrompt(_controls,PracticeStage.Battle,_practiceDrank ?
+                    "수호 물약을 썼어! 받는 피해가 줄어들어.\n이제 전투를 지켜보자!" :
+                    "전투는 알아서 진행돼.\n수호 물약을 눌러 아군을 지켜 줘!");
         }
 
         private void RememberLesson(bool done)
@@ -105,6 +107,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private void CoachLine()
         {
+            // Those two panels supply their own prompt and selected target.
+            if (_run.HasPendingEvent || _run.AwaitingSummon) return;
             if (Practice) { PracticeLine(); return; }
             if (_run.Wave!=1 || _run.Phase is not ("draw" or "prepare" or "battle")) return;
             if (_run.Phase=="draw")
@@ -136,7 +140,13 @@ namespace PokerDungeon.Presentation.Siege
 
         private void RefreshCoach()
         {
-            if (!_coachLine) return;
+            if (!_coachLine || _run==null) return;
+            if ((_run.HasPendingEvent || _run.AwaitingSummon) &&
+                (!Practice || _lessonStep is not (PracticeStage.Event or PracticeStage.Special)))
+            {
+                if (_coachLine.gameObject.activeSelf) _coachLine.gameObject.SetActive(false);
+                return;
+            }
             if (Practice)
             {
                 bool active=!DraggingArmy && !ShowingHand && !_announcement && !_paused && !_settings &&

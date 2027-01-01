@@ -69,12 +69,18 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ShopPotion(RectTransform display)
         {
+            _practiceBuys.Clear();
+            _practiceSales.Clear();
+            _practiceBuy=_practiceSale=null;
             bool full=_run.Potions>=_data.PotionCapacity;
             string line=_run.BoughtRelic && _run.BoughtPotion ? "다음에 또 와!" :
-                _run.BoughtRelic ? "안목이 좋다냥!" : _run.BoughtPotion ? "물약은 살살 다뤄 줘!" :
+                _run.BoughtRelic ? "안목이 좋다냥!" : _run.BoughtPotion ? "잘 써 줘, 마왕님!" :
                 _run.SaleSlot>=0 ? "할인 상품도 있다냥!" : "어서 와, 마왕님!";
             if (!Practice)
             {
+                int modifier=_run.MerchantModifier;
+                if (modifier!=0)
+                    line=$"모든 물건 {Mathf.Abs(modifier)}% "+(modifier<0 ? "할인" : "할증");
                 var speech=Pic(display,"Panel",208,81,357,104);
                 bool hint=MobileOffersEnabled && _coach && _run.Wave==5;
                 Label(speech,line,178,hint ? 34 : 52,322,hint ? 38 : 56,23,Gold);
@@ -85,8 +91,9 @@ namespace PokerDungeon.Presentation.Siege
                 int slot=i;
                 var kind=_run.ShopPotionAt(slot);
                 bool sold=_run.BoughtPotionAt(slot);
+                int visitPrice=_run.VisitPrice(_run.StockBasePrice(slot));
                 int price=_run.PotionPriceAt(slot);
-                bool sale=price<_data.PotionPrice && !sold && !full;
+                bool sale=price<visitPrice && !sold && !full;
                 bool can=_run.CanBuyPotionAt(slot);
                 // Keep the upper label and bottle available for inspection. The whole
                 // width of the lower sign is the tap target, including the mana chip.
@@ -96,9 +103,15 @@ namespace PokerDungeon.Presentation.Siege
                 Tip(bottle,()=>PotionHint(kind),kind:TipKind.MarketPotion);
                 bottle.GetComponent<SiegeButton>().InspectOnHold=true;
                 Pic(bottle,null,56,2,112,4,PotionTint(kind)+"99");
-                Label(bottle,PotionName(kind).Split(' ')[0],56,25,96,36,25,PotionTint(kind),true);
+                bool special=SiegeRun.IsSpecial(kind);
+                string title=special ? SpecialShortName(kind) : PotionName(kind).Split(' ')[0];
+                Label(bottle,title,56,25,106,36,title.Length>3 ? 22 : 25,PotionTint(kind),true);
                 var image=Bottle(bottle,kind,56,sale ? 64 : 92,sale ? 46 : 80);
-                if (sold) image.color=Ink("#A69BB980");
+                if (sold)
+                {
+                    image.color=Ink("#A69BB980");
+                    if (special) image.gameObject.AddComponent<CanvasGroup>().alpha=.55f;
+                }
                 if (sold || full)
                     Label(buy,sold ? "품절" : "가득 참",56,49,90,44,22,Lilac);
                 else
@@ -106,15 +119,20 @@ namespace PokerDungeon.Presentation.Siege
                     if (sale)
                     {
                         Label(bottle,$"-{_data.SalePercent}%",56,101,98,28,22,"#FFBC99",true);
-                        Label(bottle,"정가",38,127,45,27,18,"#E4D8EB");
-                        Label(bottle,_data.PotionPrice.ToString(),77,127,32,27,18,"#E4D8EB");
+                        Label(bottle,visitPrice.ToString(),26,127,44,27,20,"#E4D8EB").name="BeforeSale";
+                        Label(bottle,"→",56,127,22,27,19,"#E4D8EB");
+                        Label(bottle,price.ToString(),86,127,44,27,20,Gold).name="AfterSale";
                     }
                     bool affordable=price<=_run.Mana;
                     Label(buy,affordable ? "구매" : "부족",56,30,86,34,23,can ? "#401C23" : Lilac);
-                    Pic(buy,null,56,64,82,34,"#191129");
-                    ManaLabel(buy,64,64,price,true,affordable);
+                    Pic(buy,null,56,64,price>=100 ? 94 : 82,34,"#191129");
+                    ManaLabel(buy,price>=100 ? 56 : 64,64,price,true,affordable);
                 }
-                if (Practice && can && slot==0) _practiceBuy=buy;
+                if (Practice && can)
+                {
+                    _practiceBuys.Add(buy);
+                    if (!_practiceBuy) _practiceBuy=buy;
+                }
             }
             PotionInventory(display,166,813,72);
             Label(display,$"{_run.Potions}/{_data.PotionCapacity}",322,794,80,42,24,Lilac);
@@ -127,7 +145,11 @@ namespace PokerDungeon.Presentation.Siege
             Click(cell,SaleNames[slot],()=>AskSale(slot),can);
             Tip(cell,()=>PotionHint(kind),kind:TipKind.MarketPotion);
             cell.GetComponent<SiegeButton>().InspectOnHold=true;
-            if (Practice && can) _practiceSale=cell;
+            if (Practice && can)
+            {
+                _practiceSales.Add(cell);
+                _practiceSale=cell;
+            }
         }
 
         private void CancelSale()
@@ -162,11 +184,11 @@ namespace PokerDungeon.Presentation.Siege
             var item=_run.PotionAt(slot);
             int price=_run.PotionSellPriceAt(slot);
             var box=OpenBottlePanel("ConfirmBottleSale",624,385);
-            Label(box,"물약 판매",312,60,510,60,35,Gold,true);
+            Label(box,SiegeRun.IsSpecial(item) ? "특수 카드 판매" : "물약 판매",312,60,510,60,35,Gold,true);
             Bottle(box,item,170,140,70);
             Label(box,PotionName(item),353,139,275,55,31,PotionTint(item),true);
             Pic(box,"Mana",276,211,36,36);
-            Label(box,"+"+price,343,211,94,55,32,"#96EFF9",true);
+            Label(box,"+"+price,343,211,94,55,32,"#96EFF9",true).name="SaleAmount";
             ButtonAt(box,"취소",184,300,224,91,CancelSale,true,Lilac);
             var confirm=ButtonAt(box,"판매 확정",440,300,224,91,()=>{
                 if (!_saleConfirm || _run.PotionAt(slot)!=item || !_run.SellPotion(slot)) return;

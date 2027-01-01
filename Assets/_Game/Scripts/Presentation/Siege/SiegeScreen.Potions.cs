@@ -20,8 +20,10 @@ namespace PokerDungeon.Presentation.Siege
         private static readonly string[] BottleNames={"빈칸","수호 물약","치유 물약","화염 물약","번개 물약","산성 물약","빙결 물약","격노 물약","재생 물약"};
         private static readonly string[] BottleColors={"#9789AC","#9DCFEC","#66F0BA","#FF9765","#FFE076","#B0ED71","#96EEFF","#FF8774","#6EFBD1"};
 
-        private static string PotionName(SiegePotion kind) => BottleNames[(int)kind];
-        private static string PotionTint(SiegePotion kind) => BottleColors[(int)kind];
+        private static string PotionName(SiegePotion kind) =>
+            SiegeRun.IsSpecial(kind) ? SpecialName(kind) : BottleNames[(int)kind];
+        private static string PotionTint(SiegePotion kind) =>
+            SiegeRun.IsSpecial(kind) ? SpecialTint(kind) : BottleColors[(int)kind];
 
         private string PotionSummary(SiegePotion kind) => kind switch
         {
@@ -38,6 +40,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private string PotionHint(SiegePotion kind)
         {
+            if (SiegeRun.IsSpecial(kind))
+                return $"<color={SpecialTint(kind)}>{SpecialName(kind)}</color>   특수 카드\n{SpecialEffect(kind)}\n다섯 장 공개 후 사용";
             string extra=kind switch
             {
                 SiegePotion.Fire=>"최대 체력이 가장 높은 적",
@@ -60,6 +64,16 @@ namespace PokerDungeon.Presentation.Siege
         private Image Bottle(RectTransform parent,SiegePotion kind,float x,float y,float size)
         {
             if (kind==SiegePotion.None) return null;
+            if (SiegeRun.IsSpecial(kind))
+            {
+                var card=Pic(parent,"Face",x,y,size*.81f,size,SpecialTint(kind));
+                card.name="Special"+kind;
+                var glyph=Node(card,"Emblem",size*.405f,size*.5f,size*.75f,size*.75f);
+                var specialIcon=glyph.gameObject.AddComponent<SiegeSpecialIcon>();
+                specialIcon.raycastTarget=false;
+                specialIcon.Item=kind;
+                return card.GetComponent<Image>();
+            }
             // The original strips have different transparent margins and a detached floor shadow.
             string key="Potion"+kind;
             string icon=key+"Icon";
@@ -115,11 +129,18 @@ namespace PokerDungeon.Presentation.Siege
                 int slot=i;
                 var kind=_run.PotionAt(slot);
                 var box=Pic(_belt,"Button",BeltPitch*(slot+.5f),BeltPitch*.5f,size,size);
-                Click(box,"PotionSlot"+slot,()=>PressBottle(slot),kind!=SiegePotion.None);
+                bool special=SiegeRun.IsSpecial(kind);
+                Click(box,"PotionSlot"+slot,()=>PressBottle(slot),kind!=SiegePotion.None && !special);
                 _bottles[slot]=box.GetComponent<SiegeButton>();
                 if (kind==SiegePotion.None) continue;
                 Bottle(box,kind,size*.5f,27,46);
                 Pic(box,null,size*.5f,60,size-10,24,"#140D22ED");
+                if (special)
+                {
+                    Label(box,"특수",size*.5f,60,size-12,25,19,SpecialTint(kind));
+                    Tip(box,()=>PotionHint(kind),kind:TipKind.BattlePotion);
+                    continue;
+                }
                 _timerText[slot]=Label(box,"",size*.5f,60,size-12,25,19);
                 if (_desktop)
                 {
@@ -143,7 +164,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private void PressBottle(int slot)
         {
-            if (!_belt || _paused || _settings || _guide || _turnSlot>=0 || DraggingArmy) return;
+            if (!_belt || _paused || _settings || _guide || _turnSlot>=0 || DraggingArmy ||
+                SiegeRun.IsSpecial(_run.PotionAt(slot))) return;
             if (_run.Phase=="battle") { DrinkPotion(slot); return; }
             if (!_run.TogglePotionReservation(slot)) return;
             SaveProgress();
@@ -173,7 +195,7 @@ namespace PokerDungeon.Presentation.Siege
                 // Separate slots are outside the start button. Do not lose the opening boss warning to its click guard.
                 _bottles[i].EarliestPress=Time.unscaledTime;
                 _bottles[i].InspectOnHold=true;
-                if (_desktop)
+                if (_desktop && !SiegeRun.IsSpecial(kind))
                 {
                     var cap=Pic(box,null,size-12,size-12,24,24,"#140D22ED");
                     Label(cap,Hotkeys[i],12,12,24,24,18,Gold);
@@ -185,6 +207,7 @@ namespace PokerDungeon.Presentation.Siege
         private string BeltHint(int slot)
         {
             var item=_run.PotionAt(slot);
+            if (SiegeRun.IsSpecial(item)) return PotionHint(item);
             var effect=_slotEffects[slot];
             if (effect!=SiegePotion.None)
                 return $"<color={PotionTint(effect)}>{PotionName(effect)} 적용 중</color>\n{PotionSummary(effect)}";

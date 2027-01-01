@@ -366,7 +366,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void HandleDesktopKeys(Keyboard keyboard)
         {
-            if (!_desktop || keyboard == null || _settings || DraggingArmy) return;
+            if (!_desktop || keyboard == null || _settings || DraggingArmy || ShowingAdventure) return;
             if (_run.Phase is "battle" or "prepare")
             {
                 // A blocked or empty slot must not discard a different key in the same frame.
@@ -384,6 +384,11 @@ namespace PokerDungeon.Presentation.Siege
             }
             else if (!_guide && keyboard.spaceKey.wasPressedThisFrame)
             {
+                if (_run.AwaitingSummon)
+                {
+                    ConfirmSpecialSummon();
+                    return;
+                }
                 // The result owns this key press even during the battle button's input guard.
                 if (_run.Phase=="prepare" && _announcement && _announcement.gameObject.activeSelf)
                 {
@@ -511,6 +516,7 @@ namespace PokerDungeon.Presentation.Siege
             if (_screenRecovery) return;
             if (_openingAsset<Suits.Length+2 && _run.Wave==1 && _run.Phase is "offer" or "draw")
                 WarmFirstHand();
+            if (ShowingAdventure) { RefreshTip(); return; }
             if (_run.Phase=="draw" && !_guide && !_settings)
             {
                 AnimateDeal();

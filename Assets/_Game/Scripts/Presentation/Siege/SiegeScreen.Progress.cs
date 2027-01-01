@@ -134,6 +134,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!HasResume || _run != null || _replacePrompt) return;
             var frame = _resumeSlot;
             _run = _savedRun;
+            ClearEventDisplay();
             if (!_desktop) _run.EnableMobileRewards();
             _difficulty = _run.Difficulty;
             _retryOpening = null;

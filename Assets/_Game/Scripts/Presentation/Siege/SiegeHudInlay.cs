@@ -9,18 +9,19 @@ namespace PokerDungeon.Presentation.Siege
     {
         internal enum Part { Army, Round, Route, Purse, Gear, Foe, King, Merchant, Hint, Boundary, Landing }
         private Part _part;
-        private int _step;
+        private int _step, _totalSteps;
         private static readonly Color32 Brass=new(177,120,72,255);
         private static readonly Color32 Gold=new(255,209,125,255);
         private static readonly Color32 Plum=new(31,22,45,255);
         private static readonly Color32 Silk=new(108,46,70,255);
 
-        internal static SiegeHudInlay Attach(RectTransform rect,Part part,int step=0)
+        internal static SiegeHudInlay Attach(RectTransform rect,Part part,int step=0,int totalSteps=11)
         {
             var art=rect.gameObject.AddComponent<SiegeHudInlay>();
             art.raycastTarget=false;
             art._part=part;
             art._step=step;
+            art._totalSteps=totalSteps;
             return art;
         }
 
@@ -103,13 +104,13 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (_part==Part.Merchant)
             {
-                // A burgundy shop curtain and a nine-stitch progress hem beneath the speaker.
+                // Each stitch beneath the speaker represents one lesson.
                 Block(10,2,119,h-4,Silk);
                 Block(15,2,4,h-4,new Color32(161,73,78,255));
                 Block(122,2,4,h-4,new Color32(161,73,78,255));
-                for (int i=0;i<9;i++)
+                for (int i=0;i<_totalSteps;i++)
                 {
-                    float x=156+16*i;
+                    float x=220+(i-(_totalSteps-1)*.5f)*(_totalSteps>9 ? 13 : 16);
                     if (i+1==_step) Stud(x,113,Gold);
                     else Block(x-4,111,8,4,i<_step ? Brass : new Color32(85,61,83,255));
                 }

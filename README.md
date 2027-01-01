@@ -1,30 +1,64 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/Siege.svg" width="100%" alt="포커던전 POKER DUNGEON">
+  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/Siege.svg" width="100%" alt="포커던전 POKER DUNGEON">
 </p>
 <p align="center">
   <b>다섯 장의 카드로 몬스터를 소환하고, 50라운드까지 마왕성을 지켜요.</b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v26/PokerDun-Android-v26.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/Download-Android.svg" width="324" alt="Android APK v26 다운로드"></a>
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v26/PokerDun-Windows-v26.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP v26 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v27/PokerDun-Android-v27.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/Download-Android.svg" width="324" alt="Android APK v27 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v27/PokerDun-Windows-v27.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP v27 다운로드"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v26/PokerDun-Android-v26.apk">Android</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v26/PokerDun-Windows-v26.zip">Windows</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/v26">v26 소식</a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v27/PokerDun-Android-v27.apk">Android</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v27/PokerDun-Windows-v27.zip">Windows</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/v27">v27 소식</a>
 </p>
+
+## 9만 10이면 로열 플러시인데…
+
+스페이드 9, J, Q, K, A. 문양은 다 맞췄는데 10이 비었어요. 가방에 **숫돌** 한 장이 있네요.
+
+![숫돌로 스페이드 9를 10으로 바꾸는 순간](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/Stone.png)
+
+<details>
+<summary><b>9에 1을 더하면 누가 나올까?</b></summary>
+
+![로열 플러시로 심연의 군주 소환을 확정하는 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/StoneRoyal.png)
+
+**심연의 군주**가 나와요. 첫 연습에서는 고양이 보부상이 숫돌 한 장을 꼭 챙겨 줘요. 직접 바꾼 패로 성왕까지 상대해 보세요.
+
+</details>
+
+실전에선 물약과 특수 카드 8종이 가방 세 칸을 같이 써요. 지금 쓸지, 딱 한 장 아쉬운 패가 나올 때까지 아낄지 골라 보세요. 다섯 장을 다 펼친 뒤 한 장만 쓸 수 있어요.
+
+## 고블린이 잔 세 개를 꺼냈어요
+
+![고블린의 야바위에서 왼쪽 잔, 가운데 잔, 오른쪽 잔, 지나가기 중 하나를 선택하는 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/Cups.png)
+
+맞히면 **마력 90**. 보부상이 파는 조커 한 장 값이에요. 어느 잔을 고를래요?
+
+<details>
+<summary><b>가운데 잔 들어 보기</b></summary>
+
+![가운데 잔은 비어 있고 마력은 왼쪽 잔 밑에 있었다](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/CupsResult.png)
+
+이번엔 왼쪽이었네요. 다음엔 어느 쪽에 걸어 볼까요?
+
+</details>
+
+열 라운드마다 한 번씩, 22가지 중 하나로 운을 시험해요. 보물을 찾을 기회도 있고, 내기에서 지면 당장 적 검사가 하나 더 나타날 때도 있어요. **지나가기**를 누르면 가진 건 그대로예요.
 
 ## 저 임프, 첫 발을 맞겠는데?
 
-![45라운드. 사수에게 노출된 아군의 윤곽이 붉게 빛나고 손끝에는 첫 사격 회피가 뜬다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/Danger45.png)
+![45라운드. 사수에게 노출된 아군의 윤곽이 붉게 빛나고 손끝에는 첫 사격 회피가 뜬다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/Formation45.png)
 
 45라운드, 사수가 방패병 뒤에서 활을 들었어요. 우리 편은 96마리. 그중 **19마리**가 첫 발에 맞을 참이에요.
 
-붉게 빛나는 불꽃 임프 한 마리를 집어 사격선 밖으로 끌어 봐요. 윤곽이 꺼지고 **첫 사격 회피**가 뜨면 손을 놓으세요. 이제 18마리 남았어요.
+붉게 빛나는 불꽃 임프 한 마리를 집어 사격선 밖으로 끌어 봐요. 윤곽이 꺼지고 **첫 사격 회피**가 뜨면 손을 놓으세요. 이제 18마리만 더 옮기면 돼요.
 
 <details>
 <summary><b>19마리 다 옮기면 어떻게 될까?</b></summary>
 
-![빈자리를 통과한 화살과 후열 사격 회피 성공 표시](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/Volley45Dodge.png)
+![빈자리를 통과한 화살과 후열 사격 회피 성공 표시](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/Volley45Dodge.png)
 
 첫 발이 허공을 갈랐어요. 마력은 하나도 안 썼고, 이 판에선 96마리 전부 46라운드까지 살아남았어요.
 
@@ -32,14 +66,14 @@
 
 ## 킹 한 장만 더. 잠깐, 5도 되네?
 
-![스페이드 K, 클로버 5, 하트 5, 클로버 K가 펼쳐지고 한 장이 남은 패](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/LastCard.png)
+![스페이드 K, 클로버 5, 하트 5, 클로버 K가 펼쳐지고 한 장이 남은 패](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/LastCard.png)
 
 지금은 투페어. 이대로면 흡혈박쥐와 해골 창병이 한 마리씩 나와요. 마지막 장이 K나 5면 풀하우스인데…
 
 <details>
 <summary><b>마지막 카드 뒤집기</b></summary>
 
-![하트 K가 나와 킹 세 장과 5 두 장으로 풀하우스가 완성됐다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/FullHouse.svg)
+![하트 K가 나와 킹 세 장과 5 두 장으로 풀하우스가 완성됐다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/FullHouse.svg)
 
 ### K♥　풀하우스!
 
@@ -52,7 +86,7 @@
 <details>
 <summary><b>클로버로 로열 플러시를 만들면?</b></summary>
 
-![클로버 10부터 에이스까지. 로열 플러시로 불사의 군주가 소환진에서 모습을 드러낸다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/RoyalArrival.png)
+![클로버 10부터 에이스까지. 로열 플러시로 불사의 군주가 소환진에서 모습을 드러낸다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/RoyalArrival.png)
 
 클로버 다섯 장으로 **불사의 군주**를 불렀어요. 같은 로열 플러시라도 문양에 따라 다른 몬스터가 나와요. 첫 연습 전투에선 스페이드 다섯 장으로 심연의 군주를 만나게 돼요.
 
@@ -60,7 +94,7 @@
 
 ## 물약 한 병이 남았네
 
-![다른 판의 15라운드 전적. 불꽃 임프가 왕국 검사에게 먼저 쓰러졌고 물약은 한 병 남았다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/LastBattle.png)
+![다른 판의 15라운드 전적. 불꽃 임프가 왕국 검사에게 먼저 쓰러졌고 물약은 한 병 남았다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/LastBattle.png)
 
 다른 판에선 불꽃 임프가 제일 먼저 쓰러졌어요. 사수한테 한 마리가 맞긴 했는데, 임프를 쓰러뜨린 건 **왕국 검사**였네요. 물약도 한 병 그대로 남았고요.
 
@@ -69,7 +103,7 @@
 <details>
 <summary><b>도감에서 칭호와 카드 뒷면 고르기</b></summary>
 
-![도감의 업적에서 칭호와 카드 뒷면을 따로 장착하는 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/AchievementWardrobe.png)
+![도감의 업적에서 칭호와 카드 뒷면을 따로 장착하는 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/AchievementWardrobe.png)
 
 **도감 → 업적**에서 달성한 업적을 눌러 보세요. 먼저 얻은 칭호에 방금 연 카드 뒷면을 조합해도 돼요. 예전에 달성한 업적도 그대로 인정돼요.
 
@@ -78,16 +112,16 @@
 <details>
 <summary><b>보부상의 유물 세 장이 전부 마음에 안 든다면?</b></summary>
 
-![보부상 상단의 무료 다시 뽑기와 하단의 마력 20 다시 뽑기](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/MerchantRoll.png)
+![보부상 상단의 무료 다시 뽑기와 하단의 마력 20 다시 뽑기](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/ShopStone.png)
 
-한 장 사기 전에 **다시 뽑기**를 눌러 보세요. 물약은 그대로 두고 유물 세 장만 바꿔 줘요. Android에서는 맨 위에 민트색 **무료** 버튼도 있어요.
+숫돌은 마음에 드는데 유물은 다 별로네요. 유물을 사기 전에 **다시 뽑기**를 눌러 보세요. 물약과 특수 카드는 그대로 두고 유물 세 장만 바꿔 줘요. Android에서는 맨 위에 민트색 **무료** 버튼도 있어요.
 
 </details>
 
 <details>
 <summary><b>잠깐, 여기서 끄면 지금까지 뽑은 애들은?</b></summary>
 
-![Android 전투 중 뒤로가기로 연 설정에 저장하고 타이틀로, 게임 종료와 닫기가 보인다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v26/Docs/Brand/ExitMenu.png)
+![Android 전투 중 뒤로가기로 연 설정에 저장하고 타이틀로, 게임 종료와 닫기가 보인다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v27/Docs/Brand/ExitMenu.png)
 
 본게임에서 **뒤로가기**나 **Esc**를 누르면 전투가 멈춰요. **게임 종료**를 누르고 저장 안내를 확인한 다음 종료하세요. 다음에는 타이틀에서 **이어하기**를 누르면 돼요. 연습 전투는 저장되지 않아요.
 
@@ -106,13 +140,28 @@
 
 ## 조작법과 게임 규칙
 
-**연습 전투**　처음에는 스페이드 다섯 장으로 로열 플러시를 완성합니다. 심연의 군주를 강화하고 붉은 띠를 피해 배치하세요. 수호 물약을 예약하고 성왕을 쓰러뜨리면 고양이 보부상이 유물 구매와 물약 거래를 안내합니다. 연습은 타이틀에서 다시 할 수 있습니다.
+**연습 전투**　첫 이벤트에서 숫돌을 받고 스페이드 9를 10으로 바꿔 보세요. 로열 플러시가 완성됩니다. 심연의 군주를 강화하고 붉은 띠를 피해 배치하세요. 수호 물약을 예약하고 성왕을 쓰러뜨리면 고양이 보부상이 유물 구매와 물약 거래를 안내합니다. 연습은 타이틀에서 다시 할 수 있습니다.
 
 **패 공개**　카드를 한 장씩 뒤집거나 한 번에 펼칩니다. 금테를 두른 카드가 족보를 이룹니다. 족보에 따라 소환 수와 등급이 정해지고, 아래에 마름모가 붙은 카드의 문양이 종족을 결정합니다. 유물로 합류한 몬스터는 옆에 따로 나타납니다.
 
+**특수 카드**　다섯 장을 펼치면 가방에 있는 특수 카드를 고를 수 있습니다. 패를 바꾼 뒤 **소환 확정**을 누르세요. 카드를 아끼고 싶다면 그대로 확정해도 됩니다. 쓸 카드가 없으면 자동으로 소환합니다.
+
+| 특수 카드 | 쓰임새 | 정가 / 판매 마력 |
+| --- | --- | --- |
+| 마술사의 장갑 | 두 장의 위치를 바꿔 소환 종족 조정 | 25 / 12 |
+| 붉은 잉크 | 한 장을 하트나 다이아로 변경 | 30 / 15 |
+| 검은 잉크 | 한 장을 클로버나 스페이드로 변경 | 30 / 15 |
+| 도둑의 손 | 한 장 다시 뽑기 | 40 / 20 |
+| 예언자의 눈 | 두 후보 중 하나로 마지막 장 교체 | 45 / 22 |
+| 숫돌 | 숫자를 1 올리거나 내리기 | 55 / 27 |
+| 위조 카드 | 다른 카드의 숫자 복사 | 60 / 30 |
+| 조커 | 한 장의 문양과 숫자 직접 선택 | 90 / 45 |
+
+**운 시험**　22가지 중 최대 다섯 번 만납니다. 잊힌 묘지에서는 마지막에 쓰러진 아군을 되살릴 수 있고 성왕의 저주에서는 공격력이나 회복을 걸고 마력을 노립니다. 결과를 보고 게임을 껐다 켜도 이미 끝난 내기는 다시 열리지 않습니다.
+
 **군단 정비**　생존자는 남은 체력으로 다음 웨이브를 맞습니다. 원하는 몬스터를 다리 아래쪽까지 끌어 빈자리에 놓으세요. 처음 잡은 자리에 청록색 모서리가 남습니다. ‘피격 위험’은 적의 첫 공격이 닿는 자리이고, ‘배치 불가’에서 손을 떼면 원래 자리로 돌아갑니다. 용사를 처치해 모은 마력으로 종족을 강화하거나 부상자를 회복할 수 있습니다.
 
-**자동 전투**　유물 시너지는 2·4·6개를 모을 때마다 강해집니다. 물약은 세 병까지 들고 정비 중에 예약하거나 전투 중에 바로 쓸 수 있습니다. 보부상에게 마력 20을 주면 진열된 유물 세 장을 바꿔 줍니다.
+**자동 전투**　유물 시너지는 2·4·6개를 모을 때마다 강해집니다. 가방 세 칸에 물약과 특수 카드를 나눠 담습니다. 물약은 정비 중에 예약하거나 전투 중에 바로 쓸 수 있습니다. 보부상에게 마력 20을 주면 진열된 유물 세 장을 바꿔 줍니다.
 
 **전멸과 재정비** 흑철 닻은 전투마다 한 번, 처음 쓰러질 아군을 체력 1로 살립니다. 불사조 깃털이 있으면 한 판에 한 번 전멸한 라운드의 정비로 돌아갑니다. Android에서는 깃털을 쓴 뒤에도 한 판에 한 번 더 무료로 재정비할 수 있습니다. 실패한 시도에서 주고받은 피해는 전적에서 제외합니다.
 
@@ -131,7 +180,7 @@
 
 | 조작 | PC |
 | --- | --- |
-| 남은 카드 공개 → 결과창 닫기 → 정비 후 전투 시작 | Space를 단계별로 한 번씩 |
+| 남은 카드 공개 → 특수 카드가 있으면 소환 확정 → 결과창 닫기 → 전투 시작 | Space를 단계별로 한 번씩 |
 | 아군 옮기기 | 정비 중 빈자리로 끌어 놓기 |
 | 족보 | Tab |
 | 물약 사용 | Q, W, E |

@@ -259,6 +259,7 @@ namespace PokerDungeon.Application.Siege
         {
             if (!unit.Ally) return 1;
             double factor = unit.Clan == 0 ? _redMoonFactor : 1;
+            if (Wave <= _curseUntil || Wave == _coinWave) factor *= EventAttackPercent / 100.0;
             if (_rageTicks > 0) factor *= 1 + _balance.RageBonus;
             if (Has(57) && OneEnemyLeft())
             {

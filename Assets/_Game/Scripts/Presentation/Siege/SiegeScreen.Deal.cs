@@ -49,7 +49,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             // Never let a long frame or app resume consume both beats or the reading interval.
             float step=Mathf.Min(.1f,Time.unscaledDeltaTime);
-            if (_run.Phase=="prepare")
+            if (_run.Phase=="prepare" || _run.AwaitingSummon)
             {
                 _turnTime+=step;
                 if (_turnCard)
@@ -73,7 +73,8 @@ namespace PokerDungeon.Presentation.Siege
                 }
                 _turnSlot=-1;
                 _holdBar=null;
-                PresentSummon(_firstTurnUnit);
+                if (_run.AwaitingSummon) RefreshHand();
+                else PresentSummon(_firstTurnUnit);
                 return;
             }
             float before=_turnTime;
@@ -123,6 +124,17 @@ namespace PokerDungeon.Presentation.Siege
 
         private void DealHand(RectTransform tray)
         {
+            if (_run.AwaitingSummon && _turnSlot<0)
+            {
+                // Only enter the editor after the last flip and full-hand reading interval.
+                _turnCard=_holdBar=null;
+                _beatFrame=null;
+                _dealing=false;
+                _dealOdds=_dealCount=null;
+                DrawSpecialHand(tray);
+                return;
+            }
+            ResetSpecialSelection();
             // The hitboxes remain at their destinations even before the last back arrives.
             int open=_run.Cards.Count(c=>c!=null);
             _dealing=open==0 && (_dealtRun!=_run || _dealtWave!=_run.Wave);

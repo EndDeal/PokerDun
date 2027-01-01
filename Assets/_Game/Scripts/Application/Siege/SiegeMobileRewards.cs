@@ -61,7 +61,8 @@ namespace PokerDungeon.Application.Siege
             return true;
         }
 
-        public bool CanFreePotionAt(int slot) => FreePotionLeft > 0 && HasPotionStockAndSpace(slot);
+        public bool CanFreePotionAt(int slot) => FreePotionLeft > 0 && HasPotionStockAndSpace(slot) &&
+            !IsSpecial(ShopPotionAt(slot));
 
         public bool TryFreePotion(int slot)
         {

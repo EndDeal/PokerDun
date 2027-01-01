@@ -76,6 +76,8 @@ namespace PokerDungeon.Presentation.Siege
             _coach=practice || !_learned;
             _run=practice ? SiegeRun.CreatePractice(_json) :
                 SiegeRun.CreateForProfile(Environment.TickCount,_json,_retryOpening,_codex,difficulty:_difficulty);
+            _run.EnableAdventures();
+            ClearEventDisplay();
             _retryOpening=null;
             _speed=1;
             _newUnlocks=0;
@@ -156,7 +158,7 @@ namespace PokerDungeon.Presentation.Siege
             if (offer) Label(panel,"아래에서 골라 계속 플레이할 수 있어요.",800,77,1250,53,24,Lilac);
             if (_run?.Phase!="offer") return;
             bool shop=_run.IsMarket;
-            Label(panel,shop ? $"보부상     보유 마력 {_run.Mana}" : "유물 선택",800,151,920,65,36,Gold);
+            Label(panel,shop ? $"보부상     마력 {_run.Mana}" : "유물 선택",800,151,920,65,36,Gold);
             for (int i=0;i<_run.Offer.Count;i++)
             {
                 int id=_run.Offer[i], price=_run.RelicPrice(id);
@@ -228,6 +230,16 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     Offers();
                     if (_desktop || !Practice) Gear(_modal,1535,56);
+                }
+                return;
+            }
+            if (ShowingAdventure)
+            {
+                if (_settings) Settings();
+                else
+                {
+                    DrawAdventureEvent();
+                    SoundNewEncounter();
                 }
                 return;
             }
@@ -372,7 +384,7 @@ namespace PokerDungeon.Presentation.Siege
             if (MobileOffersEnabled) MobileOfferButtons(display);
             // Opening choices have the full width. Rewards leave room for the trophy.
             int cardSpacing = _run.EliteReward ? 445 : 510;
-            var choices=Practice && free && !_run.EliteReward ? new RectTransform[3] : null;
+            var choices=Practice && (free || !_run.BoughtRelic) ? new RectTransform[3] : null;
             for (int i=0; i<3; i++)
             {
                 int id=_run.Offer[i], cost=_run.RelicPrice(id);
@@ -416,8 +428,10 @@ namespace PokerDungeon.Presentation.Siege
                 else
                 {
                     actionButton=CardAction(card,203,424,354,88,affordable);
-                    bool sale=cost<_data.Prices[id];
-                    if (sale) SaleTag(card,_data.Prices[id],affordable);
+                    if (choices!=null && affordable) choices[i]=actionButton;
+                    int standard=_run.VisitPrice(_data.Prices[id]);
+                    bool sale=cost<standard;
+                    if (sale) SaleTag(card,standard,affordable);
                     Label(card,affordable ? "구매" : "부족",sale ? 148 : 146,424,71,46,26,
                         affordable ? "#401C23" : "#FFACA9",true).name="BuyStatus";
                     int priceX=sale ? 310 : 253;
@@ -427,17 +441,17 @@ namespace PokerDungeon.Presentation.Siege
                 if (actionButton)
                     Tip(card,()=>Names[id]+"\n"+RelicCopy(id),kind:TipKind.OfferSet);
                 OfferSynergies(card,id);
-                if (Practice && i==0 && (free || !_run.BoughtRelic)) _practiceRelic=free ? card : actionButton;
             }
             if (free && Practice)
-                PracticePrompt(display,_run.EliteReward ? 6 : 1,_run.EliteReward ?
-                    "성왕을 이겼어! 받을 유물 아래 ‘선택’을 눌러 봐." : "반갑다냥! 원하는 유물 아래 ‘선택’을 눌러 봐.",choices);
+                PracticePrompt(display,_run.EliteReward ? PracticeStage.Reward : PracticeStage.Opening,_run.EliteReward ?
+                    "성왕을 이겼어! 보상 유물은 공짜야.\n원하는 유물 아래 ‘선택’을 눌러 봐!" :
+                    "반갑다냥! 유물은 이번 판 내내 힘을 보태 줘.\n마음에 드는 유물 아래 ‘선택’을 눌러 봐!",choices);
             if (!free)
             {
                 var leave=ButtonAt(display,LeaveCaption,Practice ? 1422 : 985,Practice ? 830 : 816,
                     290,94,LeaveShop,!Practice || _practiceSold);
                 RerollButton(display);
-                if (Practice) PracticeShopPrompt(display,leave);
+                if (Practice) PracticeShopPrompt(display,leave,choices);
                 else if (_coach && _run.Wave==5 && !MobileOffersEnabled)
                     Label(display,"7 / 7   "+MarketHint,601,817,450,46,22,Gold).name="MarketHint";
             }

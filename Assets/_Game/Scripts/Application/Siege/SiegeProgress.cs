@@ -16,6 +16,7 @@ namespace PokerDungeon.Application.Siege
         private const int LegacyProgressVersion = 0x01524450; // PDR, version 1
         private const int RewardProgressVersion = 0x02524450; // v22, no opening volley
         private const int ProgressVersion = 0x03524450; // Explicit rules and optional failed-attempt review
+        private const int AdventureVersion = 0x04524450; // original deal, special edit and event decisions
         private const string Faces = "23456789TJQKA";
         private static readonly string[] EnemyKeys =
             { "knight", "guard", "mage", "king", "raider", "bastion", "bomber", "midboss", "finalboss" };
@@ -36,8 +37,8 @@ namespace PokerDungeon.Application.Siege
             using var stream = new MemoryStream(1024 + _participants.Count * 64);
             using var w = new BinaryWriter(stream);
             // An older campaign keeps its combat rules even if a retry now carries review data.
-            bool extended = _volleyRules || HasRetryReview;
-            w.Write(extended ? ProgressVersion : RewardProgressVersion);
+            bool extended = Adventures || _volleyRules || HasRetryReview;
+            w.Write(Adventures ? AdventureVersion : extended ? ProgressVersion : RewardProgressVersion);
             w.Write(_seed);
             w.Write(Difficulty);
             w.Write(Wave);
@@ -72,6 +73,7 @@ namespace PokerDungeon.Application.Siege
             w.Write(IsMarket ? _soldPotions : 0);
             w.Write(_reservedPotions);
             foreach (var potion in _potions) w.Write((byte)potion);
+            if (Adventures) WriteAdventure(w);
             int visible = 0;
             for (int i = 0; i < _cards.Length; i++)
                 if (_cards[i] != null) visible |= 1 << i;
@@ -131,7 +133,17 @@ namespace PokerDungeon.Application.Siege
             w.Write(KeyIndex(unit.Key));
             w.Write(unit.SummonRelicId);
             w.Write(Math.Max(0, unit.Hp));
-            if (unit.Hp <= 0) return;
+            if (unit.Hp <= 0)
+            {
+                // A fallen ally may return through the cemetery. Retain resets attack timing,
+                // but the original pace and fractional damage must survive a save as well.
+                if (Adventures)
+                {
+                    w.Write(unit.Pace);
+                    w.Write(unit.Carry);
+                }
+                return;
+            }
             w.Write(unit.MaxHp);
             w.Write(unit.Damage);
             w.Write(unit.Cooldown);
@@ -157,18 +169,19 @@ namespace PokerDungeon.Application.Siege
             // or instantiating any fighters. BinaryWriter always uses little endian.
             if (data == null || data.Length < 8 || data.Length > MaxProgressBytes) return false;
             int version = BinaryPrimitives.ReadInt32LittleEndian(data);
-            if (version is not (ProgressVersion or RewardProgressVersion or LegacyProgressVersion) ||
+            if (version is not (AdventureVersion or ProgressVersion or RewardProgressVersion or LegacyProgressVersion) ||
                 BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(data.Length - 4)) != Checksum(data, data.Length - 4))
                 return false;
             try
             {
                 using var stream = new MemoryStream(data, 4, data.Length - 8, false);
                 using var r = new BinaryReader(stream);
-                var restored = new SiegeRun(SiegeBalance.Parse(json), r);
+                var restored = new SiegeRun(SiegeBalance.Parse(json), r, version == AdventureVersion);
                 if (version != LegacyProgressVersion) restored.ReadRewardUsage(r);
-                restored._volleyRules = version == ProgressVersion && Flag(r);
+                bool extended = version == ProgressVersion || version == AdventureVersion;
+                restored._volleyRules = extended && Flag(r);
                 restored.AssignVolley();
-                if (version == ProgressVersion) restored.ReadRetryReview(r);
+                if (extended) restored.ReadRetryReview(r);
                 if (stream.Position != stream.Length) return false;
                 run = restored;
                 return true;
@@ -239,11 +252,12 @@ namespace PokerDungeon.Application.Siege
 
         // Avoid BeginWave, Spawn, Reveal and purchase handlers. Their RNG, costs and
         // activation side effects have already been accounted for in the snapshot.
-        private SiegeRun(SiegeBalance balance, BinaryReader r)
+        private SiegeRun(SiegeBalance balance, BinaryReader r, bool adventures)
         {
             _balance = balance;
             SummonSources = _summonSources.AsReadOnly();
             _seed = r.ReadInt32();
+            if (adventures) PlanEncounters();
             Difficulty = Number(r, 0, balance.DifficultyLife.Length - 1);
             Wave = Number(r, 1, balance.Layouts.Length);
             Phase = Number(r, 0, 2) switch { 0 => "offer", 1 => "draw", _ => "prepare" };
@@ -278,7 +292,7 @@ namespace PokerDungeon.Application.Siege
                 Require(!defaults.CanOfferRelic(i, balance) || _market.Contains(i));
             Require(Opening.All(id => id != 9 && _eligibleRelics.Contains(id)));
             _nextMarket = Number(r, 0, _market.Length);
-            foreach (int id in ReadRelics(r, 0, 16))
+            foreach (int id in ReadRelics(r, 0, Adventures ? 18 : 16))
             {
                 Require(_market.Contains(id) && CanAcquire(id));
                 _relics.Add(id);
@@ -305,9 +319,11 @@ namespace PokerDungeon.Application.Siege
             for (int i = 0; i < _potions.Length; i++)
             {
                 int kind = r.ReadByte();
-                Require(kind <= (int)SiegePotion.Regen && (kind != 0 || !IsPotionReserved(i)));
+                Require(kind <= (int)(Adventures ? SiegePotion.Joker : SiegePotion.Regen) &&
+                    (!IsPotionReserved(i) || kind > 0 && kind <= (int)SiegePotion.Regen));
                 _potions[i] = (SiegePotion)kind;
             }
+            if (Adventures) ReadAdventure(r);
             ReadHand(r);
             int confirmed = Number(r, 0, 49);
             if (confirmed > 0) _confirmedUnits = new HashSet<string>(StringComparer.Ordinal);
@@ -318,8 +334,8 @@ namespace PokerDungeon.Application.Siege
         private void ReadHand(BinaryReader r)
         {
             int mask = Number(r, 0, 31);
-            Require(Phase == "draw" ? mask < 31 : mask == (EliteReward || Phase == "prepare" ? 31 : 0));
-            if (mask == 0) return;
+            Require(Phase == "draw" ? Adventures || mask < 31 : mask == (EliteReward || Phase == "prepare" ? 31 : 0));
+            if (mask == 0) { Require(_specialUsed == SiegePotion.None); return; }
             _raisedRank = Flag(r);
             _swappedRelic = Number(r, -1, 47);
             Require(_swappedRelic == -1 || _swappedRelic >= 40 && Has(_swappedRelic));
@@ -332,12 +348,8 @@ namespace PokerDungeon.Application.Siege
                 Require(Array.IndexOf(_hand, _hand[i]) == i);
                 if ((mask & (1 << i)) != 0) _cards[i] = _hand[i];
             }
-            var visible = _cards.Where(c => c != null).ToArray();
-            Rank = SiegeHand.Evaluate(visible);
-            SummonCards = SiegeHand.SummonCards(visible, Rank);
-            Clan = SiegeHand.Clans.IndexOf(SummonCards[0][1]);
-            SiegeHand.Plan(visible, Rank, SummonCards, _retained, _relics, _balance, _summons,
-                mask == 31 ? _summonSources : null);
+            if (Adventures) RestoreEditedHand(mask);
+            RefreshHandPreview();
         }
 
         private void ReadArmy(BinaryReader r)
@@ -376,7 +388,13 @@ namespace PokerDungeon.Application.Siege
             int source = Number(r, -1, SiegeBalance.RelicCount - 1);
             Require(source == -1 || enemy == null && Has(source));
             int hp = Number(r, enemy == null ? 0 : 1);
-            if (hp == 0) return new SiegeUnit(id, _balance[key], source, 0, 1, false);
+            if (hp == 0)
+            {
+                double savedPace = Adventures ? r.ReadDouble() : 1;
+                double savedCarry = Adventures ? r.ReadDouble() : 0;
+                Require(savedPace >= .9 && savedPace <= 1.11 && Math.Abs(savedCarry) <= .5);
+                return new SiegeUnit(id, _balance[key], source, 0, savedPace, false) { Carry = savedCarry };
+            }
             int max = Number(r, hp);
             double damage = r.ReadDouble(), cooldown = r.ReadDouble(), pace = r.ReadDouble();
             bool veteran = Flag(r);

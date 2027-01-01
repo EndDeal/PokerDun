@@ -52,7 +52,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
             yield return Press("도감");
             yield return Press("업적");
-            Assert.That(Text("Collection3"),Does.Contain("0 / 12"));
+            Assert.That(Text("Collection3"),Does.Contain("0 / 16"));
             Assert.That(Text("NextGoal"),Does.Contain("0 / 3"));
             Assert.That(Find("NextRelic48"),Is.Not.Null);
             for (int i=0;i<10;i++) book.DiscoverUnit("h"+i);
@@ -65,7 +65,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Text("Collection0"),Does.Contain("10 / 40").And.Contain("25%"));
             Assert.That(Text("Collection1"),Does.Contain("1 / 9").And.Contain("11%"));
             Assert.That(Text("Collection2"),Does.Contain("17 / 60").And.Contain("28%"));
-            Assert.That(Text("Collection3"),Does.Contain("3 / 12").And.Contain("25%"));
+            Assert.That(Text("Collection3"),Does.Contain("3 / 16").And.Contain("18%"));
             Assert.That(Text("NextGoal"),Does.Contain("17 / 18"));
             Assert.That(Find("NextRelic54"),Is.Not.Null);
             Assert.That(Find("NextRelic59"),Is.Not.Null);
@@ -80,8 +80,15 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Text("Progress8"),Is.EqualTo("1 / 3"));
             Assert.That(Text("Status9"),Is.EqualTo("달성"));
             Assert.That(Text("Status11"),Is.EqualTo("진행 중"));
-            Assert.That(Find("다음 쪽").IsInteractable(),Is.False);
+            Assert.That(Find("다음 쪽").IsInteractable(),Is.True);
             yield return Capture("Battle");
+            yield return Press("다음 쪽");
+            Assert.That(Text("Progress12"),Is.EqualTo("0 / 10"));
+            Assert.That(Text("Progress13"),Is.EqualTo("0 / 20"));
+            Assert.That(Text("Progress14"),Is.EqualTo("0 / 30"));
+            Assert.That(Text("Progress15"),Is.EqualTo("0 / 1"));
+            Assert.That(Find("다음 쪽").IsInteractable(),Is.False);
+            yield return Capture("Feats");
             yield return Press("이전 쪽");
             yield return Press("NextRelic59");
             Assert.That(Find("Entry59"),Is.Not.Null);

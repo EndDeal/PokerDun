@@ -234,6 +234,7 @@ namespace PokerDungeon.Application.Siege
                     break;
                 case SiegePotion.Frost:
                     _frostTicks = Math.Max(1, Round(_balance.FrostSeconds / Step));
+                    CancelFrozenAmbush();
                     foreach (var enemy in _units)
                         if (!enemy.Ally && enemy.Hp > 0)
                             Cue?.Invoke(new SiegeCue("potionFrost", enemy, enemy));

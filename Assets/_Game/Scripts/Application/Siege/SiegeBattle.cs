@@ -174,6 +174,7 @@ namespace PokerDungeon.Application.Siege
                 ResolveDefeat();
                 return;
             }
+            CountSurvivors();
             ClearRetry();
             // Only victories with another battle ahead need a relic selection.
             if (_kingDefeated && Wave < _balance.Layouts.Length) OfferEliteReward();

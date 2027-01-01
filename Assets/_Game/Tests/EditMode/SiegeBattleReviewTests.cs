@@ -68,7 +68,7 @@ namespace PokerDungeon.Tests.EditMode
             run.Tick(240);
             Assert.That(run.Phase, Is.EqualTo("lost"));
             Assert.That(history.Add(run, End, -2, 1), Is.False);
-            Assert.That(history.Add(run, End, 1, 12), Is.False);
+            Assert.That(history.Add(run, End, 1, SiegeAchievements.Count), Is.False);
             Assert.That(history.Add(run, End, 0, 11), Is.True);
             Assert.That(history.Add(run, End), Is.False);
             history = RoundTrip(history);

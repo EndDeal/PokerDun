@@ -13,6 +13,8 @@ namespace PokerDungeon.Presentation.Siege
         private int _specialSlot = -1, _specialTarget = -1, _jokerSuit = -1;
         private SiegeRun _specialRun;
         private int _specialWave;
+        private RectTransform _specialAfter, _specialCursor;
+        private int _forecastChoice;
 
         private static string SpecialName(SiegePotion item) => item switch
         {
@@ -48,14 +50,14 @@ namespace PokerDungeon.Presentation.Siege
 
         private static string SpecialEffect(SiegePotion item) => item switch
         {
-            SiegePotion.Glove => "두 카드의 위치 교환",
-            SiegePotion.Copy => "다른 장의 숫자 복사",
+            SiegePotion.Glove => "카드 두 장의 자리 바꾸기",
+            SiegePotion.Copy => "다른 카드의 숫자 복사",
             SiegePotion.Redraw => "한 장을 새 카드로 교체",
             SiegePotion.RedInk => "하트나 다이아로 변경",
             SiegePotion.BlackInk => "클로버나 스페이드로 변경",
             SiegePotion.Stone => "숫자를 1 올리거나 내림",
-            SiegePotion.Oracle => "두 장 중 골라 끝 장 교체",
-            SiegePotion.Joker => "문양과 숫자를 직접 지정",
+            SiegePotion.Oracle => "마지막 카드를 두 후보 중 하나로 교체",
+            SiegePotion.Joker => "문양과 숫자 선택",
             _ => ""
         };
 
@@ -145,6 +147,9 @@ namespace PokerDungeon.Presentation.Siege
             Label(_table, "5 / 5", 1341, 218, 135, 55, 25, Lilac);
             var item = _specialSlot < 0 ? SiegePotion.None : _run.PotionAt(_specialSlot);
             var used = _run.SpecialUsed;
+            _specialAfter = _specialCursor = null;
+            bool comparing = _specialTarget >= 0 && (item != SiegePotion.Joker || _jokerSuit >= 0);
+            if (comparing && !Practice) DrawSpecialComparison(tray);
             RectTransform aim = null;
             for (int i = 0; i < 5; i++)
                 DrawSpecialTarget(item, i, ref aim);
@@ -154,14 +159,14 @@ namespace PokerDungeon.Presentation.Siege
             string instruction;
             if (ready || _run.SpecialsBlocked)
             {
-                instruction = ready ? SpecialName(used) + " 사용 완료" : "이번 라운드에는 특수 카드를 쓸 수 없어요";
-                Label(_table, Practice && _run.Summons.Count > 0 ? "소환 예정    " + UnitName(_run.Summons[0]) :
-                    "소환 확정을 누르면 이 패로 군단을 불러요.",
+                instruction = ready ? SpecialName(used) + " 사용 완료" : "이번 라운드 특수 카드 봉인";
+                Label(_table, _run.Summons.Count > 1 ? "소환 예정    " + UnitName(_run.Summons[0]) + " · " + UnitName(_run.Summons[1]) :
+                    _run.Summons.Count > 0 ? "소환 예정    " + UnitName(_run.Summons[0]) : "",
                     800, 628, 1100, 68, 30);
             }
             else if (!selecting)
             {
-                instruction = Practice ? "특수 카드" : "특수 카드 한 장을 쓰거나 이대로 소환하세요.";
+                instruction = Practice ? "특수 카드" : "특수 카드 1장 사용 또는 바로 소환";
                 DrawSpecialSlots(ref aim);
             }
             else
@@ -169,13 +174,22 @@ namespace PokerDungeon.Presentation.Siege
                 instruction = SpecialName(item) + "    " + SpecialEffect(item);
                 DrawSpecialChoices(item, ref aim);
             }
-            Label(_table, instruction, 800, 532, 1190, 58, 29, Gold, true).name = "SpecialStatus";
+            if (comparing && Practice)
+                DrawPracticeForecast();
+            else
+            {
+                if (comparing)
+                    instruction = SpecialName(item) + (_desktop ? "    마우스를 올리면 비교 · 클릭하면 사용" :
+                        "    길게 누르면 비교 · 탭하면 사용");
+                Label(_table, instruction, 800, 532, 1190, 58, 29, Gold, true).name = "SpecialStatus";
+            }
 
             if (!Practice)
             {
                 if (selecting)
                     ButtonAt(tray, "선택 취소", 229, 816, 278, 98, () => CancelSpecialSelection());
                 else ButtonAt(tray, "족보", 229, 816, 232, 98, ShowGuide, true, Gold, 27);
+                if (comparing) return;
             }
             if (Practice && !ready)
             {
@@ -222,6 +236,7 @@ namespace PokerDungeon.Presentation.Siege
                     _specialTarget = index;
                     RefreshHand();
                 });
+                if (choosingOther) BindSpecialForecast(face, index, result);
                 if (Practice) aim = face;
             }
             string ink = clan is 0 or 2 ? "#A72746" : "#21172E";
@@ -255,7 +270,7 @@ namespace PokerDungeon.Presentation.Siege
                 if (Practice && item == SiegePotion.Stone) aim = box;
             }
             if (count == 0)
-                Label(_table, "가방에 특수 카드가 없어요.", 800, 629, 1100, 70, 30, Lilac);
+                Label(_table, "보유한 특수 카드 없음", 800, 629, 1100, 70, 30, Lilac);
         }
 
         private void DrawSpecialChoices(SiegePotion item, ref RectTransform aim)
@@ -263,8 +278,8 @@ namespace PokerDungeon.Presentation.Siege
             if (_specialTarget < 0 || item is SiegePotion.Glove or SiegePotion.Copy)
             {
                 string prompt = _specialTarget < 0 ? "바꿀 카드를 고르세요." :
-                    item == SiegePotion.Glove ? "자리를 맞바꿀 두 번째 카드를 고르세요." :
-                    "숫자를 가져올 카드를 고르세요. 아래에 바뀔 결과가 보여요.";
+                    item == SiegePotion.Glove ? "두 번째 카드를 고르세요." :
+                    "숫자를 복사할 카드를 고르세요.";
                 if (!Practice) Label(_table, prompt, 800, 629, 1150, 81, 30);
                 return;
             }
@@ -290,6 +305,7 @@ namespace PokerDungeon.Presentation.Siege
                     var pick = Pic(_table, "Button", 800 + (i-6)*95, 630, 91, 110);
                     Click(pick, "SpecialChoice" + choice, () => ApplySpecial(choice), value != null);
                     Label(pick, face, 45, 55, 86, 76, 29, value == null ? "#998BAA" : Tints[clan]);
+                    if (value != null) BindSpecialForecast(pick, choice, value);
                 }
                 return;
             }
@@ -311,6 +327,74 @@ namespace PokerDungeon.Presentation.Siege
                     630, 384, 108, () => ApplySpecial(choice), result != null, result == null ? Lilac : White, 30);
                 button.name = "SpecialChoice" + choice;
                 if (Practice) aim = button;
+                else if (result != null) BindSpecialForecast(button, choice, result);
+            }
+        }
+
+        private void DrawPracticeForecast()
+        {
+            if (!_run.TryPreviewSummons(_specialSlot, _specialTarget, 1, out int rank, out var plan)) return;
+            string before = Ranks[_run.Rank] + "   " + UnitName(_run.Summons[0]);
+            string after = Ranks[rank] + "   " + UnitName(plan[0]);
+            Label(_table, before + "    →    " + after, 800, 532, 1190, 58, 28, Gold).name = "SpecialStatus";
+        }
+
+        private void DrawSpecialComparison(RectTransform tray)
+        {
+            var row = Pic(tray, null, 966, 815, 1152, 140, "#161026F8");
+            row.name = "SpecialComparison";
+            var before = Node(row, "Before", 278, 70, 540, 136);
+            DrawSummonPlan(before, "현재", _run.Rank, _run.Summons, Lilac);
+            Label(row, "→", 576, 70, 52, 64, 39, Gold);
+            _specialAfter = Node(row, "After", 874, 70, 540, 136);
+        }
+
+        private void DrawSummonPlan(RectTransform side, string caption, int rank, IReadOnlyList<string> plan, string tint)
+        {
+            Label(side, caption + "    " + Ranks[rank], 270, 25, 536, 47, 27, tint, true).name = "ForecastRank";
+            // Up to two hand summons plus four distinct bonus monsters. Group copies in first-spawn order.
+            var groups = new Dictionary<string, int>();
+            foreach (var unit in plan)
+                groups[unit] = groups.TryGetValue(unit, out int count) ? count + 1 : 1;
+            bool dense = groups.Count > 2;
+            int columns = groups.Count > 4 ? 3 : Mathf.Min(2, groups.Count);
+            int width = 540 / columns, icon = dense ? 42 : 69;
+            int index = 0;
+            foreach (var group in groups)
+            {
+                float x = (index % columns + .5f) * width;
+                float y = dense ? 66 + 44 * (index / columns) : 87;
+                int offset = columns == 1 ? 120 : width / 2 - icon / 2 - 3;
+                Pic(side, "Units/" + group.Key, x - offset, y, icon, icon, White, 0).name = "ForecastIcon";
+                string title = UnitName(group.Key) + (group.Value > 1 ? " ×" + group.Value : "");
+                Label(side, title, x + icon / 2, y, width - icon - 4, dense ? 43 : 68,
+                    columns == 3 ? 19 : dense ? 22 : 25, White).name = "ForecastUnit";
+                index++;
+            }
+        }
+
+        private void BindSpecialForecast(RectTransform pick, int choice, string value)
+        {
+            var button = pick.GetComponent<SiegeButton>();
+            // SiegeButton suppresses a long press on release. A short tap still commits in one action.
+            button.InspectOnHold = !_desktop;
+            button.Hover = entered => { if (entered && EditingHand) ShowChoice(); };
+            if (!_specialCursor) ShowChoice();
+
+            void ShowChoice()
+            {
+                if (!_specialAfter || (_specialCursor && choice == _forecastChoice)) return;
+                if (!_run.TryPreviewSummons(_specialSlot, _specialTarget, choice, out int rank, out var plan)) return;
+                _forecastChoice = choice;
+                if (!_specialCursor)
+                    _specialCursor = Pic(pick, null, 0, 0, 1, 6, "#81F3C0");
+                else _specialCursor.SetParent(pick, false);
+                _specialCursor.name = "ForecastCursor";
+                _specialCursor.sizeDelta = new Vector2(pick.sizeDelta.x - 24, 6);
+                _specialCursor.anchoredPosition = Vector2.down * (pick.sizeDelta.y / 2 - 10);
+                Clear(_specialAfter);
+                string change = SpecialFace(_run.Cards[_specialTarget]) + " → " + SpecialFace(value);
+                DrawSummonPlan(_specialAfter, change, rank, plan, "#81F3C0");
             }
         }
 

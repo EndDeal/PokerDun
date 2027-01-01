@@ -13,6 +13,7 @@ namespace PokerDungeon.Presentation.Siege
             public float Start, Duration, Scale, Side;
             public int Actor;
             public bool Critical, Heavy, Dense, Final;
+            public int Priority => Final ? 3 : Critical ? 2 : Heavy ? 1 : 0;
         }
 
         private readonly Hit[] _hits=new Hit[12];
@@ -27,20 +28,22 @@ namespace PokerDungeon.Presentation.Siege
 
         internal void Burst(Vector2 point,float time,int actor,float side,bool heavy,bool critical,bool dense,bool final)
         {
-            int index=_count;
+            int index=_count, weakest=0;
+            int priority=final ? 3 : critical ? 2 : heavy ? 1 : 0;
             for (int i=0;i<_count;i++)
             {
+                if (_hits[i].Priority<_hits[weakest].Priority ||
+                    _hits[i].Priority==_hits[weakest].Priority && _hits[i].Start<_hits[weakest].Start)
+                    weakest=i;
                 if (_hits[i].Actor!=actor && (_hits[i].Point-point).sqrMagnitude>25*25) continue;
-                if (_hits[i].Critical && !critical) return;
+                if (_hits[i].Priority>priority) return;
                 index=i;
                 break;
             }
             if (index==_hits.Length)
             {
-                if (!critical) return;
-                for (int i=0;i<_count;i++)
-                    if (!_hits[i].Critical) { index=i; break; }
-                if (index==_hits.Length) return;
+                if (_hits[weakest].Priority>=priority) return;
+                index=weakest;
             }
             if (index==_count) _count++;
             _hits[index]=new Hit
@@ -75,26 +78,53 @@ namespace PokerDungeon.Presentation.Siege
             mesh.AddTriangle(first,first+2,first+3);
         }
 
+        // Fallen allies leave a cool, rising wisp. Enemy armour breaks outwards in brass chips.
+        // Both silhouettes stay above the footprint and share the same bounded contact mesh.
+        private static void Finish(VertexHelper mesh,Hit hit,float age)
+        {
+            bool ally=hit.Side<0;
+            float t=Mathf.Clamp01((age-.07f)/.30f);
+            float spread=t*(2-t);
+            float k=hit.Dense ? .68f : 1;
+            byte alpha=(byte)(245*(1-t*t));
+            var rim=ally ? new Color32(85,176,255,alpha) : new Color32(255,133,49,alpha);
+            var light=ally ? new Color32(206,255,255,alpha) : new Color32(255,245,165,alpha);
+            var origin=hit.Point+Vector2.up*(k*(ally ? 45 : 16)*spread);
+            var axis=Vector2.up*(k*(1-t));
+            var cross=Vector2.right*(k*(1-t));
+            if (ally)
+            {
+                Shard(mesh,origin,axis*21,cross*10,rim);
+                Shard(mesh,origin,axis*15,cross*5,light);
+                Shard(mesh,origin,cross*15,axis*4,light);
+            }
+            else
+            {
+                for (int side=-1;side<=1;side+=2)
+                {
+                    var cut=(cross*side+axis*.68f);
+                    var p=origin+Vector2.right*(side*k*(6+18*spread));
+                    Shard(mesh,p,cut*14,Vector2.Perpendicular(cut)*5,rim);
+                    Shard(mesh,p,cut*11,Vector2.Perpendicular(cut)*2,light);
+                }
+            }
+            for (int j=0;j<(hit.Dense ? 4 : 7);j++)
+            {
+                float dx=((j+hit.Actor)%7-3)*(ally ? 6-4*t : 4+10*spread);
+                float dy=(j%3)*6+(ally ? t*(18+j*3) : (105+j*5)*t-123*t*t);
+                var p=hit.Point+new Vector2(Mathf.Round(dx*k),Mathf.Round(dy*k));
+                var corner=(axis+cross)*(j%2==0 ? 5 : 3);
+                Shard(mesh,p,corner,Vector2.Perpendicular(corner),j%2==0 ? light : rim);
+            }
+        }
+
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
             for (int i=0;i<_count;i++)
             {
                 var hit=_hits[i];
-                if (hit.Final)
-                {
-                    // The unit has left the simulation. Let the last few pixels drift free.
-                    float age=Mathf.Clamp01((_now-hit.Start)/.37f);
-                    var dust=hit.Side<0 ? new Color32(147,218,255,255) : new Color32(255,185,90,255);
-                    dust.a=(byte)(226*(1-age*age));
-                    for (int j=0;j<(hit.Dense ? 4 : 7);j++)
-                    {
-                        float x=((j*13+hit.Actor)%7-3)*(4+age*7);
-                        float y=-9+(j%3)*9+age*(19+7*j);
-                        var corner=Vector2.one*(1-age)*(j%2==0 ? 5 : 3);
-                        Shard(mesh,hit.Point+new Vector2(x,y),corner,Vector2.Perpendicular(corner),dust);
-                    }
-                }
+                if (hit.Final) Finish(mesh,hit,_now-hit.Start);
                 float t=Mathf.Clamp01((_now-hit.Start)/hit.Duration);
                 if (t>=1) continue;
                 float travel=t*(2-t);

@@ -48,9 +48,21 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
         }
 
-        [Test]
-        public void ImportedClipsHaveExactPeriodsAndContinuousBoundaries()
+        // Only the two full-library inspections need all nine tracks resident.
+        private IEnumerator LoadCatalog()
         {
+            var tracks = Read<Dictionary<string, AudioSource>>("_score");
+            foreach (string name in tracks.Keys) Call("CachePiece", name);
+            float deadline = Time.realtimeSinceStartup + 30;
+            while (Read<HashSet<string>>("_loadingPieces").Count > 0 && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            foreach (var track in tracks) Assert.That(track.Value.clip, Is.Not.Null, track.Key);
+        }
+
+        [UnityTest]
+        public IEnumerator ImportedClipsHaveExactPeriodsAndContinuousBoundaries()
+        {
+            yield return LoadCatalog();
             var tracks = Read<Dictionary<string, AudioSource>>("_score");
             Assert.That(tracks.Count, Is.EqualTo(9));
             var effects = Read<Dictionary<string, AudioClip>>("_fxClips");
@@ -187,6 +199,7 @@ namespace PokerDungeon.Tests.PlayMode
         public IEnumerator RenderTenLoopsPerTrack()
         {
             if (!Environment.GetCommandLineArgs().Contains("-siegeLoopQA")) Assert.Ignore("Requires -siegeLoopQA.");
+            yield return LoadCatalog();
             _screen.enabled = false;
             var tracks = Read<Dictionary<string, AudioSource>>("_score");
             foreach (var source in tracks.Values) source.Stop();

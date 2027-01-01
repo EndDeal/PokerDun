@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PokerDungeon.Application.Siege;
 using UnityEngine;
 using UnityEngine.UI;
@@ -45,6 +46,12 @@ namespace PokerDungeon.Presentation.Siege
             UpdateBossSign();
         }
 
+        internal void CollectAmbushCenters(List<Vector2> centers)
+        {
+            foreach (var actor in _actors)
+                if (_run.IsAmbushTarget(actor.Unit)) centers.Add(CanvasPoint(actor.Point));
+        }
+
         private void UpdateBossSign()
         {
             bool show=_bossSign && _run!=null && _run.Phase=="battle" && !string.IsNullOrEmpty(_run.BossTelegraph);
@@ -54,14 +61,16 @@ namespace PokerDungeon.Presentation.Siege
             _danger.Sync(_run,this);
             _castBar.rectTransform.localScale=new Vector3(_run.BossProgress,1,1);
             bool frozen=_run.FrostSecondsLeft>0;
-            int beat=_run.BossHit+(frozen ? 4 : 0);
+            int beat=_run.RearAmbush ? 8+_danger.MarkCount : _run.BossHit+(frozen ? 4 : 0);
             if (_shownBeat==beat) return;
             _shownBeat=beat;
             bool sun=_run.BossTelegraph=="sun";
             _castBar.color=Ink(frozen ? "#84DFFF" : sun ? "#FF8280" : "#FFE093");
             _castState.color=frozen ? _castBar.color : Ink("#FFF1CE");
-            _castState.text=frozen ? "시전 정지" : !sun ? "직선 관통" :
-                _run.BossHit==2 ? "범위 확대" : _run.BossHit==1 ? "2타" : "1타";
+            if (_run.RearAmbush)
+                _castState.text=_danger.MarkCount==0 ? "기습 회피" : $"후열 기습  {_danger.MarkCount}마리";
+            else _castState.text=frozen ? "시전 정지" : !sun ? "직선 관통" :
+                    _run.BossHit==2 ? "범위 확대" : _run.BossHit==1 ? "2타" : "1타";
             if (sun)
                 for(int i=0;i<_beats.Length;i++)
                 {
@@ -74,6 +83,19 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ShowPatternImpact(SiegeCue cue)
         {
+            if (_run.RearAmbush)
+            {
+                bool hit=false;
+                foreach (var actor in _actors)
+                {
+                    if (!_run.IsAmbushTarget(actor.Unit)) continue;
+                    var foot=actor.Point;
+                    Flash("lance",foot+new Vector2(32,-72),foot,"#FFD782",.25f);
+                    hit=true;
+                }
+                if (hit) { Fx("LanceHit",.28f,true); Duck(.25f); }
+                return;
+            }
             var at=PreparationPoint(cue.TargetX,cue.TargetY);
             bool spear=cue.Kind=="lance";
             var start=spear ? PreparationPoint(cue.X,cue.TargetY) : at;

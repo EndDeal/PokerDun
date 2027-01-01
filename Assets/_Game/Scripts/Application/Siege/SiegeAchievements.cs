@@ -22,7 +22,7 @@ namespace PokerDungeon.Application.Siege
             }
         }
 
-        public const int Count = 12;
+        public const int Count = 16;
         private readonly Progress[] _progress = new Progress[Count];
         public Progress this[int index] => _progress[index];
         public int Completed => _progress.Count(p => p.Complete);
@@ -46,6 +46,10 @@ namespace PokerDungeon.Application.Siege
             _progress[9] = new Progress(book.HighestDifficulty, 1);
             _progress[10] = new Progress(book.HighestDifficulty, 3);
             _progress[11] = new Progress(book.HighestDifficulty, 12);
+            _progress[12] = new Progress(book.Career.BestSurvival, 10);
+            _progress[13] = new Progress(book.Career.BestSurvival, 20);
+            _progress[14] = new Progress(book.Career.BestSurvival, 30);
+            _progress[15] = new Progress(book.Career.SpecialRoyal ? 1 : 0, 1);
 
             // Preserve data order on tied thresholds and omit discoveries carried from older versions.
             var locked = balance.DiscoveryRelics.Where(id => !book.CanOfferRelic(id, balance)).ToArray();

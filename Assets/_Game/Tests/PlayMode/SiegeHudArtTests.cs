@@ -65,10 +65,26 @@ namespace PokerDungeon.Tests.PlayMode
             Refresh();
             var bar=Get<RectTransform>("_topBar");
             TMP_Text Label(string name)=>bar.GetComponentsInChildren<TMP_Text>().Single(t=>t.name==name);
-            Assert.That(Label("Survivors").text,Is.EqualTo($"아군 {count}마리"));
+            Assert.That(_run.Survivors,Is.EqualTo(count));
+            Assert.That(bar.GetComponentsInChildren<RectTransform>(true).Any(t=>t.name=="Survivors"),Is.False);
             Assert.That(Label("ArmyHeart").text,Is.EqualTo("♥"));
             Assert.That(Label("ArmyPercent").text,Is.EqualTo(percent+"%"));
-            Assert.That(Get<RectTransform>("_armyHealth").localScale.x,Is.EqualTo(ratio).Within(.0001f));
+            var heart=Label("ArmyHeart").rectTransform;
+            var value=Label("ArmyPercent").rectTransform;
+            var fill=Get<RectTransform>("_armyHealth");
+            var track=(RectTransform)fill.parent;
+            Assert.That(fill.localScale.x,Is.EqualTo(ratio).Within(.0001f));
+            foreach (var part in new[]{heart,track,value})
+            {
+                Assert.That(part.parent,Is.SameAs(heart.parent));
+                Assert.That(part.anchoredPosition.y,Is.EqualTo(0).Within(.01f));
+            }
+            float Left(RectTransform part)=>part.anchoredPosition.x+part.rect.xMin;
+            float Right(RectTransform part)=>part.anchoredPosition.x+part.rect.xMax;
+            Assert.That(Left(heart)+Right(value),Is.EqualTo(0).Within(.01f));
+            Assert.That(Right(heart),Is.LessThan(Left(track)));
+            Assert.That(Right(track),Is.LessThan(Left(value)));
+            Assert.That(Left(track)-Right(heart),Is.EqualTo(Left(value)-Right(track)).Within(.01f));
             Assert.That(bar.GetComponentsInChildren<TMP_Text>().Any(t=>t.raycastTarget),Is.False);
         }
 

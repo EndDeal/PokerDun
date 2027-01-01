@@ -21,8 +21,8 @@ namespace PokerDungeon.Presentation.Siege
             if (!shop)
             {
                 int remaining=reward ? _run.FreeEliteLeft : _run.FreeOpeningLeft;
-                string status=remaining==0 ? "이번 판 모두 사용" : !can ? "바꿀 유물이 부족해요" :
-                    reward ? $"이번 판 무료 {remaining}회 남음" : $"이번 판 {remaining}회 남음";
+                string status=remaining==0 ? "모두 사용함" : !can ? "남은 유물 부족" :
+                    reward ? $"무료 {remaining}회 남음" : $"{remaining}회 남음";
                 RewardButton(reward ? "보상 다시 뽑기" : "무료 다시 뽑기",status,
                     reward ? 355 : 290,88,108,FreeReroll,can);
                 return;
@@ -34,7 +34,7 @@ namespace PokerDungeon.Presentation.Siege
             bool available=FreePotionAvailable();
             string bag=full ? "가방 가득 참" : available ? $"가방 {_run.Potions}/{_data.PotionCapacity}" : "모두 품절";
             // Keep the free bottle next to the bag, away from both the paid stock and the mana reroll.
-            RewardButton("물약 1병 받기",left==0 ? "이번 판 수령 완료" : $"무료 {left}회 남음 · {bag}",
+            RewardButton("물약 1병 받기",left==0 ? "받기 완료" : $"무료 {left}회 남음 · {bag}",
                 582,816,94,ChooseFreePotion,available);
 
             void RewardButton(string title,string detail,int x,int y,int height,System.Action action,bool enabled)
@@ -78,7 +78,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!MobileOffersEnabled || _saleConfirm || !_run.IsMarket || !FreePotionAvailable()) return;
             var box=OpenBottlePanel("ChooseFreePotion",1410,710);
             Label(box,"무료 물약 1병 선택",705,62,1000,60,35,Gold,true);
-            Label(box,$"원하는 물약 아래 ‘받기’를 눌러 주세요.    가방 {_run.Potions}/{_data.PotionCapacity}",
+            Label(box,$"가방 {_run.Potions}/{_data.PotionCapacity}",
                 705,116,1210,46,25,White);
             int count=0;
             for (int i=0;i<SiegeRun.ShopPotionCount;i++)

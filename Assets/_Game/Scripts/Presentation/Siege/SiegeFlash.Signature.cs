@@ -9,6 +9,46 @@ namespace PokerDungeon.Presentation.Siege
         internal bool IsSignature => _kind is "h7" or "h8" or "h9" or "c7" or "c8" or "c9" or
             "d7" or "d8" or "d9" or "s7" or "s8" or "s9" or "chain";
 
+        internal bool Covers(Vector2 point) =>
+            (_b-new Vector2(point.x-800,450-point.y)).sqrMagnitude<64*64;
+
+        // Two mint fletchings launch from the ally and take on the skill colour near
+        // the recipient. Self casts get an inward pulse instead of a zero-length trail.
+        private void DrawSource(VertexHelper mesh,float t,Color ink)
+        {
+            if (t>=.55f || _kind=="chain") return;
+            float phase=Mathf.Clamp01(t*2.35f);
+            float alpha=Mathf.Clamp01((.55f-t)*6);
+            var mint=new Color(.39f,1,.79f,alpha);
+            var pearl=new Color(1,1,.85f,alpha);
+            var edge=new Color(.08f,.11f,.18f,alpha);
+            var delta=_b-_a;
+            float distance=delta.magnitude;
+            if (distance<54)
+            {
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var root=_a+new Vector2(side*(38-14*phase),-13+phase*18);
+                    var tip=root+new Vector2(-side*8,17);
+                    Facet(mesh,root,tip,12,edge,edge);
+                    Facet(mesh,root,tip,7,mint,pearl);
+                }
+                return;
+            }
+            var axis=delta/distance;
+            var cross=Vector2.Perpendicular(axis);
+            var lead=_a+axis*Mathf.Lerp(20,distance-12,phase*(2-phase));
+            var hue=Color.Lerp(mint,Fade(ink,alpha),phase);
+            for (int side=-1;side<=1;side+=2)
+            {
+                var tail=lead-axis*18+cross*(side*11);
+                Facet(mesh,tail,lead,12,edge,edge);
+                Facet(mesh,tail,lead,7,hue,pearl);
+                Pixel(mesh,tail-axis*7,5,mint);
+            }
+            Pixel(mesh,lead,6,pearl);
+        }
+
         private void DrawSignature(VertexHelper mesh,float t,Color ink)
         {
             // All strokes use the same graphic and material. No child objects per spark.
@@ -240,6 +280,7 @@ namespace PokerDungeon.Presentation.Siege
                     if (burst>0) Motes(_b,8,102,3);
                     break;
             }
+            DrawSource(mesh,t,ink);
             // An hourglass marks the primary target of a delayed attack.
             if (_kind is "h9" or "c7" or "d7")
             {

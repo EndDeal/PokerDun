@@ -48,6 +48,8 @@ namespace PokerDungeon.Application.Siege
         [DataMember(IsRequired = true)] public SiegeReviewUnit[] Allies { get; private set; }
         [DataMember(IsRequired = true)] public SiegeReviewUnit[] Enemies { get; private set; }
         [DataMember(IsRequired = true)] public int ElitePattern { get; private set; }
+        [DataMember(EmitDefaultValue = false)] public int VeteranPattern { get; private set; }
+        [DataMember(EmitDefaultValue = false)] public double AmbushHalfWidth { get; private set; }
         [DataMember(IsRequired = true)] public bool VolleyActive { get; private set; }
         [DataMember(IsRequired = true)] public int VolleyShooterId { get; private set; }
         [DataMember(IsRequired = true)] public int VolleyShieldId { get; private set; }
@@ -68,6 +70,8 @@ namespace PokerDungeon.Application.Siege
         {
             Wave = run.Wave;
             ElitePattern = run.ElitePattern;
+            VeteranPattern = run.VeteranPattern;
+            if (VeteranPattern == 30) AmbushHalfWidth = run.AmbushHalfWidth;
             VolleyActive = run.VolleyActive;
             VolleyShooterId = VolleyActive ? run.VolleyShooterId : 0;
             VolleyShieldId = VolleyActive ? run.VolleyShieldId : 0;
@@ -113,7 +117,8 @@ namespace PokerDungeon.Application.Siege
         internal void Finish(SiegeRun run)
         {
             Won = run.Survivors > 0;
-            OpeningFrozen = run.EliteStrikeState == -1 || run.VolleyState == -1;
+            OpeningFrozen = run.EliteStrikeState == -1 || run.VolleyState == -1 || run.AmbushCancelled;
+            if (VeteranPattern == 30) DangerHits = run.AmbushHits;
             Mana = run.Mana;
             Potions = run.BottleCount;
         }
@@ -124,6 +129,9 @@ namespace PokerDungeon.Application.Siege
                 StartPotions is < 0 or > 3 || Potions < 0 || Potions > StartPotions ||
                 Allies == null || Allies.Length > 4096 || Enemies == null || Enemies.Length > 4096 ||
                 ElitePattern != (Wave is 10 or 20 or 40 ? Wave : 0) ||
+                VeteranPattern != 0 && (VeteranPattern != Wave || Wave is not (20 or 30 or 40)) ||
+                (VeteranPattern == 30 ? !(AmbushHalfWidth > 0 && AmbushHalfWidth <= 128)
+                                      : AmbushHalfWidth != 0) ||
                 VolleyActive && Wave is not (15 or 25 or 35 or 45) ||
                 VolleyActive != (VolleyShooterId > 0) || VolleyActive != (VolleyShieldId > 0) ||
                 VolleyShooterId < 0 || VolleyShieldId < 0 || OpeningFrozen && DangerHits != 0) return false;

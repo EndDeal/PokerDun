@@ -21,9 +21,10 @@ namespace PokerDungeon.Tests.EditMode
         private static T Field<T>(SiegeRun run, string name) =>
             (T)typeof(SiegeRun).GetField(name, Private).GetValue(run);
 
-        private SiegeRun Draw(SiegePotion item, string[] hand = null)
+        private SiegeRun Draw(SiegePotion item, string[] hand = null, bool veterans = false)
         {
             var run = SiegeRun.Create(678, _json, null, 3).EnableAdventures();
+            if (veterans) run.EnableVeterans();
             run.Choose(run.Offer[0]);
             // Isolate the edit from the seeded deal. Real inventory paths are exercised below.
             var relics = Field<List<int>>(run, "_relics");
@@ -31,6 +32,106 @@ namespace PokerDungeon.Tests.EditMode
             Field<SiegePotion[]>(run, "_potions")[1] = item;
             typeof(SiegeRun).GetField("_hand", Private).SetValue(run, (hand ?? Hand).ToArray());
             return run;
+        }
+
+        [TestCase(SiegePotion.Glove, 0, 3)]
+        [TestCase(SiegePotion.Copy, 1, 0)]
+        [TestCase(SiegePotion.Redraw, 2, 0)]
+        [TestCase(SiegePotion.RedInk, 2, 0)]
+        [TestCase(SiegePotion.BlackInk, 3, 0)]
+        [TestCase(SiegePotion.Stone, 0, 1)]
+        [TestCase(SiegePotion.Oracle, 4, 1)]
+        [TestCase(SiegePotion.Joker, 2, 51)]
+        public void ForecastMatchesCommittedRelicPlanWithoutChangingRun(SiegePotion item, int target, int choice)
+        {
+            SiegeRun Fixture()
+            {
+                var run = Draw(item, veterans: true);
+                Field<List<int>>(run, "_relics").AddRange(new[] { 0, 1, 10, 15, 17, 29, 30 });
+                run.Reveal(-1);
+                return run;
+            }
+            var edit = Fixture();
+            var direct = Fixture();
+            var before = edit.CaptureProgress();
+            var original = edit.Summons.ToArray();
+            var sources = edit.SummonSources.ToArray();
+            var synergies = Enumerable.Range(0, 8).Select(edit.SynergyCount).ToArray();
+            Assert.That(edit.TryPreviewSummons(1, target, choice, out int rank, out var plan), Is.True);
+            for (int pass = 0; pass < 3; ++pass)
+                for (int candidate = -1; candidate <= 52; ++candidate)
+                    Assert.That(edit.TryPreviewSummons(1, target, candidate, out _, out _),
+                        Is.EqualTo(edit.CanUseSpecial(1, target, candidate)));
+            Assert.That(edit.CaptureProgress(), Is.EqualTo(before));
+            Assert.That(edit.Summons, Is.EqualTo(original));
+            Assert.That(edit.SummonSources, Is.EqualTo(sources));
+            Assert.That(Enumerable.Range(0, 8).Select(edit.SynergyCount), Is.EqualTo(synergies));
+            Assert.That(edit.Units.Count, Is.EqualTo(direct.Units.Count));
+            Assert.That(edit.MagicUses, Is.All.Zero);
+            Assert.That(edit.BestHandRank, Is.EqualTo(-1));
+            Assert.That(edit.SpecialRoyal, Is.False);
+            Assert.That(edit.UseSpecial(1, target, choice), Is.True);
+            Assert.That(edit.Rank, Is.EqualTo(rank));
+            Assert.That(edit.Summons, Is.EqualTo(plan));
+            Assert.That(edit.TryPreviewSummons(1, target, choice, out int invalid, out var empty), Is.False);
+            Assert.That(invalid, Is.EqualTo(-1));
+            Assert.That(empty, Is.Empty);
+            Assert.That(direct.UseSpecial(1, target, choice), Is.True);
+            edit.ConfirmSummon();
+            direct.ConfirmSummon();
+            Assert.That(edit.Summons, Is.EqualTo(plan));
+            Assert.That(edit.CaptureProgress(), Is.EqualTo(direct.CaptureProgress()));
+            Assert.That(edit.MagicUses.Sum(), Is.EqualTo(1));
+            Assert.That(edit.BestHandRank, Is.EqualTo(rank));
+        }
+
+        [Test]
+        public void MarketCardForecastSurvivesResumeBeforeAndAfterConsumption()
+        {
+            var run = SiegeRun.Create(26, _json).EnableAdventures().EnableVeterans();
+            run.Choose(run.Offer[0]);
+            for (int i = 1; i < 5; i++) { run.Reveal(-1); run.Fight(); run.Tick(120); }
+            Assert.That(run.ShopPotionAt(2), Is.EqualTo(SiegePotion.Redraw));
+            Assert.That(run.BuyPotion(2), Is.True);
+            run.Choose(-1);
+            run.Reveal(-1);
+            var before = run.CaptureProgress();
+            Assert.That(run.TryPreviewSummons(1, 3, 0, out int rank, out var plan), Is.True);
+            Assert.That(run.CaptureProgress(), Is.EqualTo(before));
+            Assert.That(SiegeRun.TryRestoreProgress(_json, before, out var resumed), Is.True);
+            Assert.That(resumed.UseSpecial(1, 3, 0), Is.True);
+            Assert.That(SiegeRun.TryRestoreProgress(_json, resumed.CaptureProgress(), out var edited), Is.True);
+            Assert.That(edited.Rank, Is.EqualTo(rank));
+            Assert.That(edited.Summons, Is.EqualTo(plan));
+            Assert.That(edited.TryPreviewSummons(1, 3, 0, out _, out _), Is.False);
+            Assert.That(edited.MagicUses.Sum(), Is.Zero);
+            edited.ConfirmSummon();
+            Assert.That(edited.MagicUses.Sum(), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void EffectCountersIncludeThisRoundAndExpireAtTheMerchant()
+        {
+            var run = Draw(SiegePotion.Stone);
+            void Set(string field, int value) => typeof(SiegeRun).GetField(field, Private).SetValue(run, value);
+            Set("_shopWave", 5);
+            Set("_shopPercent", -20);
+            foreach (string name in new[] { "_healTaxUntil", "_healLockUntil", "_sealUntil", "_curseUntil" })
+                Set(name, 4);
+            for (int wave = 3; wave <= 5; ++wave)
+            {
+                typeof(SiegeRun).GetProperty("Wave").SetValue(run, wave);
+                Assert.That(new[] { run.HealTaxRounds, run.HealLockRounds, run.SpecialSealRounds, run.AttackEffectRounds },
+                    Is.All.EqualTo(5 - wave));
+                Assert.That(run.NextMerchantWave, Is.EqualTo(wave < 5 ? 5 : 0));
+                Assert.That(run.NextMerchantModifier, Is.EqualTo(wave < 5 ? -20 : 0));
+                Assert.That(run.MerchantModifier, Is.EqualTo(wave < 5 ? 0 : -20));
+            }
+            Set("_coinWave", 5);
+            Assert.That(run.AttackEffectRounds, Is.EqualTo(1));
+            Set("_sealUntil", 51);
+            typeof(SiegeRun).GetProperty("Wave").SetValue(run, 50);
+            Assert.That(run.SpecialSealRounds, Is.EqualTo(1));
         }
 
         [TestCase(SiegePotion.Glove, 0, 3, "8s")]

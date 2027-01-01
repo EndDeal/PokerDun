@@ -7,7 +7,8 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private const string CosmeticKey="PokerDungeon.Siege.Cosmetics.v1";
-        private const int CosmeticOptions=SiegeAchievements.Count+1;
+        private const int LegacyOptions=13; // Unset plus the original twelve awards.
+        private const int ExtendedPair=1<<16;
         private int _cosmeticPreview=-1;
         private bool _cosmeticsLoaded, _cosmeticSaveFailed;
         private int EquippedTitle { get; set; } = -1;
@@ -27,7 +28,11 @@ namespace PokerDungeon.Presentation.Siege
             ("왕관 추적자","은빛 초승달","#86DCFF","#1D4775"),
             ("마왕성의 주인","마왕의 금고","#FFE181","#8B4122"),
             ("지옥의 길잡이","황혼의 모래시계","#AEB7FF","#37378A"),
-            ("지옥의 개척자","지옥의 왕관","#FFD572","#931A34")
+            ("지옥의 개척자","지옥의 왕관","#FFD572","#931A34"),
+            ("전선의 방패","청동 방패","#A7EED7","#17675E"),
+            ("불굴의 용사","불사조의 깃","#FFA883","#A43723"),
+            ("살아 있는 전설","꺼지지 않는 불","#FFE289","#754428"),
+            ("패의 지배자","오색 프리즘","#F2B6FF","#592496")
         };
 
         private static string CosmeticTitle(int id) => (uint)id<Regalia.Length ? Regalia[id].Title : "";
@@ -35,15 +40,18 @@ namespace PokerDungeon.Presentation.Siege
         {
             0 => "TornCard", 1 => "CodexBook", 2 => "Synergy4", 3 => "MerchantSeal",
             >=4 and <8 => Icon(40+id-4), 8 => "Synergy5", 9 => "Synergy7",
-            10 => "Synergy6", _ => Icon(9)
+            10 => "Synergy6", 11 => Icon(9), 12 => Icon(59), 13 => Icon(39),
+            14 => Icon(54), _ => Icon(30)
         };
 
         private static bool CanWear(int id,SiegeAchievements book) =>
             id==-1 || ((uint)id<SiegeAchievements.Count && book[id].Complete);
 
-        // Pack both choices into a single preference, with zero as the default for each.
-        // Never trust the preference to unlock an achievement in a fresh or restored codex.
-        private static int PackCosmetics(int title,int back) => (title+1)*CosmeticOptions+back+1;
+        // Keep all 169 old codes. New combinations use two independent bytes so adding
+        // a future reward cannot change the meaning of a saved title or back.
+        private static int PackCosmetics(int title,int back) =>
+            title+1<LegacyOptions && back+1<LegacyOptions ? (title+1)*LegacyOptions+back+1 :
+            ExtendedPair | ((title+1)<<8) | (back+1);
 
         private void LoadCosmetics()
         {
@@ -54,8 +62,17 @@ namespace PokerDungeon.Presentation.Siege
 
         private void RestoreCosmetics(int saved)
         {
-            if ((uint)saved>=CosmeticOptions*CosmeticOptions) saved=0;
-            int title=saved/CosmeticOptions-1, back=saved%CosmeticOptions-1;
+            int title=-1, back=-1;
+            if ((uint)saved<LegacyOptions*LegacyOptions)
+            {
+                title=saved/LegacyOptions-1;
+                back=saved%LegacyOptions-1;
+            }
+            else if ((saved>>16)==1)
+            {
+                title=((saved>>8)&255)-1;
+                back=(saved&255)-1;
+            }
             var book=new SiegeAchievements(_codex,_data);
             EquippedTitle=CanWear(title,book) ? title : -1;
             EquippedBack=CanWear(back,book) ? back : -1;
@@ -141,8 +158,8 @@ namespace PokerDungeon.Presentation.Siege
             ArchiveRule(_detail,377,216,190);
             Label(_detail,"카드 뒷면",377,252,231,44,23,Lilac);
             Label(_detail,reward.Back,377,296,256,56,28,White).name="RewardBack";
-            string hint=_cosmeticSaveFailed ? "저장하지 못했어요. 다시 시도해 주세요" :
-                unlocked ? "칭호와 뒷면을 따로 장착할 수 있어요" : "업적을 달성하면 두 보상이 열려요";
+            string hint=_cosmeticSaveFailed ? "저장 실패   다시 시도해 주세요" :
+                unlocked ? "칭호와 뒷면은 따로 장착 가능" : "업적 달성 시 해금";
             Label(_detail,hint,270,369,492,46,23,_cosmeticSaveFailed ? "#FFACA2" :
                 unlocked ? AchievementGreen : Gold).name="RewardHint";
             ButtonAt(_detail,title ? "칭호 해제" : "칭호 장착",149,439,226,84,

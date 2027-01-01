@@ -13,9 +13,9 @@ namespace PokerDungeon.Presentation.Siege
     {
         private int _battleStart;
         private TextMeshProUGUI _income, _stage;
-        private TextMeshProUGUI _survivorCount, _armyPercent;
+        private TextMeshProUGUI _armyPercent;
         private RectTransform _armyHealth, _manaTitle, _manaCrystal;
-        private int _shownSurvivors, _shownHealth, _shownMana, _shownGain;
+        private int _shownHealth, _shownMana, _shownGain;
         private bool _shownPause, _shownCrown;
         private readonly RectTransform[] _bars = new RectTransform[5];
         private readonly int[] _current = new int[5], _maximum = new int[5];
@@ -23,10 +23,10 @@ namespace PokerDungeon.Presentation.Siege
 
         private static string Icon(int id) => "Relics/"+(id is >=40 and <=43 ? "Suit"+(id-40) : id.ToString());
 
-        private RectTransform Gauge(RectTransform p,float x,float y,float width,string color)
+        private RectTransform Gauge(RectTransform p,float x,float y,float width,string color,float height=10)
         {
-            var track = Pic(p,null,x,y,width,10,"#0C0A15");
-            var bar = Pic(track,null,width/2,5,width,9,color);
+            var track = Pic(p,null,x,y,width,height,"#0C0A15");
+            var bar = Pic(track,null,width/2,height/2,width,height-1,color);
             bar.pivot = new Vector2(0,.5f);
             bar.anchoredPosition = new Vector2(-width/2,0);
             return bar;
@@ -54,7 +54,7 @@ namespace PokerDungeon.Presentation.Siege
             value.alignment=TextAlignmentOptions.Midline;
             CenterMana(value);
             var hit=Pic(purse,null,125,27,250,54,"#00000001");
-            Tip(hit,()=>"마력\n적을 쓰러뜨리거나 유물로 얻어요.\n상점, 종족 강화, 전체 회복에 써요.");
+            Tip(hit,()=>"마력\n적을 쓰러뜨리거나 유물로 얻어요.\n구매, 강화, 회복에 써요.");
             return value;
         }
 
@@ -231,14 +231,13 @@ namespace PokerDungeon.Presentation.Siege
             var round=Crest(bar,800,BeltY,572,height,Inlay.Round);
             Crest(bar,1268,BeltY,274,height,Inlay.Purse);
             Crest(bar,1543,BeltY,76,height,Inlay.Gear);
-            _survivorCount=Label(army,"",117,23,216,36,25,"#A4F3D0");
-            _survivorCount.name="Survivors";
-            Label(army,"♥",27,55,31,34,27,Tints[0]).name="ArmyHeart";
-            _armyHealth=Gauge(army,100,55,112,"#76EDB2");
+            const float healthY=height*.5f;
+            Label(army,"♥",28,healthY,34,40,30,Tints[0]).name="ArmyHeart";
+            _armyHealth=Gauge(army,100,healthY,102,"#76EDB2",14);
             _armyHealth.name="ArmyHealth";
-            _armyPercent=Label(army,"",192,55,65,35,22,White);
+            _armyPercent=Label(army,"",189,healthY,68,40,24,White);
             _armyPercent.name="ArmyPercent";
-            _shownSurvivors=_shownHealth=-1;
+            _shownHealth=-1;
             _shownMana=_run.Mana;
             _shownGain=0;
             _shownPause=_shownCrown=false;
@@ -318,17 +317,16 @@ namespace PokerDungeon.Presentation.Siege
                 _mana.text=_shownMana.ToString();
                 CenterMana(_mana);
             }
-            // Count survivors and sum their health together. Dead units no longer dilute the bar.
+            // Only living allies contribute to both sides of the health ratio.
             bool preparing=_run.Phase=="prepare";
             if (preparing)
                 for (int i=0;i<4;i++) _current[i]=_maximum[i]=0;
-            int living=0, hp=0, max=0;
+            int hp=0, max=0;
             var units=_run.Units;
             for (int i=0;i<units.Count;i++)
             {
                 var unit=units[i];
                 if (!unit.Ally || unit.Hp<=0) continue;
-                living++;
                 hp+=unit.Hp;
                 max+=unit.MaxHp;
                 if (!preparing) continue;
@@ -345,11 +343,6 @@ namespace PokerDungeon.Presentation.Siege
             {
                 _shownHealth=percent;
                 _armyPercent.SetText("{0}%",percent);
-            }
-            if (_shownSurvivors!=living)
-            {
-                _shownSurvivors=living;
-                _survivorCount.SetText("아군 {0}마리",living);
             }
             if (_run.Phase=="battle")
             {

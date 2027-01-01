@@ -32,6 +32,7 @@ namespace PokerDungeon.Presentation.Siege
         private Image _hero;
         private Flipbook _heroSeal, _spawn;
         private RectTransform _stageSeal, _conjureFloor, _announcement;
+        private RectTransform _arrivalCrest;
         private RectTransform _previewPanel;
         private CanvasGroup _captionFade, _rosterFade, _sealFade, _floorFade;
         private float _featuredSize, _arrivalStart, _summonAt;
@@ -102,6 +103,7 @@ namespace PokerDungeon.Presentation.Siege
             Halo(floor,0,-6,width*1.27f,width*.45f,"#FFF3B5CF");
             _heroSeal=ClipAt(floor,"Portal",0,-width*.048f,width);
             _spawn=ClipAt(floor,"Spawn",0,-_featuredSize*.22f,_featuredSize);
+            if (_run.Rank>=7) BuildArrivalCrest(floor,_run.Rank);
             int count=5+rank*2;
             for(int i=0;i<count;i++)
             {
@@ -115,6 +117,34 @@ namespace PokerDungeon.Presentation.Siege
             _hero.sprite=_featured.Frames[0];
             _featured.Figure.enabled=false;
             _featured.Track.gameObject.SetActive(false);
+        }
+
+        // Draw under the field, health bars and coach. Ascension by relic alone
+        // never changes the hand's heraldry. The existing portal owns the fade.
+        private void BuildArrivalCrest(RectTransform floor,int rank)
+        {
+            bool royal=rank==9;
+            _arrivalCrest=Node(floor,royal ? "RoyalCrest" : "HandCrest"+rank,0,0,0,0);
+            string trim=royal ? Gold : RankColor(rank);
+            if (royal)
+            {
+                SiegeInlay.Place(_arrivalCrest,SiegeInlay.Motif.Crown,0,0,470,106,Color.white);
+                Halo(_arrivalCrest,0,0,150,92,Gold+"84");
+                Pic(_arrivalCrest,Icon(9),0,0,72,72);
+            }
+            // Four different suits for quads, a five-stone diadem of one suit for a flush.
+            int count=rank==7 ? 4 : 5;
+            for (int i=0;i<count;i++)
+            {
+                float p=i-(count-1)*.5f;
+                int suit=rank==7 ? i : Suits.IndexOf(_run.SummonCards[0][1]);
+                float x=p*(royal ? 54 : 48), y=13*p*p-(royal ? 62 : 0);
+                float side=royal ? 25 : 29;
+                var gem=Pic(_arrivalCrest,null,x,y,side,side,trim);
+                gem.localRotation=Quaternion.Euler(0,0,45);
+                Pic(gem,null,side/2,side/2,side-4,side-4,"#24182E");
+                Pic(_arrivalCrest,"Relics/Suit"+suit,x,y,side,side);
+            }
         }
 
         // Share the portal's lifetime and fade. Leave the field clear if a bar or warning needs it.
@@ -287,7 +317,9 @@ namespace PokerDungeon.Presentation.Siege
                 if (_sound && (beat==0 || seal || hit-beat*.31f<.19f))
                 {
                     if (beat == 0) Fx("Hand" + _run.Rank, .27f, true);
-                    else Fx(seal ? "Seal" : "Proc", .21f, true);
+                    else if (seal) Fx("Seal", .21f, true);
+                    else if (_run.Rank==9) Fx("Crown", .16f, true);
+                    else Fx(_run.Rank==8 ? "ProcAlt" : "Proc", .21f, true);
                     _nextRevealSound=elapsed+.21f;
                     Duck(.33f);
                 }
@@ -436,6 +468,12 @@ namespace PokerDungeon.Presentation.Siege
                 return;
             }
             float summon=Mathf.Clamp01(ageOfStar/(hold*.85f));
+            if (_arrivalCrest)
+            {
+                float rise=Mathf.SmoothStep(0,1,ageOfStar/.32f);
+                _arrivalCrest.anchoredPosition=Vector2.up*(_featuredSize-16+rise*28);
+                _arrivalCrest.localScale=Vector3.one*(.72f+.28f*rise);
+            }
             _heroSeal.Sample(ageOfStar/.35f);
             _spawn.Sample(summon);
             _spawn.View.enabled=summon<1;
@@ -490,6 +528,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             _portraits.Clear();
             _featured=null;
+            _arrivalCrest=null;
             _announcement=null;
             _relicRoster=null;
             _burst=null;

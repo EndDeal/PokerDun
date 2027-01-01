@@ -437,6 +437,7 @@ namespace PokerDungeon.Application.Siege
         {
             var visible = _cards;
             Phase = "prepare";
+            ConfirmHandRecord();
             int greed = SynergyCount(7);
             if (greed >= 2)
             {

@@ -13,6 +13,8 @@ namespace PokerDungeon.Presentation.Siege
             public Vector2 LastPosition;
             public float Clock, Time, Stride, Travel, StepLength, Speed, SampleTime;
             public bool Flying, Heavy, Bounding, Ranged, Charging;
+            public float BraceUntil, BraceReady;
+            public Sprite BracePose;
         }
 
         private BodyMotion StartMotion(SiegeUnit unit)
@@ -151,9 +153,17 @@ namespace PokerDungeon.Presentation.Siege
             offset.x*=facing*(attacking || casting || m.Travel>.15f ? scale : 1);
             offset.y*=scale;
             if (frozen) tint=new Color(.49f,.89f,1f);
-            if (actor.HitUntil>_fxTime)
+            if (inBattle && actor.HitUntil>_fxTime)
             {
-                float t=Mathf.Clamp01(1-(actor.HitUntil-_fxTime)/ImpactSeconds);
+                // Only the struck body holds its contact frame. Keep sampling the real gait,
+                // so moving, attacking or freezing during the beat never queues lost time.
+                bool braced=m.BraceUntil>_fxTime && !frozen && !casting;
+                if (braced)
+                {
+                    pose=m.BracePose;
+                    offset=Vector2.zero;
+                }
+                float t=braced ? 0 : Mathf.Clamp01(1-(actor.HitUntil-_fxTime)/ImpactSeconds);
                 float release=m.Heavy ? .52f : .68f;
                 float recoil=1-Mathf.Clamp01(t/release);
                 float settle=Mathf.InverseLerp(release,1,t);
@@ -165,6 +175,7 @@ namespace PokerDungeon.Presentation.Siege
                     offset.y+=kick*hit*(m.Flying ? .55f : m.Heavy ? .10f : .33f);
                 }
                 tint=Color.Lerp(tint,new Color32(255,145,123,255),Mathf.Max(0,1-t*2));
+                if (braced) tint=new Color32(255,205,144,255);
             }
             // Only move the body. The shadow, health bar, pointer target and placement mark stay put.
             offset.x=Mathf.Round(offset.x);

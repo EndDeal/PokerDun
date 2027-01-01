@@ -42,7 +42,41 @@ namespace PokerDungeon.Presentation.Siege
         private RectTransform _tracks;
         private float _sortAt;
         private Sprite _shadow;
-        private readonly List<RectTransform> _floatingText = new();
+        private readonly List<RectTransform> _floatingText = new(14);
+        private bool _denseFight, _lanesReady;
+        // One 32-bit vertical mask per 32 px column, built lazily only on crowded hit frames.
+        private readonly uint[] _occupiedLanes=new uint[50];
+
+        private static uint LaneMask(float top,float bottom)
+        {
+            int first=Mathf.Clamp(Mathf.FloorToInt(top/32),0,31);
+            int last=Mathf.Clamp(Mathf.FloorToInt(bottom/32),0,31);
+            return (uint.MaxValue<<first) & (uint.MaxValue>>(31-last));
+        }
+
+        private bool AcrossFighters(float x,float y,float width,bool critical)
+        {
+            if (!_lanesReady)
+            {
+                System.Array.Clear(_occupiedLanes,0,_occupiedLanes.Length);
+                foreach (var a in _actors)
+                {
+                    if (a.Unit.Hp<=0) continue;
+                    float barY=450-a.BarPoint.y;
+                    uint body=LaneMask(a.Point.y-VisibleHeight(a),a.Point.y+10) | LaneMask(barY-4,barY+4);
+                    int left=Mathf.Clamp((int)((a.Point.x-30)/32),0,49);
+                    int right=Mathf.Clamp((int)((a.Point.x+30)/32),0,49);
+                    for (int i=left;i<=right;i++) _occupiedLanes[i]|=body;
+                }
+                _lanesReady=true;
+            }
+            uint path=LaneMask(y-(critical ? 94 : 72),y+(critical ? 42 : 31));
+            int start=Mathf.Clamp((int)((x-width*.59f-8)/32),0,49);
+            int end=Mathf.Clamp((int)((x+width*.59f+8)/32),0,49);
+            for(int i=start;i<=end;i++)
+                if ((_occupiedLanes[i]&path)!=0) return true;
+            return false;
+        }
 
         // Reserve the path up to the label's peak (41 or 52 units), including its scale pulse.
         private static bool CrossesSkillLabel(Vector2 gap,float width,bool critical) =>
@@ -74,7 +108,7 @@ namespace PokerDungeon.Presentation.Siege
                 var other=_floatingText[i];
                 if (!other) { _floatingText.RemoveAt(i); continue; }
                 var gap=other.anchoredPosition-at;
-                if (Mathf.Abs(gap.x)<(width+other.sizeDelta.x)*.5f+10 && Mathf.Abs(gap.y)<59)
+                if (Mathf.Abs(gap.x)<(width+other.sizeDelta.x)*.5f+10 && Mathf.Abs(gap.y)<(_denseFight ? 84 : 59))
                     return true;
             }
             return _floatingText.Count>=(priority ? 14 : 10);
@@ -238,10 +272,11 @@ namespace PokerDungeon.Presentation.Siege
 
         private void DamageNumber(SiegeUnit unit,float x,float y,int diff,bool critical=false)
         {
+            if (_denseFight && _numbers.Count>=(critical ? 6 : 4)) return;
             int side=unit.Ally ? -1 : 1;
             int width=(critical ? 150 : 86)+(diff>=1000 || diff<=-1000 ? 20 : 0);
             float ceiling=(_eliteStrike && _eliteStrike.gameObject.activeSelf || _bossSign && _bossSign.gameObject.activeSelf)
-                ? 293 : 222;
+                ? (_denseFight ? 300 : 293) : _denseFight ? 236 : 222;
             bool found=false;
             Vector2 best=default;
             for (int i=0;i<12;i++)
@@ -252,6 +287,22 @@ namespace PokerDungeon.Presentation.Siege
                 if (critical) direction=i%2==0 ? side : -side;
                 float left=Mathf.Clamp(x+direction*offset,width/2+10,1590-width/2);
                 float top=Mathf.Clamp(y-(critical ? 82+62*(i%6/2) : 68*(i/3)),ceiling,762);
+                if (_denseFight)
+                {
+                    // Try the nearest open lane above a congested row. Never use the fallback
+                    // over a face, or float through either portrait rail or the relic strip.
+                    left=Mathf.Clamp(left,185+width*.6f,1490-width*.6f);
+                    if (i>=10)
+                    {
+                        left=Mathf.Clamp(x+(i==10 ? 0 : side*104),185+width*.6f,1490-width*.6f);
+                        top=ceiling;
+                    }
+                    if (AcrossFighters(left,top,width,critical) || TextWouldOverlap(left,top,width,critical))
+                        continue;
+                    best=new Vector2(left-800,450-top);
+                    found=true;
+                    break;
+                }
                 if (critical && i==0)
                 {
                     // Give a new critical hit the closest slot ahead of an ordinary damage number.
@@ -478,6 +529,12 @@ namespace PokerDungeon.Presentation.Siege
                 shadow.GetComponent<Image>().sprite=Footprint();
                 var aura=unit.Ally ? GradeAura(shadow,size,UnitGrade(unit.Key)) :
                     unit.Key=="king" && _run.Wave is 30 or 50 ? GradeAura(shadow,size,_run.Wave==30 ? 4 : 6) : null;
+                int tier=unit.Ally ? SiegeCombatTrim.SurvivalTier(unit.Survived) : 0;
+                if (tier>0)
+                {
+                    var badge=Node(aura,"Survival",0,0,size,size);
+                    badge.gameObject.AddComponent<SiegeCombatTrim>().Survival(tier,_run.Units.Count>=40);
+                }
                 var body = Pic(root,key,size/2,size/2,size,size,"#FFFFFF",0);
                 body.anchorMin=body.anchorMax=body.pivot=new Vector2(.5f,0);
                 body.anchoredPosition=Vector2.zero;
@@ -520,12 +577,12 @@ namespace PokerDungeon.Presentation.Siege
             if (u.Id==_run.VolleyShooterId)
             {
                 race="사수";
-                special="후열 사격  ·  첫 발은 붉은 띠를 관통";
+                special="첫 화살이 붉은 띠를 관통";
             }
             if (u.Id==_run.VolleyShieldId)
             {
                 race="사수 호위";
-                special="방패를 들고 사수 앞에서 전진";
+                special="사수 앞에서 전진";
             }
             string origin = u.SummonRelicId==RainbowLens ? " (렌즈 승급)" :
                 u.SummonRelicId==1 ? " (복제)" :
@@ -533,6 +590,11 @@ namespace PokerDungeon.Presentation.Siege
             int grade=u.Ally ? UnitGrade(u.Key) : -1;
             string color=u.Ally ? GradeColors[grade] : Gold;
             string rarity=u.Ally ? $"<color={color}>{Grades[grade]}</color>  " : "";
+            if (u.Ally && u.Survived>0)
+            {
+                string metal=u.Survived>=20 ? "#FFDA77" : u.Survived>=10 ? "#C5EDFF" : "#ABF3CD";
+                detail+=$"\n<color={metal}><size=87%>{u.Survived}라운드 생존</size></color>";
+            }
             // Leave room for a copied dragon's name and four-digit HP on a narrow touch tooltip.
             int statSize=u.MaxHp>=1000 ? 87 : 94;
             double attack=u.Attack*(u.Clan==0 ? 1+_run.RedMoonAttackPercent/100.0 : 1);
@@ -572,6 +634,8 @@ namespace PokerDungeon.Presentation.Siege
                 a.Point=a.GroundPoint=p;
                 if (u.Hp>0) points[count++]=new FootPoint { X=p.x,Y=p.y,Ally=u.Ally };
             }
+            _denseFight=_run.Phase=="battle" && count>=40;
+            _lanesReady=false;
             if (_run.Phase!="battle") return;
             float spread=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.06f,.42f,_clock-_formationClock));
             if (spread<=0) return;
@@ -680,24 +744,26 @@ namespace PokerDungeon.Presentation.Siege
             ShowEliteFloor(_formationDirty);
             _formationDirty=false;
             float motionScale=Mathf.Lerp(1f,.58f,Mathf.InverseLerp(15,42,_actors.Count));
-            int order=0;
+            // Resolve all bar offsets before the first number reserves a lane. A displaced
+            // bar can sit above or below its unit when many front liners pile up.
+            if (project)
+                for (int i=0;i<_actors.Count;i++)
+                {
+                    var actor=_actors[i];
+                    if (actor.Health<=0 && actor.Unit.Hp<=0) continue;
+                    var point=CanvasPoint(actor.Point);
+                    actor.Root.anchoredPosition=point+Vector2.up*(actor.Root.sizeDelta.x*.5f);
+                    actor.BarPoint=PlaceTrack(i,point+Vector2.down*5);
+                    actor.Track.anchoredPosition=actor.BarPoint;
+                }
             foreach (var a in _actors)
             {
                 var u = a.Unit;
-                if (a.Health <= 0 && u.Hp<=0) {order++; continue;}
-                float x = a.Point.x;
-                float y = a.Point.y;
-                float size = a.Root.sizeDelta.x;
-                if(project)
-                {
-                    a.Root.anchoredPosition = new Vector2(x-800,450-y+size/2);
-                    var anchor=new Vector2(x-800,450-y-5);
-                    a.BarPoint=PlaceTrack(order,anchor);
-                    a.Track.anchoredPosition=a.BarPoint;
-                }
-                order++;
+                if (a.Health <= 0 && u.Hp<=0) continue;
+                float size=a.Root.sizeDelta.x;
                 if (a.Health != u.Hp)
                 {
+                    float x=a.Point.x, y=a.Point.y;
                     int diff = Mathf.Max(0,u.Hp)-a.Health;
                     if(diff>0 && inBattle && u.Ally && a.Health>0) a.Bar.ShowHeal(_fxTime);
                     if(diff<0 && inBattle)

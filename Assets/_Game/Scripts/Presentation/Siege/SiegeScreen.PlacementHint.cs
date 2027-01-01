@@ -36,7 +36,8 @@ namespace PokerDungeon.Presentation.Siege
             _placementOrigin.anchoredPosition=CanvasPoint(held.Point);
             _placementOrigin.localScale=held.Point.y<238 ? new Vector3(1,-1,1) : Vector3.one;
             string word=!valid ? "배치 불가" : exposed ? "피격 위험" :
-                _run.VolleyActive ? "첫 사격 회피" : OpeningPattern!=0 ? "검기 회피" : "배치 가능";
+                _run.VolleyActive ? "첫 사격 회피" : _run.VeteranPattern==30 ? "기습 회피" :
+                _run.VeteranPattern==40 ? "낙뢰 회피" : OpeningPattern!=0 ? "검기 회피" : "배치 가능";
             if (_placementWord.text!=word)
             {
                 Color32 tone=!valid ? new Color32(255,139,161,255) :

@@ -23,6 +23,20 @@ namespace PokerDungeon.Presentation.Siege
             _codex = _codexStore?.Load() ?? new SiegeCodex();
         }
 
+        private void RecordCareer(SiegeRecord record)
+        {
+            if (!_codex.RecordCareer(record)) return;
+            _profileDirty = true;
+            QueueProfile();
+        }
+
+        private void RecoverCareer()
+        {
+            if (!_codex.RecoverCareer(_history.Records)) return;
+            _profileDirty = true;
+            QueueProfile();
+        }
+
         private void RecordDiscoveries()
         {
             if (Practice) return;
@@ -88,7 +102,7 @@ namespace PokerDungeon.Presentation.Siege
         private void InterruptTouches()
         {
             if (!_root) return;
-            if (DraggingArmy) CloseFormation();
+            if (DraggingArmy || _selectedAllies.Count>0) CloseFormation();
             if (_tip && _getTip!=null) HideTip();
             foreach (var button in _root.GetComponentsInChildren<SiegeButton>())
                 if (button.CancelPress()) TraceState("cancel "+button.name);

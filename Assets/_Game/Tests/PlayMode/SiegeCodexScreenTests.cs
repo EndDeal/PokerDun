@@ -185,7 +185,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return FirstPage("유물");
             yield return Select(26);
             CheckHidden("26");
-            Assert.That(Text(Detail), Does.Contain("6 / 6").And.Contain("상점에서 나와요"));
+            Assert.That(Text(Detail), Does.Contain("6 / 6").And.Contain("시작 유물 · 엘리트 보상 · 보부상"));
             yield return Capture("SpringUnlocked");
             yield return Select(28);
             CheckHidden("28");

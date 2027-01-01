@@ -9,12 +9,13 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private const string AchievementGreen = "#A8F2D6";
-        private static readonly string[] AchievementChapters = { "발견", "종족", "전투" };
+        private static readonly string[] AchievementChapters = { "발견", "종족", "전투", "위업" };
         private static readonly string[] AchievementNames =
         {
             "첫 계약", "마물 연구가", "왕국의 정찰자", "유물 감정사",
             "무리의 우두머리", "망자의 지휘관", "강철 수호자", "심연의 칼날",
-            "성왕의 대적자", "마왕성의 주인", "지옥의 문지기", "지옥의 개척자"
+            "성왕의 대적자", "마왕성의 주인", "지옥의 문지기", "지옥의 개척자",
+            "첫 고비를 넘어", "꺾이지 않는 깃발", "마왕군의 전설", "내 손으로 만든 로열"
         };
 
         private static string AchievementGoal(int i) => i switch
@@ -27,7 +28,9 @@ namespace PokerDungeon.Presentation.Siege
             8 => "엘리트와 중간·최종 보스 만나기",
             9 => "쉬움 50라운드 승리",
             10 => "쉬움부터 어려움까지 승리",
-            _ => "지옥 10까지 난이도 해금"
+            11 => "지옥 10까지 난이도 해금",
+            12 or 13 or 14 => $"한 마리로 {(i-11)*10}라운드 연속 생존",
+            _ => "특수 카드로 로열 플러시 완성"
         };
 
         private void CodexChapters(RectTransform page, SiegeAchievements achievements)
@@ -41,14 +44,16 @@ namespace PokerDungeon.Presentation.Siege
                     0 => new Progress(_codex.DiscoveredMonsters,Monsters.Length),
                     1 => new Progress(_codex.DiscoveredInvaders,Invaders.Length),
                     2 => new Progress(_codex.DiscoveredRelics,Names.Length),
-                    _ => new Progress(achievements.Completed,SiegeAchievements.Count)
+                    3 => new Progress(achievements.Completed,SiegeAchievements.Count),
+                    4 => new Progress(_codex.Career.UsedCards,SiegeCareer.CardCount),
+                    _ => new Progress(_codex.Career.VisitedEvents,SiegeRun.EncounterCount)
                 };
-                var item=Pic(page,null,388+i*257,76,247,84,active ? "#513952" : "#32243F");
+                var item=Pic(page,null,349+i*172,76,164,84,active ? "#513952" : "#32243F");
                 Click(item,Sections[i],()=>{ _section=tab; SetFilter(-1,-1); });
-                Label(item,Sections[i],123,23,230,39,27,active ? Gold : White);
-                Label(item,$"{progress.Value} / {progress.Goal}    {progress.Percent}%",123,59,231,34,23,
+                Label(item,Sections[i],82,23,156,39,27,active ? Gold : White);
+                Label(item,$"{progress.Value} / {progress.Goal}  {progress.Percent}%",82,59,156,34,21,
                     progress.Complete ? AchievementGreen : active ? Gold : Lilac).name="Collection"+i;
-                if (active) Pic(item,null,123,82,242,4,Gold);
+                if (active) Pic(item,null,82,82,160,4,Gold);
             }
         }
 
@@ -57,7 +62,7 @@ namespace PokerDungeon.Presentation.Siege
             for (int i=0; i<AchievementChapters.Length; i++)
             {
                 int chapter=i;
-                ChapterButton(_slots,AchievementChapters[i],150+291*i,46,279,68,i==_page,
+                ChapterButton(_slots,AchievementChapters[i],111+220*i,46,210,68,i==_page,
                     ()=>TurnPage(chapter-_page),Gold,26);
             }
             for (int i=0; i<PageSize; i++)
@@ -108,9 +113,9 @@ namespace PokerDungeon.Presentation.Siege
             Label(_detail,"유물 해금",270,45,202,48,30,Gold);
             int unlocked=achievements.DiscoveryUnlocks;
             int total=_data.DiscoveryRelics.Length;
-            Label(_detail,$"발견으로 해금   {unlocked} / {total}",270,88,466,38,25);
+            Label(_detail,$"발견 보상   {unlocked} / {total}",270,88,466,38,25);
             if (achievements.NextGoal==0)
-                Label(_detail,"발견 조건을 모두 채웠어요",270,174,462,62,26,AchievementGreen).name="NextGoal";
+                Label(_detail,"발견 보상 모두 해금",270,174,462,62,26,AchievementGreen).name="NextGoal";
             else
             {
                 int goal=achievements.NextGoal;
@@ -140,7 +145,7 @@ namespace PokerDungeon.Presentation.Siege
                     progress.Complete ? AchievementGreen : White).name="TraitGoal"+i;
                 Label(row,">",451,33,34,44,23,Gold);
             }
-            Label(_detail,"해금한 유물은 다음 판부터 등장합니다",270,634,488,44,22,Lilac).name="RelicGoalHint";
+            Label(_detail,"새 유물은 다음 판부터 등장",270,634,488,44,22,Lilac).name="RelicGoalHint";
         }
 
         private void OpenRelicGoal(int id)

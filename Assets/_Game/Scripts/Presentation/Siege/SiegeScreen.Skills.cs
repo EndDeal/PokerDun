@@ -16,11 +16,13 @@ namespace PokerDungeon.Presentation.Siege
         private readonly List<SiegeFlash> _flashes = new();
 
         private float _nextGuardSound;
+        private float _nextCrowdShield;
         private Actor _signatureSource;
         private Vector2 _signatureImpact;
         private RectTransform _signatureBadge;
 
         private const float ImpactSeconds=.17f;
+        private const float BraceSeconds=.055f;
 
         private void RegisterImpact(Actor target,float x,float y,float size,int damage)
         {
@@ -31,8 +33,18 @@ namespace PokerDungeon.Presentation.Siege
             if (dense) force*=.76f;
             if (target.Unit.Key=="king") force*=.58f;
             // Never displace the actor root, the inspection target or its health bar.
-            target.HitUntil=_fxTime+ImpactSeconds;
-            target.HitStrength=force;
+            ref var motion=ref target.Motion;
+            bool final=target.Unit.Hp<=0;
+            if (heavy && !final && _fxTime>=motion.BraceReady &&
+                (target.Unit.Ally || _run.FrostSecondsLeft<=0) &&
+                (target.Unit.Key!="king" || _run.BossTelegraph==null))
+            {
+                motion.BracePose=target.Figure.sprite;
+                motion.BraceUntil=_fxTime+BraceSeconds;
+                motion.BraceReady=_fxTime+.32f;
+            }
+            target.HitUntil=Mathf.Max(motion.BraceUntil,_fxTime)+ImpactSeconds;
+            target.HitStrength=motion.BraceUntil>_fxTime ? Mathf.Max(force,target.HitStrength) : force;
             if (!_hitSparks)
             {
                 var plane=Layer("HitSparks");
@@ -42,7 +54,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             float side=target.Unit.Ally ? -1 : 1;
             var point=new Vector2(x-800-side*size*.12f,450-y+size*.46f);
-            _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense,target.Unit.Hp<=0);
+            _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense,final);
         }
 
         private void Guard(Actor target)
@@ -53,6 +65,11 @@ namespace PokerDungeon.Presentation.Siege
             {
                 CombatSound(_accentIndex++%2 == 0 ? "Guard" : "GuardAlt", .105f);
                 _nextGuardSound=Time.unscaledTime+.23f;
+            }
+            if (_denseFight)
+            {
+                if (_fxTime<_nextCrowdShield) return;
+                _nextCrowdShield=_fxTime+.22f;
             }
             int size=_desktop ? 40 : 50;
             float x=Mathf.Clamp(target.Point.x-target.Root.sizeDelta.x*.38f,45,1555);
@@ -101,8 +118,12 @@ namespace PokerDungeon.Presentation.Siege
             _signatureImpact=SkillPoint(target);
             int active=0;
             foreach (var flash in _flashes)
-                if (flash && flash.gameObject.activeSelf && flash.IsSignature) active++;
-            if (active>=(_actors.Count>20 ? 3 : 5)) { _signatureImpact=default; return; }
+                if (flash && flash.gameObject.activeSelf && flash.IsSignature)
+                {
+                    if (_denseFight && flash.Covers(_signatureImpact)) { _signatureImpact=default; return; }
+                    active++;
+                }
+            if (active>=(_denseFight ? 2 : _actors.Count>20 ? 3 : 5)) { _signatureImpact=default; return; }
             var key=source.Unit.Key;
             string tint=SignatureTint(key);
             var start=SkillPoint(source);
@@ -113,9 +134,10 @@ namespace PokerDungeon.Presentation.Siege
             float ceiling=(_eliteStrike && _eliteStrike.gameObject.activeSelf || _bossSign && _bossSign.gameObject.activeSelf) ? 264 : 211;
             float y=Mathf.Clamp(source.Point.y-source.Root.sizeDelta.y-58,ceiling,620);
             // Move above the back row in crowded fights. Do not cover the top boss timer.
-            foreach (var other in _actors)
-                if (other.Unit.Hp>0 && Mathf.Abs(other.Point.x-x)<195 && other.Point.y>y-45)
-                    y=Mathf.Max(ceiling,Mathf.Min(y,other.Point.y-other.Root.sizeDelta.y-47));
+            if (!_denseFight)
+                foreach (var other in _actors)
+                    if (other.Unit.Hp>0 && Mathf.Abs(other.Point.x-x)<195 && other.Point.y>y-45)
+                        y=Mathf.Max(ceiling,Mathf.Min(y,other.Point.y-other.Root.sizeDelta.y-47));
             _nextLabel=_clock+.49f;
             _signatureBadge=SkillBanner(x,y,SiegeLabels.Special(key),tint,true);
         }
@@ -133,6 +155,13 @@ namespace PokerDungeon.Presentation.Siege
             _enemyCaster=enemy;
             bool warning=(_eliteStrike && _eliteStrike.gameObject.activeSelf) ||
                 (_bossSign && _bossSign.gameObject.activeSelf);
+            if (_denseFight)
+            {
+                // Below the relic notices (bottom 751), left of the crown caption (x 524).
+                // At full density even the highest rear rank can reach the upper HUD.
+                x=268;
+                y=820;
+            }
             var banner=Node(_effects,signature ? "Signature" : "MajorSkill",
                 Mathf.Clamp(x,235,1300),Mathf.Max(y,warning ? 260 : 191),360,60);
             var accent=Ink(tint);
@@ -276,7 +305,7 @@ namespace PokerDungeon.Presentation.Siege
             Flash(effect,start,end,color,major ? .36f : effect=="royalBomb" ? .31f : effect=="royalBolt" ? .24f : .19f);
             if (effect is "royalBolt" or "royalBomb") ShowRangedAttack(actor.Unit.Key);
             if (cue.Kind=="breath" && _signatureBadge && _majorCue==_signatureBadge) return;
-            if (name.Length==0 || limited || !major && _nextLabel>_clock) return;
+            if (name.Length==0 || limited || !major && (_nextLabel>_clock || _denseFight && cue.Kind=="combo")) return;
             _nextLabel=_clock+(major ? .49f : .27f);
             if (major)
             {
@@ -299,9 +328,8 @@ namespace PokerDungeon.Presentation.Siege
             {
                 float x=Mathf.Clamp(start.x,95,1505);
                 float y=Mathf.Max(206,start.y-actor.Root.sizeDelta.y*.6f-67-66*i);
-                if (cue.Kind=="combo" && _actors.Exists(a=>a.Unit.Hp>0 &&
-                    Mathf.Abs(a.Point.x-x)<width/2+a.Root.sizeDelta.x*.32f &&
-                    y+34>a.Point.y-a.Root.sizeDelta.y*.78f && y-34<a.Point.y+8)) continue;
+                if (_denseFight && AcrossFighters(x,y,width,false)) continue;
+                if (cue.Kind=="combo" && ComboCoversBody(x,y,width)) continue;
                 if (TextWouldOverlap(x,y,width)) continue;
                 var tag=Pic(_effects,null,x,y,width,50,"#150F25D9");
                 Label(tag,name,width/2,25,width-18,43,28,color);
@@ -309,6 +337,14 @@ namespace PokerDungeon.Presentation.Siege
                 Float(tag,.48f,41);
                 break;
             }
+        }
+
+        private bool ComboCoversBody(float x,float y,float width)
+        {
+            foreach (var a in _actors)
+                if (a.Unit.Hp>0 && Mathf.Abs(a.Point.x-x)<width/2+a.Root.sizeDelta.x*.32f &&
+                    y+34>a.Point.y-a.Root.sizeDelta.y*.78f && y-34<a.Point.y+8) return true;
+            return false;
         }
         private float _nextLabel;
     }

@@ -24,6 +24,7 @@ namespace PokerDungeon.Infrastructure
             [DataMember(IsRequired = true)] public int[] Relics;
             [DataMember] public int HighestDifficulty;
             [DataMember] public int[] Traits; // Absent on discovery-only saves.
+            [DataMember] public SiegeCareer Career; // Absent before v28.
         }
 
         public SiegeCodexStore(string filePath) : this(filePath, File.Replace) { }
@@ -83,6 +84,7 @@ namespace PokerDungeon.Infrastructure
                 }
             }
             if (record.HighestDifficulty < 0 || record.HighestDifficulty > 12) return null;
+            if (record.Career != null && !book.RestoreCareer(record.Career)) return null;
             for (int d = 0; d < record.HighestDifficulty; d++) book.CompleteDifficulty(d);
             return book;
         }
@@ -97,6 +99,7 @@ namespace PokerDungeon.Infrastructure
             Units = book.CopyUnitKeys(),
             HighestDifficulty = book.HighestDifficulty,
             Relics = book.CopyRelicIds(),
+            Career = book.Career,
             Traits = new[] { book.TraitTotal(0), book.TraitTotal(1), book.TraitTotal(2), book.TraitTotal(3) }
         };
 

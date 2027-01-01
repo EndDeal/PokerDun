@@ -121,6 +121,9 @@ namespace PokerDungeon.Presentation.Siege
         private void OnApplicationQuit()
         {
             FlushProgress();
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            ReleaseUnusedSpriteBuffer();
+#endif
             if (_displayReady && _saveDisplay && !_waitingForFocus &&
                 Time.realtimeSinceStartup >= _settleDisplay && DisplayIndex(Screen.fullScreenMode) == _displayMode)
                 PlayerPrefs.SetInt(DisplayKey, _displayMode);
@@ -139,7 +142,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void HandleBack()
         {
-            if (DraggingArmy) CloseFormation();
+            if (DraggingArmy || _selectedAllies.Count>0) CloseFormation();
             else if (_settings) CloseSettings();
             else if (_guide) { _guide=false; Redraw(); }
             else if (_run==null || _run.CanMobileRevive || _run.Phase is "won" or "lost") AskToQuit();

@@ -57,7 +57,7 @@ namespace PokerDungeon.Presentation.Siege
                 int n=_run.Cards.Count(c=>c!=null);
                 string line=n switch
                 {
-                    0=>"다섯 장의 조합을 ‘족보’라고 해.\n금테가 있는 첫 카드를 눌러 봐!",
+                    0=>"다섯 장의 조합을 ‘족보’라고 해.\n금테 두른 첫 카드를 눌러 봐!",
                     1=>"♠는 악마를 불러.\n두 번째 카드도 열어 볼까?",
                     2=>"벌써 ♠가 두 장이야.\n세 번째 카드를 열어 봐!",
                     3=>"족보가 높을수록 강한 친구가 와.\n네 번째 카드를 열어 봐!",
@@ -70,8 +70,8 @@ namespace PokerDungeon.Presentation.Siege
                     "마력을 쓰면 악마가 더 강해져.\n아래에서 ‘강화’를 눌러 봐!");
             else if (_run.Phase=="battle")
                 PracticePrompt(_controls,PracticeStage.Battle,_practiceDrank ?
-                    "수호 물약을 썼어! 받는 피해가 줄어들어.\n이제 전투를 지켜보자!" :
-                    "전투는 알아서 진행돼.\n수호 물약을 눌러 아군을 지켜 줘!");
+                    "이제 아군이 피해를 덜 받아!" :
+                    "수호 물약을 눌러 아군을 지켜 줘!");
         }
 
         private void RememberLesson(bool done)
@@ -117,10 +117,10 @@ namespace PokerDungeon.Presentation.Siege
                 string message=count switch
                 {
                     0 => "카드를 눌러 한 장씩 열어 보세요.",
-                    1 => "한 장 더 열면 족보가 어떻게 바뀔까요?",
-                    2 => "마름모가 붙은 카드의 문양이 종족을 정해요.",
+                    1 => "‘족보’를 누르면 카드 조합을 볼 수 있어요.",
+                    2 => "마름모가 붙은 카드의 무늬로 종족이 정해져요.",
                     3 => "족보가 높을수록 강한 몬스터가 나와요.",
-                    _ => "마지막 카드를 열면 소환이 시작돼요."
+                    _ => "마지막 카드를 열어 족보를 확인하세요."
                 };
                 LessonStep(_controls,count==0 ? 2 : 3,message,810);
             }
@@ -128,7 +128,7 @@ namespace PokerDungeon.Presentation.Siege
             {
                 bool spent=_practiced || _run.Levels.Any(l=>l>0);
                 LessonStep(_controls,spent ? 5 : 4,spent ?
-                    "아군을 끌어 옮기고 물약을 눌러 예약하세요." : "마력을 써서 소환한 종족을 강화해 보세요.",178);
+                    "아군을 끌어 옮기고 물약을 눌러 예약하세요." : "마력으로 아군을 강화하세요.",178);
             }
             else
             {

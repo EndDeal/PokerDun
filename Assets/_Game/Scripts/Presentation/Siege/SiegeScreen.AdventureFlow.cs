@@ -1,6 +1,7 @@
 using PokerDungeon.Application.Siege;
 using UnityEngine;
 using static PokerDungeon.Presentation.Siege.SiegeLabels;
+using EffectIcon = PokerDungeon.Presentation.Siege.SiegeEventToken.Shape;
 
 namespace PokerDungeon.Presentation.Siege
 {
@@ -22,16 +23,45 @@ namespace PokerDungeon.Presentation.Siege
         private void DisplayEncounterEffects()
         {
             if (!_run.Adventures || Practice || _run.Phase is not ("draw" or "prepare" or "battle")) return;
-            string text = _run.EggHatched ? "화염룡 합류" :
-                _run.HatchWave > 0 ? $"용의 알   {_run.HatchWave}R 부화" : "";
-            if (_run.EventAttackPercent != 100) text += $"  공격력 {_run.EventAttackPercent}%";
-            if (_run.HealingLocked) text += "  전체 회복 봉인";
-            if (_run.HealingTaxed) text += $"  회복 비용 +{_data.EventHealTax}";
-            if (_run.SpecialsBlocked) text += "  특수 카드 봉인";
-            if (text.Length == 0) return;
-            var chip = Pic(_controls, null, 1358, 109, 425, 43, "#191026E8");
-            chip.name = "EventEffects";
-            Label(chip, text.Trim(), 212, 21, 408, 39, 22, Gold);
+            // One encounter per ten waves. An egg can still be waiting when the next effect starts.
+            RectTransform row = null;
+            const string boon = "#A2F4CC", penalty = "#FFB0A5";
+            if (_run.NextMerchantWave > 0)
+            {
+                int change = _run.NextMerchantModifier;
+                Add(EffectIcon.Coin, $"{_run.NextMerchantWave}R 상점 {Mathf.Abs(change)}% " +
+                    (change < 0 ? "할인" : "할증"), change < 0 ? boon : penalty);
+            }
+            if (_run.AttackEffectRounds > 0)
+                Add(EffectIcon.Blades, $"공격력 {_run.EventAttackPercent}% · {_run.AttackEffectRounds}R 남음",
+                    _run.EventAttackPercent >= 100 ? boon : penalty);
+            if (_run.HealingLocked)
+                Add(EffectIcon.Heart, $"회복 봉인 · {_run.HealLockRounds}R 남음", penalty);
+            if (_run.HealingTaxed)
+                Add(EffectIcon.Heart, $"회복비 +{_data.EventHealTax} · {_run.HealTaxRounds}R 남음", penalty);
+            if (_run.SpecialsBlocked)
+                Add(EffectIcon.Magician, $"특수 카드 봉인 · {_run.SpecialSealRounds}R 남음", penalty);
+            if (_run.ExtraKnightThisRound)
+                Add(EffectIcon.Blades, "이번 전투 적 검사 +1", penalty);
+            if (_run.EggHatched) Add(EffectIcon.Egg, "화염룡 합류", boon);
+            else if (_run.HatchWave > _run.Wave)
+                Add(EffectIcon.Egg, $"용의 알 · {_run.HatchWave - _run.Wave}R 후 부화", Gold);
+
+            void Add(EffectIcon shape, string text, string tint)
+            {
+                if (!row)
+                {
+                    row = Node(_strip, "EventEffects", 0, 0, 0, 48);
+                    row.anchorMin = row.anchorMax = new Vector2(1, .5f);
+                    row.anchoredPosition = new Vector2(-12, -26);
+                }
+                int index = row.childCount;
+                float width = Mathf.Min(318, (1600 - 24 - _run.Relics.Count * RelicPitch) / 2);
+                var chip = Pic(row, null, -(index + .5f) * width, 24, width - 4, 46, "#191026F2");
+                chip.name = "Effect" + shape;
+                SiegeEventToken.Put(chip, shape, 23, 23, 38);
+                Label(chip, text, (width + 38) / 2, 23, width - 52, 44, 22, tint);
+            }
         }
 
         private void SoundNewEncounter()
@@ -55,7 +85,8 @@ namespace PokerDungeon.Presentation.Siege
             }
             _eventShownId = id;
             _eventPositive = _run.EventPositive;
-            PlayEventResult(id, _eventPositive);
+            if (_run.EventRewardRelic < 0 || !CelebrateRelic(_run.EventRewardRelic))
+                PlayEventResult(id, _eventPositive);
             // The reward is already in the checkpoint even if the player quits during the animation.
             if (!Practice)
             {

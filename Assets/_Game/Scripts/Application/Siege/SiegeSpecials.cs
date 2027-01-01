@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PokerDungeon.Domain.Siege;
 
 namespace PokerDungeon.Application.Siege
@@ -48,6 +49,23 @@ namespace PokerDungeon.Application.Siege
             if (IsPractice && (Wave != 1 || item != SiegePotion.Stone || target != 0 || choice != 1))
                 return null;
             return SpecialResult(item, target, choice);
+        }
+
+        // Forecast on a detached hand. Even the lists that receive relic summons must
+        // belong to the caller, never to the pending hand or its checkpoint.
+        public bool TryPreviewSummons(int slot, int target, int choice, out int rank, out IReadOnlyList<string> summons)
+        {
+            rank = -1;
+            summons = Array.Empty<string>();
+            string result = SpecialPreview(slot, target, choice);
+            if (result == null) return false;
+            var cards = (string[])_cards.Clone();
+            ChangeSpecialCards(cards, PotionAt(slot), target, choice, result);
+            rank = SiegeHand.Evaluate(cards);
+            var plan = new List<string>(8);
+            SiegeHand.Plan(cards, rank, SiegeHand.SummonCards(cards, rank), _retained, _relics, _balance, plan, null);
+            summons = plan;
+            return true;
         }
 
         public bool UseSpecial(int slot, int target, int choice)
@@ -133,10 +151,13 @@ namespace PokerDungeon.Application.Siege
             return Array.IndexOf(_hand, result) < 0 ? result : null;
         }
 
-        private void ApplySpecialCards(SiegePotion item, int target, int choice, string result)
+        private void ApplySpecialCards(SiegePotion item, int target, int choice, string result) =>
+            ChangeSpecialCards(_cards, item, target, choice, result);
+
+        private void ChangeSpecialCards(string[] cards, SiegePotion item, int target, int choice, string result)
         {
-            if (item == SiegePotion.Glove) _cards[choice] = _hand[target];
-            _cards[target] = result;
+            if (item == SiegePotion.Glove) cards[choice] = _hand[target];
+            cards[target] = result;
         }
     }
 }

@@ -32,16 +32,20 @@ namespace PokerDungeon.Presentation.Siege
             SiegePotion.Fire=>$"최대 체력이 가장 높은 적\n최대 체력의 {Percent(_data.PotionFire)}% 피해",
             SiegePotion.Lightning=>$"남은 체력이 많은 적 {_data.LightningTargets}명\n최대 체력의 {Percent(_data.PotionLightning)}% 피해",
             SiegePotion.Acid=>$"적 전체에 최대 체력의 {Percent(_data.PotionAcid)}% 피해",
-            SiegePotion.Frost=>$"{_data.FrostSeconds:0.#}초간 모든 적을 얼려요",
+            SiegePotion.Frost=>$"{_data.FrostSeconds:0.#}초간 적 전체 빙결",
             SiegePotion.Rage=>$"{_data.RageSeconds}초간 아군 공격력 +{Percent(_data.RageBonus)}%",
             SiegePotion.Regen=>$"{_data.RegenSeconds}초간 매초 아군 모두\n최대 체력의 {Percent(_data.RegenHeal)}% 회복",
-            _=>"보부상에게서 살 수 있어요"
+            _=>"보부상에서 구매"
         };
 
         private string PotionHint(SiegePotion kind)
         {
             if (SiegeRun.IsSpecial(kind))
-                return $"<color={SpecialTint(kind)}>{SpecialName(kind)}</color>   특수 카드\n{SpecialEffect(kind)}\n다섯 장 공개 후 사용";
+            {
+                string timing=_run?.SpecialsBlocked==true ? $"특수 카드 봉인 · {_run.SpecialSealRounds}R 남음" :
+                    "다섯 장 공개 후 사용";
+                return $"<color={SpecialTint(kind)}>{SpecialName(kind)}</color>   특수 카드\n{SpecialEffect(kind)}\n{timing}";
+            }
             string extra=kind switch
             {
                 SiegePotion.Fire=>"최대 체력이 가장 높은 적",
@@ -147,8 +151,8 @@ namespace PokerDungeon.Presentation.Siege
                     var cap=Pic(box,null,size-13,14,23,23,"#140D22ED");
                     Label(cap,Hotkeys[slot],11,11,23,23,18,Gold);
                 }
-                Tip(box,()=>PotionHint(kind)+"\n전투 시작과 동시에 사용"+(_run.IsPotionReserved(slot) ?
-                    "   다시 눌러 취소" : "   눌러서 예약")+"\n효과가 없으면 물약은 그대로예요",kind:TipKind.BattlePotion);
+                Tip(box,()=>PotionHint(kind)+"\n전투 시작 시 사용"+(_run.IsPotionReserved(slot) ?
+                    "   다시 눌러 취소" : "   눌러서 예약")+"\n효과가 없으면 소모 안 함",kind:TipKind.BattlePotion);
                 _bottles[slot].InspectOnHold=true;
                 ShowReservation(slot);
             }
@@ -212,9 +216,9 @@ namespace PokerDungeon.Presentation.Siege
             if (effect!=SiegePotion.None)
                 return $"<color={PotionTint(effect)}>{PotionName(effect)} 적용 중</color>\n{PotionSummary(effect)}";
             if (_run.EffectSecondsLeft(item)>0)
-                return PotionHint(item)+"\n효과가 끝나면 다시 쓸 수 있어요";
+                return PotionHint(item)+"\n효과가 끝나면 다시 사용 가능";
             if (item==SiegePotion.Heal && !_run.CanUsePotionAt(slot))
-                return PotionHint(item)+"\n다친 아군이 있을 때 쓸 수 있어요";
+                return PotionHint(item)+"\n다친 아군이 있을 때만 사용 가능";
             return PotionHint(item);
         }
 

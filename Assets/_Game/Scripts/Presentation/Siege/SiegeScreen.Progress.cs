@@ -190,7 +190,7 @@ namespace PokerDungeon.Presentation.Siege
             ArchiveTitle(box, 393, 80, 634, 296);
             Label(box, "새 게임 시작", 393, 80, 655, 65, 36, Gold, true);
             Label(box, SavedDescription(), 393, 157, 694, 56, 29, White, true);
-            Label(box, "새로 시작하면 이 판의 진행 기록이 사라져요.", 393, 214, 705, 55, 26, Lilac);
+            Label(box, "지금 판을 지우고 새로 시작할까요?", 393, 214, 705, 55, 26, Lilac);
             ButtonAt(box, "취소", 224, 312, 285, 98, CancelReplacement, true, White);
             ButtonAt(box, "새로 시작", 562, 312, 285, 98, () =>
             {
@@ -228,7 +228,7 @@ namespace PokerDungeon.Presentation.Siege
             ButtonAt(title, "새 게임", 669, y + step + 5, 248, h, StartFromTitle, true, White, 26);
             ButtonAt(title, "연습 전투", 931, y + step + 5, 248, h, StartPractice, true, White, 26);
             if (_progressStore.UsedBackup)
-                Label(title, "백업에서 진행 기록을 불러왔어요.", 800, y + 3 * step + h, 780, 42, 22, Gold);
+                Label(title, "백업에서 복구했어요.", 800, y + 3 * step + h, 780, 42, 22, Gold);
         }
     }
 }

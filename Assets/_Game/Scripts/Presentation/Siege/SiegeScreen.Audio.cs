@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using PokerDungeon.Application.Siege;
 using UnityEngine;
@@ -12,6 +13,10 @@ namespace PokerDungeon.Presentation.Siege
         private const string FxPref = "Siege.Effects";
         private readonly Dictionary<string, AudioClip> _fxClips = new();
         private readonly Dictionary<string, AudioSource> _score = new();
+        private static readonly string[] Pieces =
+            { "Title", "Table", "Battle", "Merchant", "Elite", "Lance", "Emperor", "Won", "Lost" };
+        private readonly HashSet<string> _loadingPieces = new();
+        private string _mixPiece, _requestedPiece;
         private readonly AudioSource[] _voices = new AudioSource[10];
         private readonly float[] _gain = new float[10];
         private bool _sound, _music;
@@ -43,12 +48,13 @@ namespace PokerDungeon.Presentation.Siege
             _sound = test || PlayerPrefs.GetInt(FxPref, 1) != 0;
             foreach (var clip in Resources.LoadAll<AudioClip>("SiegeAudio/Fx"))
                 _fxClips.Add(clip.name, clip);
-            foreach (var clip in Resources.LoadAll<AudioClip>("SiegeAudio/Music"))
+            // Keep the voices (and paused positions) per track, but avoid loading the
+            // whole PCM score before the first title frame. Muted starts need no music.
+            foreach (string piece in Pieces)
             {
                 var source = NewVoice(80);
-                source.clip = clip;
-                source.loop = clip.name is not ("Won" or "Lost");
-                _score.Add(clip.name, source);
+                source.loop = piece is not ("Won" or "Lost");
+                _score.Add(piece, source);
             }
             for (int i = 0; i < _voices.Length; i++) _voices[i] = NewVoice(i < 3 ? 20 : 60);
             SelectMusic("Title");
@@ -74,13 +80,47 @@ namespace PokerDungeon.Presentation.Siege
             else source.Play();
         }
 
+        private void RequestPiece(string piece)
+        {
+            _requestedPiece = piece;
+            if (_score[piece].clip) BeginPiece(piece);
+            else CachePiece(piece);
+        }
+
+        private void CachePiece(string piece)
+        {
+            if (!_score[piece].clip && _loadingPieces.Add(piece)) StartCoroutine(LoadPiece(piece));
+        }
+
+        private IEnumerator LoadPiece(string piece)
+        {
+            var request = Resources.LoadAsync<AudioClip>("SiegeAudio/Music/" + piece);
+            yield return request;
+            _loadingPieces.Remove(piece);
+            var clip = request.asset as AudioClip;
+            if (!clip)
+            {
+                Debug.LogError("Missing Siege music " + piece, this);
+                yield break;
+            }
+            _score[piece].clip = clip;
+            // Slow loads may finish after a skip, another phase, or a mute.
+            if (_music && _requestedPiece == piece) BeginPiece(piece);
+        }
+
+        private void BeginPiece(string piece)
+        {
+            _mixPiece = piece;
+            var next = _score[piece];
+            if (!next.loop) next.Stop();
+            PlayOrResume(next);
+        }
+
         private void SelectMusic(string piece)
         {
             if (_piece == piece) return;
             _piece = piece;
-            var next = _score[piece];
-            if (!next.loop) next.Stop();
-            if (_music) PlayOrResume(next);
+            if (_music) RequestPiece(piece);
             if (piece == "Merchant")
             {
                 Fx("Hello", .21f);
@@ -90,6 +130,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void LateUpdate()
         {
+            if (_pendingSetRelic >= 0) ShowNewSets();
             if (_audibleRun != _run)
             {
                 _audibleRun = _run;
@@ -142,8 +183,8 @@ namespace PokerDungeon.Presentation.Siege
             {
                 var voice = pair.Value;
                 if (!voice.isPlaying) continue;
-                float level = _music && pair.Key == _piece ? .45f * _duck : 0;
-                float rate = !voice.loop || pair.Key == _piece && target < 1 ? 4f : .9f;
+                float level = _music && pair.Key == _mixPiece ? .45f * _duck : 0;
+                float rate = !voice.loop || pair.Key == _mixPiece && target < 1 ? 4f : .9f;
                 voice.volume = Mathf.MoveTowards(voice.volume, level, dt * rate);
                 if (level == 0 && voice.volume == 0)
                 {
@@ -299,7 +340,8 @@ namespace PokerDungeon.Presentation.Siege
             _music = !_music;
             if (!UnityEngine.Application.isBatchMode) PlayerPrefs.SetInt(MusicPref, _music ? 1 : 0);
             // A settings change must not repeat entry cues such as the merchant greeting.
-            if (_music && _score[_piece].loop) PlayOrResume(_score[_piece]);
+            if (!_music) _requestedPiece = _mixPiece = null;
+            else if (_score[_piece].loop) RequestPiece(_piece);
             Redraw();
         }
 

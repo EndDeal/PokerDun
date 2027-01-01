@@ -19,6 +19,8 @@ namespace PokerDungeon.Application.Siege
         public int DamageDealt => Dealt;
         public int DamageTaken => Taken;
         public int DamageBlocked => Blocked;
+        public int Survived { get; internal set; }
+        public int BestSurvival { get; internal set; }
 
         internal SiegeStats Stats { get; }
         // Run totals follow the individual, including through Retain and revival.

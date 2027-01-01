@@ -25,6 +25,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             ResetEliteFloor();
             _fxTime=0;
+            _nextCrowdShield=0;
             _castleTier=0;
             ClearRelics();
         }

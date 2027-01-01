@@ -6,6 +6,7 @@ using PokerDungeon.Application.Siege;
 using PokerDungeon.Presentation.Siege;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -28,7 +29,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(button, Is.Not.Null, name);
             Assert.That(button.IsInteractable(), Is.True, name);
             button.onClick.Invoke();
-            Assert.That(Find("화면 다시 표시"), Is.Null);
+            Assert.That(Find("다시 시도"), Is.Null);
         }
 
         [SetUp]
@@ -96,6 +97,16 @@ namespace PokerDungeon.Tests.PlayMode
             Tap("SpecialSlot1");
             if (item != SiegePotion.Oracle) Tap("SpecialTarget" + target);
             if (item == SiegePotion.Joker) Tap("JokerSuit3");
+            var candidate = Find("SpecialChoice" + choice);
+            candidate.OnPointerEnter(new PointerEventData(EventSystem.current));
+            var comparison = _host.GetComponentsInChildren<RectTransform>().Single(t => t.name == "SpecialComparison");
+            Assert.That(comparison.GetComponentsInChildren<TMP_Text>().Count(t => t.name == "ForecastRank"), Is.EqualTo(2));
+            Assert.That(candidate.transform.Find("ForecastCursor"), Is.Not.Null);
+            Assert.That(run.TryPreviewSummons(1, target, choice, out _, out var predicted), Is.True);
+            var portraits = comparison.Find("After").GetComponentsInChildren<Image>()
+                .Where(img => img.name == "ForecastIcon").ToArray();
+            Assert.That(portraits.Length, Is.EqualTo(predicted.Distinct().Count()));
+            Assert.That(portraits.All(img => img.sprite && !img.raycastTarget), Is.True);
             Invoke("ConfirmSpecialSummon");
             Assert.That(run.AwaitingSummon, Is.True);
             Assert.That(run.Cards[target], Is.EqualTo(original));
@@ -103,6 +114,7 @@ namespace PokerDungeon.Tests.PlayMode
             string face = "♥♣♦♠"["hcds".IndexOf(preview[1])] + (preview[0] == 'T' ? "10" : preview[0].ToString());
             Assert.That(_host.GetComponentsInChildren<TMP_Text>().Any(t => t.text.Contains(face)), Is.True, face);
             Tap("SpecialChoice" + choice);
+            Assert.That(run.Summons, Is.EqualTo(predicted));
             Assert.That(run.Cards[target], Is.EqualTo(preview));
             Assert.That(run.SpecialUsed, Is.EqualTo(item));
             Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.None));
@@ -144,6 +156,117 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.PotionAt(2), Is.EqualTo(SiegePotion.Joker));
         }
 
+        [Test]
+        public void ChangingForecastIsReadOnlyAndCancelClosesTheComparison()
+        {
+            var run = Hand(SiegePotion.Joker);
+            Tap("SpecialSlot1");
+            Tap("SpecialTarget2");
+            Tap("JokerSuit3");
+            var state = run.CaptureProgress();
+            var high = Find("SpecialChoice51");
+            var low = Find("SpecialChoice39");
+            var pointer = new PointerEventData(EventSystem.current);
+            high.OnPointerEnter(pointer);
+            string Header() => _host.GetComponentsInChildren<TMP_Text>()
+                .Single(t => t.name == "ForecastRank" && t.transform.parent.name == "After").text;
+            Assert.That(Header(), Does.Contain("♠A").And.Contain("원페어"));
+            low.OnPointerEnter(pointer);
+            Assert.That(Header(), Does.Contain("♠2"));
+            high.OnPointerEnter(pointer);
+            Assert.That(run.CaptureProgress(), Is.EqualTo(state));
+            if (_touch)
+            {
+                pointer.eligibleForClick = true;
+                typeof(SiegeButton).GetField("EarliestPress", Private).SetValue(high, 0f);
+                high.OnPointerDown(pointer);
+                typeof(SiegeButton).GetField("_start", Private).SetValue(high, Time.unscaledTime - .5f);
+                high.OnPointerUp(pointer);
+                Assert.That(pointer.eligibleForClick, Is.False);
+                high.OnPointerClick(pointer);
+                Assert.That(run.SpecialUsed, Is.EqualTo(SiegePotion.None));
+            }
+            CaptureForecast("Joker");
+            Tap("선택 취소");
+            Assert.That(_host.GetComponentsInChildren<TMP_Text>().Any(t => t.name == "ForecastRank"), Is.False);
+            Assert.That(run.CaptureProgress(), Is.EqualTo(state));
+        }
+
+        [Test]
+        public void EncounterIconsExplainUpcomingPriceAndTimeLeft()
+        {
+            var run = Hand(SiegePotion.Oracle);
+            void Change(string field, int value) => typeof(SiegeRun).GetField(field, Private).SetValue(run, value);
+            Change("_shopWave", 5);
+            Change("_shopPercent", 20);
+            Change("_hatchWave", 4);
+            Invoke("Redraw");
+            RectTransform Effects() => _host.GetComponentsInChildren<RectTransform>().Single(t => t.name == "EventEffects");
+            string[] Labels() => Effects().GetComponentsInChildren<TMP_Text>().Select(t => t.text).ToArray();
+            Assert.That(Labels(), Has.Member("5R 상점 20% 할증"));
+            Assert.That(Labels(), Has.Member("용의 알 · 3R 후 부화"));
+            Assert.That(Effects().GetComponentsInChildren<SiegeEventToken>().Length, Is.EqualTo(2));
+            Tap("SpecialSlot1");
+            CaptureForecast("OracleAndEffects");
+            Change("_shopPercent", 0);
+            Change("_hatchWave", 0);
+            Change("_healTaxUntil", 2);
+            Invoke("Redraw");
+            Assert.That(Labels().Single(), Does.Contain("회복비").And.Contain("2R 남음"));
+            Change("_healTaxUntil", 0);
+            Invoke("Redraw");
+            Assert.That(_host.GetComponentsInChildren<RectTransform>().Any(t => t.name == "EventEffects"), Is.False);
+        }
+
+        private void CaptureForecast(string step)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var canvas = _host.GetComponentInChildren<Canvas>();
+            int w = _touch ? 844 : 1920, h = _touch ? 390 : 1080;
+            var camera = new GameObject("Forecast QA").AddComponent<Camera>();
+            camera.enabled = false;
+            var target = RenderTexture.GetTemporary(w, h, 24);
+            var previous = RenderTexture.active;
+            var mode = canvas.renderMode;
+            var oldCamera = canvas.worldCamera;
+            float distance = canvas.planeDistance;
+            Texture2D frame = null;
+            try
+            {
+                camera.orthographic = true;
+                camera.orthographicSize = h / 2f;
+                camera.aspect = (float)w / h;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.black;
+                camera.targetTexture = target;
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = camera;
+                canvas.planeDistance = 1;
+                Invoke("FitViewport", new Rect(0, 0, w, h), new Vector2(w, h));
+                Canvas.ForceUpdateCanvases();
+                camera.Render();
+                RenderTexture.active = target;
+                frame = new Texture2D(w, h, TextureFormat.RGB24, false);
+                frame.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                frame.Apply();
+                string file = "V28-04-" + (_touch ? "Touch-" : "PC-") + step + ".png";
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(UnityEngine.Application.dataPath, "../Logs", file),
+                    frame.EncodeToPNG());
+            }
+            finally
+            {
+                canvas.renderMode = mode;
+                canvas.worldCamera = oldCamera;
+                canvas.planeDistance = distance;
+                RenderTexture.active = previous;
+                camera.targetTexture = null;
+                if (frame) Object.Destroy(frame);
+                Object.Destroy(camera.gameObject);
+                RenderTexture.ReleaseTemporary(target);
+                Invoke("Fit");
+            }
+        }
+
         private SiegeRun Market()
         {
             var run = SiegeRun.Create(26, _json).EnableAdventures();
@@ -153,6 +276,32 @@ namespace PokerDungeon.Tests.PlayMode
             if (_touch) run.EnableMobileRewards();
             Set("_run", run);
             return run;
+        }
+
+        [Test]
+        public void MerchantRecognizesLossesShortfallAndPurchasedRarity()
+        {
+            var run = Market();
+            var history = new SiegeHistory();
+            for (int i = 0; i < 2; ++i)
+            {
+                var lost = SiegeRun.Create(i + 1, _json);
+                typeof(SiegeRun).GetProperty("Phase").SetValue(lost, "lost");
+                Assert.That(history.Add(lost, System.DateTime.Now), Is.True);
+            }
+            Set("_history", history);
+            Invoke("Redraw");
+            string Speech() => _host.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "MerchantSpeech").text;
+            Assert.That(Speech(), Does.Contain("응원"));
+            int money = run.Mana;
+            typeof(SiegeRun).GetProperty("Mana").SetValue(run, 0);
+            Invoke("Redraw");
+            Assert.That(Speech(), Does.Contain($"마력 {run.Offer.Min(run.RelicPrice)} 더"));
+            typeof(SiegeRun).GetProperty("Mana").SetValue(run, money);
+            Invoke("Redraw");
+            Tap("Relic1");
+            Assert.That(Speech(), Does.Contain("에픽"));
+            CaptureForecast("Merchant");
         }
 
         [TestCase(SiegePotion.Glove, 25, 0, false)]

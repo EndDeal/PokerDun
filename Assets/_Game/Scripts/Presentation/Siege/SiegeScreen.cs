@@ -106,6 +106,15 @@ namespace PokerDungeon.Presentation.Siege
             LoadCodex();
             LoadHistory();
             InitProgress();
+            // Batch the Korean title glyphs into one atlas update before the first canvas layout.
+            if (!_desktop)
+            {
+                double start = Time.realtimeSinceStartupAsDouble;
+                _font.TryAddCharacters(HasResume
+                    ? "POKER DUNGEON이어하기새게임연습전투도감적설정" + SavedDescription()
+                    : "POKER DUNGEON게임시작연습전투도감적설정");
+                TraceSlowOperation("title-letters", start);
+            }
             SetupSound();
             _castle = Layer("Castle");
             _castle.gameObject.AddComponent<RectMask2D>();
@@ -134,6 +143,17 @@ namespace PokerDungeon.Presentation.Siege
             Redraw();
         }
 
+        private void SetCourtVisible(bool visible)
+        {
+            // The title is opaque, including the menus drawn over it. Keep the cached
+            // artwork, but skip geometry and overdraw for the bridge, sky and 30 stars.
+            if (_court.gameObject.activeSelf == visible) return;
+            _court.gameObject.SetActive(visible);
+            _sky.gameObject.SetActive(visible);
+            _night.gameObject.SetActive(visible);
+            _brick.gameObject.SetActive(visible);
+        }
+
         private void Fit()
         {
             if (_safe != Screen.safeArea && DraggingArmy) CloseFormation();
@@ -143,6 +163,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OnDestroy()
         {
+            ReleaseShare();
             InputSystem.onDeviceChange -= TrackBackKey;
             FlushProgress();
             StopDiagnostics();
@@ -458,6 +479,7 @@ namespace PokerDungeon.Presentation.Siege
                 return;
             }
             bool back=Keyboard.current?.escapeKey.wasPressedThisFrame==true;
+            if (_shareRecord != null) { if (back) CloseShare(); return; }
             if (_confirmQuit)
             {
                 if (back) CancelQuit();

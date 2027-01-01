@@ -7,7 +7,7 @@ namespace PokerDungeon.Presentation.Siege
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class SiegePlacementMark : MaskableGraphic
     {
-        internal enum Shape { Origin, Check, Warning, Blocked }
+        internal enum Shape { Origin, Check, Warning, Blocked, Selected }
         private Shape _shape;
 
         internal void Set(Shape shape, Color32 tint)
@@ -32,6 +32,18 @@ namespace PokerDungeon.Presentation.Siege
                 mesh.AddVert(new Vector2(x+w,y),fill,Vector2.zero);
                 mesh.AddTriangle(i,i+1,i+2);
                 mesh.AddTriangle(i,i+2,i+3);
+            }
+            if (_shape==Shape.Selected)
+            {
+                // Side brackets leave the HP strip, insignia and coloured danger rim visible.
+                for (int pad=2;pad>=0;pad-=2)
+                for (int sign=-1;sign<=1;sign+=2)
+                {
+                    var fill=pad==0 ? face : ink;
+                    Block(sign*23-1.5f-pad,-6-pad,3+2*pad,14+2*pad,fill);
+                    Block(sign*20-4.5f-pad,5-pad,9+2*pad,3+2*pad,fill);
+                }
+                return;
             }
             if (_shape==Shape.Origin)
             {

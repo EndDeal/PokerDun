@@ -192,9 +192,13 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(run.Relics, Is.EqualTo(owned));
             }
             CheckResults(run);
+            Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="UnlockedTotal").text,
+                Is.EqualTo($"새 유물 {names.Length}종 해금"));
             Invoke("Redraw");
             yield return null;
             CheckResults(run);
+            Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="UnlockedTotal").text,
+                Is.EqualTo($"새 유물 {names.Length}종 해금"));
         }
 
         [UnityTest]
@@ -210,6 +214,7 @@ namespace PokerDungeon.Tests.PlayMode
             Finish(run, false);
             yield return null;
             CheckResults(run);
+            Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(t=>t.name=="UnlockedTotal"),Is.False);
         }
 
         [UnityTest]

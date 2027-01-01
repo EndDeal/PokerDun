@@ -19,7 +19,7 @@ namespace PokerDungeon.Presentation.Siege
         private IReadOnlyList<int> _retryOpening;
         private SiegeRecord _report;
         private SiegeFighterRecord[] _attackOrder, _tankOrder;
-        private bool _byTank;
+        private bool _byTank, _journeyOpen;
         private const int ReportRows = 5;
 
         private static string DifficultyName(int level) => level switch
@@ -33,11 +33,13 @@ namespace PokerDungeon.Presentation.Siege
                 _historyStore=new SiegeHistoryStore(Path.Combine(UnityEngine.Application.persistentDataPath,"SiegeHistory.json"));
             _history=_historyStore?.Load() ?? new SiegeHistory();
             _difficulty=_codex.HighestDifficulty;
+            RecoverCareer();
         }
 
         private void SettleHistory()
         {
             if (!_history.Add(_run,DateTime.Now,EquippedTitle,EquippedBack)) return;
+            RecordCareer(_history.Records[0]);
             EndProgress();
             if (_run.Phase=="won" && _codex.CompleteDifficulty(_run.Difficulty))
             {
@@ -62,7 +64,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OpenHistory()
         {
-            _reviewOpen=false;
+            _reviewOpen=_journeyOpen=false;
             _historyOpen=true;
             _historyPage=0;
             Redraw();
@@ -106,6 +108,7 @@ namespace PokerDungeon.Presentation.Siege
         private void CloseArchive()
         {
             if (_reviewOpen) _reviewOpen=false;
+            else if (_journeyOpen) _journeyOpen=false;
             else if (_report!=null)
             {
                 _report=null;
@@ -138,7 +141,7 @@ namespace PokerDungeon.Presentation.Siege
                 Label(panel,title,213,86,334,64,37,Gold,true);
                 Label(panel,subtitle,818,86,856,60,_report==null ? 26 : 23,"#E0CDE7");
             }
-            ButtonAt(panel,_reviewOpen ? "돌아가기" : _difficultyOpen ? "뒤로" : _report!=null ? "목록" : "닫기",1380,86,214,79,CloseArchive,true,White,26);
+            ButtonAt(panel,_reviewOpen || _journeyOpen ? "돌아가기" : _difficultyOpen ? "뒤로" : _report!=null ? "목록" : "닫기",1380,86,214,79,CloseArchive,true,White,26);
             ArchiveRule(panel,774,145,1428);
             return panel;
         }
@@ -150,15 +153,16 @@ namespace PokerDungeon.Presentation.Siege
         {
             var list=_history.Records;
             if (_reviewOpen && _report?.LastBattle!=null) { ReviewPage(); return; }
+            if (_journeyOpen && _report?.HasJourney==true) { JourneyPage(); return; }
             if (_report!=null) { ReportPage(); return; }
-            var panel=ArchivePanel("전적",_historyFailed ? "전적 저장 실패  게임을 닫기 전에 저장 공간을 확인하세요" :
+            var panel=ArchivePanel("전적",_historyFailed ? "전적 저장 실패   저장 공간을 확인하세요" :
                 $"본게임   {list.Count} / {SiegeHistory.Capacity}판        최신순");
             if (list.Count==0)
             {
                 ArchiveTitle(panel,774,350,654,208);
                 Pic(panel,"CodexBook",774,350,142,142);
                 Label(panel,"아직 끝낸 판이 없어요",774,496,1250,64,34,Gold,true);
-                Label(panel,"한 판을 마치면 아군이 주고받은 피해를 볼 수 있어요. 연습 전투는 제외해요.",774,569,1350,64,26,Lilac);
+                Label(panel,"연습 전투는 기록되지 않아요.",774,569,1350,64,26,Lilac);
                 return;
             }
             string[] heads={"종료 시각","난이도","결과","라운드","생존 아군","소환 수"};
@@ -222,14 +226,19 @@ namespace PokerDungeon.Presentation.Siege
             string result=record.Won ? "승리" : "패배";
             var panel=ArchivePanel($"{DifficultyName(record.Difficulty)}   {result}",
                 $"{record.Ended:yyyy.MM.dd HH:mm}  {record.Wave}라운드  생존 {SurvivorsText(record)}  물약 피해 {record.PotionDamage:N0}");
-            ButtonAt(panel,"공격 1위   "+Champion(_attackOrder,false),413,200,706,87,()=>SortReport(false),true,!_byTank ? Gold : White,26);
-            ButtonAt(panel,"탱킹 1위   "+Champion(_tankOrder,true),1135,200,706,87,()=>SortReport(true),true,_byTank ? Gold : White,26);
-            ArchiveRule(panel,_byTank ? 1135 : 413,229,525);
-            string[] heads={"몬스터","소환 라운드","준 피해","받은 피해","막은 피해","탱킹 합계","처치"};
-            int[] xs={261,538,716,894,1072,1250,1417};
+            bool journey=record.HasJourney;
+            int attack=journey ? 327 : 413, tank=journey ? 879 : 1135, width=journey ? 534 : 706;
+            ButtonAt(panel,"공격 1위   "+Champion(_attackOrder,false),attack,200,width,87,()=>SortReport(false),true,!_byTank ? Gold : White,26);
+            ButtonAt(panel,"탱킹 1위   "+Champion(_tankOrder,true),tank,200,width,87,()=>SortReport(true),true,_byTank ? Gold : White,26);
+            ArchiveRule(panel,_byTank ? tank : attack,229,width-125);
+            if (journey)
+                ButtonAt(panel,"모험 기록",1325,200,326,87,()=>{_journeyOpen=true; Redraw();},true,Gold,28);
+            string[] heads=journey ? new[]{"몬스터","소환","준 피해","받은 피해","막은 피해","탱킹 합계","처치","최장 생존"} :
+                new[]{"몬스터","소환 라운드","준 피해","받은 피해","막은 피해","탱킹 합계","처치"};
+            int[] xs=journey ? new[]{226,430,587,748,907,1071,1224,1392} : new[]{261,538,716,894,1072,1250,1417};
             int sortedColumn=_byTank ? 5 : 2;
             for (int j=0;j<xs.Length;j++)
-                Label(panel,heads[j],xs[j],278,179,45,24,j==sortedColumn ? Gold : "#DCC7AA");
+                Label(panel,heads[j],xs[j],278,journey ? 145 : 179,45,24,j==sortedColumn ? Gold : "#DCC7AA");
             var order=_byTank ? _tankOrder : _attackOrder;
             for (int row=0;row<ReportRows;row++)
             {
@@ -239,22 +248,90 @@ namespace PokerDungeon.Presentation.Siege
                 var strip=Pic(panel,null,774,335+row*58,1428,56,row%2==0 ? "#382944" : "#30233B");
                 strip.name="FighterRow";
                 Pic(strip,"Units/"+f.Key,43,28,53,53,"#FFFFFF",0);
-                Pic(strip,null,xs[sortedColumn]-60,28,170,56,"#AA773035");
-                Label(strip,UnitName(f.Key),232,28,325,51,24,GradeColors[UnitGrade(f.Key)]);
-                int[] values={f.Wave,f.Dealt,f.Taken,f.Blocked,f.Taken+f.Blocked,f.Kills};
+                Pic(strip,null,xs[sortedColumn]-60,28,journey ? 153 : 170,56,"#AA773035");
+                Label(strip,UnitName(f.Key),journey ? 187 : 232,28,journey ? 225 : 325,51,24,GradeColors[UnitGrade(f.Key)]);
+                int[] values={f.Wave,f.Dealt,f.Taken,f.Blocked,f.Taken+f.Blocked,f.Kills,f.BestSurvival};
                 for (int j=1;j<xs.Length;j++)
-                    Label(strip,values[j-1].ToString("N0"),xs[j]-60,28,167,51,25,j==sortedColumn ? Gold : White);
+                {
+                    string value=values[j-1].ToString("N0");
+                    if (journey && (j==1 || j==7)) value+="라운드";
+                    Label(strip,value,xs[j]-60,28,journey ? 147 : 167,51,25,j==sortedColumn ? Gold : White);
+                }
             }
             Pic(panel,null,274,659,2,44,ArchiveBrass);
             Label(panel,"보유 유물",174,659,212,59,25,"#DCC7AA");
+            float pitch=Mathf.Min(72,1180f/Mathf.Max(1,record.Relics.Length));
             for (int j=0;j<record.Relics.Length;j++)
             {
                 int id=record.Relics[j];
-                var icon=Pic(panel,Icon(id),328+j*72,659,63,63);
+                var icon=Pic(panel,Icon(id),328+j*pitch,659,63,63);
                 Tip(icon,()=>Names[id]+"\n"+RelicCopy(id));
             }
             ReportPager(panel,_fighterPage,order.Length,delta=>_fighterPage+=delta);
             ReportExtras(panel,record);
+        }
+
+        private void JourneyPage()
+        {
+            var r=_report;
+            var panel=ArchivePanel("모험 기록",
+                $"{DifficultyName(r.Difficulty)}    {r.Wave}라운드    {(r.Won ? "승리" : "패배")}      {r.Ended:yyyy.MM.dd  HH:mm}");
+            JourneyLeaders(panel,r,774,208,false);
+            var left=Pic(panel,null,326,537,532,534,"#30233B");
+            Label(left,"최고 족보",96,43,180,49,26,Gold);
+            Label(left,r.BestHandRank<0 ? "기록 없음" : Ranks[r.BestHandRank],348,r.SpecialRoyal ? 26 : 43,334,45,29,White,true)
+                .name="JourneyHand";
+            if (r.SpecialRoyal) Label(left,"특수 카드로 완성",348,63,315,38,22,"#81EBCE").name="JourneyRoyal";
+            ArchiveRule(left,266,91,476);
+            int total=r.MagicUses.Sum();
+            Label(left,$"특수 카드   {total}장 사용",266,126,480,48,26,Gold);
+            int cards=0;
+            for (int i=0;i<r.MagicUses.Length;i++)
+            {
+                if (r.MagicUses[i]==0) continue;
+                var item=SiegePotion.Glove+i;
+                int x=39+258*(cards%2), y=168+41*(cards/2);
+                Bottle(left,item,x,y,39);
+                Label(left,$"{SpecialName(item)}  {r.MagicUses[i]}회",x+126,y,211,40,23,SpecialTint(item))
+                    .name="JourneyCard"+i;
+                cards++;
+            }
+            if (total==0) Label(left,"사용한 카드 없음",266,225,505,51,24,Lilac);
+            ArchiveRule(left,266,322,476);
+            Label(left,"완성한 시너지",266,353,480,46,26,Gold);
+            int sets=0;
+            for (int i=0;i<r.SynergyTiers.Length;i++)
+            {
+                int level=r.SynergyTiers[i];
+                if (level==0) continue;
+                int x=55+256*(sets%2), y=392+38*(sets/2);
+                Pic(left,i<4 ? "Relics/Suit"+i : "Synergy"+i,x,y,34,34);
+                Label(left,$"{SynergyNames[i]}  {level}세트",x+110,y,182,39,24,SynergyColors[i])
+                    .name="JourneySet"+i;
+                sets++;
+            }
+            if (sets==0) Label(left,"세트 없음",266,440,460,48,25,Lilac);
+
+            ArchiveTitle(panel,1051,298,849,250);
+            Label(panel,"운 시험",1051,298,239,48,29,Gold,true);
+            if (r.Visits.Length==0)
+                Label(panel,"방문 기록 없음",1051,514,812,64,27,Lilac);
+            for (int i=0;i<r.Visits.Length;i++)
+            {
+                var visit=r.Visits[i];
+                string accent=visit.Passed ? Lilac : visit.Positive ? "#8EEAC1" : "#FFAD9C";
+                var strip=Pic(panel,null,1051,373+i*96,874,90,i%2==0 ? "#382944" : "#30233B");
+                strip.name="JourneyVisit"+i;
+                Pic(strip,null,3,45,5,76,accent);
+                Label(strip,$"{visit.Wave}라운드",84,24,150,40,23,Gold);
+                Label(strip,visit.Title,339,24,349,41,26,White,true);
+                string choice=visit.Option;
+                if (visit.Passed) choice="지나가기";
+                else if (visit.Id==1 || visit.Id==2 && visit.Option=="카드 뽑기")
+                    choice=(visit.Choice switch { 0=>"왼쪽", 1=>"가운데", _=>"오른쪽" })+" "+choice;
+                Label(strip,choice,687,24,338,40,24,accent);
+                Label(strip,visit.Result.Replace('\n',' '),437,65,850,43,24,accent).name="VisitResult";
+            }
         }
     }
 }

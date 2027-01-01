@@ -16,6 +16,32 @@ namespace PokerDungeon.Presentation.Siege
             if (App.isBatchMode) AudioListener.volume=0f;
         }
 
+        // Unity 6000.6.11f1's 2D Animation package creates a global buffer after
+        // scene load even without SpriteSkin. The normal cleanup runs only when
+        // its deformation manager has been created. Never touch a live manager.
+        private static void ReleaseUnusedSpriteBuffer()
+        {
+            if (App.unityVersion != "6000.6.11f1") return;
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            try
+            {
+                var gpu = Type.GetType("UnityEngine.U2D.Animation.GpuDeformationSystem, Unity.2D.Animation.Runtime");
+                var manager = gpu?.Assembly.GetType("UnityEngine.U2D.Animation.DeformationManager");
+                var owner = manager?.GetField("s_Instance", flags);
+                if (owner == null || owner.GetValue(null) != null) return;
+                var fallback = gpu.GetField("s_FallbackBuffer", flags)?.GetValue(null) as ComputeBuffer;
+                var cleanup = gpu.GetMethod("ClearFallbackBuffer", flags, null, Type.EmptyTypes, null);
+                if (fallback == null || !fallback.IsValid() || cleanup == null) return;
+                cleanup.Invoke(null, null);
+                if (App.isBatchMode) Debug.Log("[Siege] Released idle 2D animation buffer");
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Siege] 2D animation shutdown: " + error.GetType().Name);
+            }
+        }
+
         private void Start()
         {
             if (!App.isBatchMode || Array.IndexOf(Environment.GetCommandLineArgs(),"-siegeSmoke")<0) return;

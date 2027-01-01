@@ -98,7 +98,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (_phoenixWave==_run.Wave && _run.PhoenixUsed)
             {
-                roster="불사조 깃털을 썼습니다.\n배치와 물약을 바꿔 다시 싸우세요.\n"+roster;
+                roster="불사조 깃털 발동\n배치와 물약을 바꿀 수 있어요.\n"+roster;
                 Label(summary,"불사조 깃털 발동",279,30,366,47,29,Gold,true);
                 Label(summary,"다시 정비하세요",279,76,366,46,26);
             }

@@ -732,7 +732,7 @@ namespace PokerDungeon.Tests.PlayMode
             CheckSlot(run, 0, SiegePotion.None, false, run.PotionSecondsLeft);
             CheckSlot(run, 1, SiegePotion.Guard, false);
             yield return InspectBottle(Find("PotionSlot0"), null, "수호 물약 적용 중", "30%");
-            yield return InspectBottle(Find("PotionSlot1"), null, "끝나면 다시 쓸 수 있어요");
+            yield return InspectBottle(Find("PotionSlot1"), null, "효과가 끝나면 다시 사용 가능");
             yield return Press("PotionSlot1", false);
             Assert.That(run.Potions, Is.EqualTo(1));
             yield return Press("설정");

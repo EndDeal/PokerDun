@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Linq;
+using PokerDungeon.Application.Siege;
 using PokerDungeon.Domain.Siege;
 using UnityEngine;
 using static PokerDungeon.Presentation.Siege.SiegeLabels;
@@ -8,6 +10,108 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private const string ActiveSet="#82EAC8";
+
+        private SiegeRun _setRun;
+        private int _setRelicCount, _pendingSetRelic=-1;
+        private readonly RectTransform[] _purchasedTags=new RectTransform[2];
+
+        // Called only after a successful purchase, choice or event grant, never from Redraw.
+        // Each relic contributes exactly once to each of its two tags.
+        private bool CelebrateRelic(int id)
+        {
+            if (_run==null || _run.Relics.Count==0 || _run.Relics[_run.Relics.Count-1]!=id) return false;
+            if (_setRun==_run && _setRelicCount==_run.Relics.Count) return true;
+            _setRun=_run;
+            _setRelicCount=_run.Relics.Count;
+            _pendingSetRelic=-1;
+            int best=0;
+            foreach (int tag in _data.RelicSynergies[id])
+            {
+                int count=_run.SynergyCount(tag);
+                if (count is 2 or 4 or 6) best=Mathf.Max(best,count);
+            }
+            if (best==0) return false;
+            if (_settings || _guide || _screenRecovery || _paused || _run==_savedRun) return true;
+            Fx(best==6 ? "Crown" : best==4 ? "Set4" : "Set2",best==6 ? .22f : best==4 ? .19f : .16f);
+            if (!Practice)
+            {
+                _purchasedTags[0]=_purchasedTags[1]=null;
+                _pendingSetRelic=id;
+            }
+            return true;
+        }
+
+        // The purchase command rebuilds its UI synchronously. Decorate the final view once,
+        // after layout, without making a new layer above buttons or tutorial pointers.
+        private void ShowNewSets()
+        {
+            int id=_pendingSetRelic;
+            _pendingSetRelic=-1;
+            if (id<0 || _run==null || _setRun!=_run || _setRelicCount!=_run.Relics.Count ||
+                _settings || _guide || _paused || _screenRecovery || _confirmQuit) return;
+            // Clear disables old pages before Unity destroys them at frame end.
+            RectTransform eventAnchor=null;
+            bool outcome=_eventResult!=null;
+            if (ShowingAdventure)
+            {
+                for (int child=_modal.childCount-1;child>=0;child--)
+                {
+                    var page=_modal.GetChild(child);
+                    if (!page.gameObject.activeSelf || page.name!="AdventureEvent") continue;
+                    eventAnchor=page.Find(outcome ? "EventOutcome" : "EventSpeech") as RectTransform;
+                    break;
+                }
+            }
+            var tags=_data.RelicSynergies[id];
+            for (int i=0;i<tags.Length;i++)
+            {
+                int tag=tags[i], level=_run.SynergyCount(tag);
+                if (level is not (2 or 4 or 6)) continue;
+                var target=_purchasedTags[i];
+                if (eventAnchor)
+                {
+                    // An elite reward can lead directly into an encounter, with no HUD frame.
+                    // In that case only the margins beside the speaker's name are free.
+                    target=outcome
+                        ? Node(eventAnchor,"EventSet"+tag,60+(i==0 ? -260 : 260),60,228,58)
+                        : Node(eventAnchor,"EventSet"+tag,i==0 ? 104 : 898,eventAnchor.sizeDelta.y<150 ? 27 : 39,176,42);
+                }
+                else if (_synergyRail) target=_synergyRail.Find("Synergy"+tag) as RectTransform;
+                if (!target || !target.gameObject.activeInHierarchy) continue;
+                var size=target.sizeDelta;
+                var mark=Node(target,"SetAchieved"+level,size.x/2,size.y/2,size.x,size.y);
+                var fade=mark.gameObject.AddComponent<CanvasGroup>();
+                fade.blocksRaycasts=fade.interactable=false;
+                string tint=level==6 ? Gold : SynergyColors[tag];
+                if (eventAnchor)
+                {
+                    SiegeInlay.Ribbon(mark,Ink("#22152F"),Ink(tint));
+                    Label(mark,$"{SynergyNames[tag]}  {level}세트",size.x/2,size.y/2,size.x-24,40,outcome ? 25 : 21,tint);
+                }
+                for (int sign=-1;sign<=1;sign+=2)
+                {
+                    float y=sign<0 ? 2 : size.y-2;
+                    Pic(mark,null,size.x/2,y,size.x-12,3,tint);
+                    for (int p=0;p<level/2;p++)
+                        Pic(mark,null,size.x/2+(p-(level/2-1)*.5f)*15,y,7,7,Gold)
+                            .localRotation=Quaternion.Euler(0,0,45);
+                }
+                StartCoroutine(FadeSetMark(fade,level));
+            }
+        }
+
+        private static IEnumerator FadeSetMark(CanvasGroup mark,int tier)
+        {
+            float start=Time.unscaledTime, duration=.96f+tier*.10f;
+            while (mark && mark.gameObject.activeInHierarchy)
+            {
+                float t=(Time.unscaledTime-start)/duration;
+                if (t>=1) break;
+                mark.alpha=Mathf.SmoothStep(0,1,t*7)*Mathf.SmoothStep(0,1,(1-t)*3);
+                yield return null;
+            }
+            if (mark) Destroy(mark.gameObject);
+        }
 
         // Each tag owns its pointer input. Inspecting it must never choose the parent card.
         private void OfferSynergies(RectTransform card,int id)
@@ -24,6 +128,7 @@ namespace PokerDungeon.Presentation.Siege
                 var badge=Pic(card,null,102+202*slot,540,196,62,
                     unlocked ? "#9C773B" : after>=2 ? "#426D69" : "#59456D");
                 badge.name="SynergyTag"+slot;
+                if (_pendingSetRelic==id && _run.BoughtRelic) _purchasedTags[slot]=badge;
                 Pic(badge,null,98,31,192,58,unlocked ? "#392938" : "#1D162B");
                 Label(badge,SynergyNames[tag],53,31,89,43,26,SynergyColors[tag]).name="SynergyName";
                 Label(badge,progress,146,31,88,43,26,ink,true).name="SynergyProgress";

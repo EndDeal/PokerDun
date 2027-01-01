@@ -1,6 +1,7 @@
 using PokerDungeon.Application.Siege;
 using UnityEngine;
 using UnityEngine.UI;
+using static PokerDungeon.Presentation.Siege.SiegeLabels;
 
 namespace PokerDungeon.Presentation.Siege
 {
@@ -12,7 +13,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private const float ShopCardScale=.935f;
         private const float ShopTurnSeconds=.34f;
-        private const string MarketHint="유물은 하나만 살 수 있어요";
+        private const string MarketHint="유물은 딱 하나만";
         private readonly RectTransform[] _turningBacks=new RectTransform[2];
         private int _turningCount;
         private bool _turnAfterPurchase;
@@ -67,24 +68,58 @@ namespace PokerDungeon.Presentation.Siege
             Redraw();
         }
 
+        private string MerchantLine(bool full)
+        {
+            if (_run.Adventures)
+            {
+                if (_run.BoughtRelic)
+                {
+                    int grade=RelicGrade(_run.Relics[_run.Relics.Count-1]);
+                    if (grade>=5) return $"{Grades[grade]} 유물! 눈부시다냥!";
+                    if (grade>=2) return $"{Grades[grade]} 유물을 골랐구나!";
+                }
+                else
+                {
+                    int cheapest=int.MaxValue;
+                    foreach (int id in _run.Offer) cheapest=Mathf.Min(cheapest,_run.RelicPrice(id));
+                    if (_run.Mana<cheapest && cheapest<int.MaxValue)
+                        return $"마력 {cheapest-_run.Mana} 더 모으면 돼!";
+                    var visits=_run.EncounterLog;
+                    if (!_run.BoughtPotion && visits.Count>=2 &&
+                        !visits[visits.Count-1].Passed && !visits[visits.Count-1].Positive &&
+                        !visits[visits.Count-2].Passed && !visits[visits.Count-2].Positive)
+                        return "운이 안 풀릴 땐 쉬어 가!";
+                    if (!_run.BoughtPotion && _history?.Records.Count>=2 &&
+                        !_history.Records[0].Won && !_history.Records[1].Won)
+                        return _run.Wave%10==5 ? "이번엔 내가 응원할게!" : "여기까지 잘 왔다냥!";
+                }
+                if (full) return "가방에서 하나 팔아 봐!";
+                if (_run.BoughtPotionAt(2)) return "다섯 장을 다 보고 써 봐!";
+                if (!_run.BoughtRelic && !_run.BoughtPotion && _run.SaleSlot<0)
+                    return _run.Wave%10==5 ? "새 물건을 들여왔다냥!" : "먼 길 오느라 고생했어!";
+            }
+            return _run.BoughtRelic && _run.BoughtPotion ? "다음에 또 와!" :
+                _run.BoughtRelic ? "안목이 좋다냥!" : _run.BoughtPotion ? "잘 써 줘, 마왕님!" :
+                _run.SaleSlot>=0 ? "할인 상품도 있다냥!" : "어서 와, 마왕님!";
+        }
+
         private void ShopPotion(RectTransform display)
         {
             _practiceBuys.Clear();
             _practiceSales.Clear();
             _practiceBuy=_practiceSale=null;
             bool full=_run.Potions>=_data.PotionCapacity;
-            string line=_run.BoughtRelic && _run.BoughtPotion ? "다음에 또 와!" :
-                _run.BoughtRelic ? "안목이 좋다냥!" : _run.BoughtPotion ? "잘 써 줘, 마왕님!" :
-                _run.SaleSlot>=0 ? "할인 상품도 있다냥!" : "어서 와, 마왕님!";
             if (!Practice)
             {
                 int modifier=_run.MerchantModifier;
-                if (modifier!=0)
-                    line=$"모든 물건 {Mathf.Abs(modifier)}% "+(modifier<0 ? "할인" : "할증");
+                string line=MerchantLine(full);
                 var speech=Pic(display,"Panel",208,81,357,104);
                 bool hint=MobileOffersEnabled && _coach && _run.Wave==5;
-                Label(speech,line,178,hint ? 34 : 52,322,hint ? 38 : 56,23,Gold);
+                bool doubleLine=hint || modifier!=0;
+                string first=modifier==0 ? line : $"모든 물건 {Mathf.Abs(modifier)}% "+(modifier<0 ? "할인" : "할증");
+                Label(speech,first,178,doubleLine ? 34 : 52,322,doubleLine ? 38 : 56,23,Gold).name="MerchantSpeech";
                 if (hint) Label(speech,"7/7  "+MarketHint,178,70,322,34,20,White).name="MarketHint";
+                else if (modifier!=0) Label(speech,line,178,70,322,34,21,White).name="MerchantReply";
             }
             for(int i=0;i<SiegeRun.ShopPotionCount;i++)
             {

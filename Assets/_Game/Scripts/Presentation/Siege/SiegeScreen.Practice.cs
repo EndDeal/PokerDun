@@ -125,11 +125,11 @@ namespace PokerDungeon.Presentation.Siege
         {
             _practiceLeave=leave;
             if (!_run.BoughtRelic)
-                PracticePrompt(display,PracticeStage.ShopRelic,"다섯 라운드마다 찾아올게.\n유물 하나를 사 봐!",relics);
+                PracticePrompt(display,PracticeStage.ShopRelic,"다섯 라운드마다 찾아올게.\n유물 하나 골라서 사 봐!",relics);
             else if (!_run.BoughtPotion)
-                PracticePrompt(display,PracticeStage.Buy,"물약도 특수 카드도 팔아.\n왼쪽에서 물약을 사 봐!",_practiceBuys);
+                PracticePrompt(display,PracticeStage.Buy,"이번엔 물약 한 병 사 볼까?",_practiceBuys);
             else if (!_practiceSold)
-                PracticePrompt(display,PracticeStage.Sell,"안 쓰는 물건은 내게 팔아.\n가방에서 물약을 눌러 봐!",_practiceSales);
+                PracticePrompt(display,PracticeStage.Sell,"다시 팔아 볼까?\n가방에서 물약을 눌러 봐!",_practiceSales);
             else PracticePrompt(display,PracticeStage.Sell,"이제 실전으로 가 보자!");
         }
 
@@ -203,18 +203,18 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (action==1)
             {
-                _practiceText.text="붉은 띠에는 검기가 날아와.\n유닛을 끌어 띠 밖에 배치해 봐!";
+                _practiceText.text="검기가 날아와!\n아군을 끌어 붉은 띠 밖에 배치해 봐.";
                 GuideFinger(actor.HitArea.rectTransform,.82f,.32f,90);
             }
             else if (action==2)
             {
-                _practiceText.text=safe ? "여긴 안전해! 물약을 예약해 볼까?\n위쪽 수호 물약을 눌러 봐!" :
-                    "물약은 미리 예약할 수 있어.\n위쪽 수호 물약을 눌러 봐!";
+                _practiceText.text=safe ? "여긴 안전해!\n위쪽 수호 물약을 눌러 예약해 봐." :
+                    "위쪽 수호 물약을 눌러 예약해 봐.";
                 GuideFinger((RectTransform)_bottles[0].transform,.8f,.23f,70);
             }
             else
             {
-                _practiceText.text=reserved ? "예약 완료! 싸움이 시작되면 바로 쓸게.\n‘전투 시작’을 눌러 봐!" :
+                _practiceText.text=reserved ? "예약 완료! 시작하자마자 쓸게.\n‘전투 시작’을 눌러 봐!" :
                     "물약은 싸우는 중에도 쓸 수 있어.\n‘전투 시작’을 눌러 봐!";
                 GuideFinger(_practiceFight,.1f,.56f,-90);
             }

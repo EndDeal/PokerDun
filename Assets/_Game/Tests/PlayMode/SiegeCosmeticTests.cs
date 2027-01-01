@@ -71,6 +71,28 @@ namespace PokerDungeon.Tests.PlayMode
             for(int i=0;i<12;i++) _book.CompleteDifficulty(i);
         }
 
+        private void SettleFeats()
+        {
+            var run=SiegeRun.Create(11,Resources.Load<TextAsset>("SiegeBalance").text)
+                .EnableAdventures().EnableVeterans();
+            run.Choose(run.Offer[0]);
+            var ally=(SiegeUnit)typeof(SiegeRun).GetMethod("Spawn",Private)
+                .Invoke(run,new object[]{"h0",-1});
+            typeof(SiegeUnit).GetProperty("BestSurvival").SetValue(ally,30);
+            typeof(SiegeUnit).GetField("Dealt",Private).SetValue(ally,12345);
+            typeof(SiegeRun).GetProperty("Wave").SetValue(run,run.EventWave(0));
+            Assert.That(run.ResolveEvent(run.EventChoices-1),Is.True);
+            run.MagicUses[5]=1;
+            typeof(SiegeRun).GetProperty("SpecialRoyal").SetValue(run,true);
+            typeof(SiegeRun).GetProperty("BestHandRank").SetValue(run,9);
+            typeof(SiegeRun).GetProperty("Wave").SetValue(run,50);
+            typeof(SiegeRun).GetProperty("Phase").SetValue(run,"won");
+            var history=new SiegeHistory();
+            Assert.That(history.Add(run,new System.DateTime(2027,1,1)),Is.True);
+            Invoke("RecordCareer",history.Records[0]);
+            Invoke("RecordCareer",history.Records[0]);
+        }
+
         [UnityTest]
         public IEnumerator LockedPreviewsAndStalePreferencesNeverGrantRewards()
         {
@@ -97,13 +119,21 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator AllTwelveRewardsMixAndRestoreAcrossScreens()
+        public IEnumerator SixteenRewardsMixAndRestoreWithoutChangingLegacyCodes()
         {
             CompleteBook();
-            for(int title=-1;title<12;title++)
-                for(int back=-1;back<12;back++)
+            Invoke("RestoreCosmetics",Pack(12,11));
+            Assert.That(Equipped("Title"),Is.EqualTo(-1));
+            Assert.That(Equipped("Back"),Is.EqualTo(11));
+            SettleFeats();
+            var codes=new HashSet<int>();
+            for(int title=-1;title<SiegeAchievements.Count;title++)
+                for(int back=-1;back<SiegeAchievements.Count;back++)
                 {
-                    Invoke("RestoreCosmetics",Pack(title,back));
+                    int code=Pack(title,back);
+                    if (title<12 && back<12) Assert.That(code,Is.EqualTo((title+1)*13+back+1));
+                    Assert.That(codes.Add(code),Is.True);
+                    Invoke("RestoreCosmetics",code);
                     Assert.That(Equipped("Title"),Is.EqualTo(title));
                     Assert.That(Equipped("Back"),Is.EqualTo(back));
                 }
@@ -111,13 +141,14 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
             yield return Press("도감");
             yield return Press("업적");
-            Assert.That(Text("Collection3"),Does.Contain("12 / 12"));
+            Assert.That(Text("Collection3"),Does.Contain("16 / 16"));
             var titles=new HashSet<string>();
             var backs=new HashSet<string>();
-            for(int id=0;id<12;id++)
+            for(int id=0;id<SiegeAchievements.Count;id++)
             {
                 if (id==4) yield return Press("종족");
                 if (id==8) yield return Press("전투");
+                if (id==12) yield return Press("위업");
                 yield return Press("Achievement"+id);
                 Assert.That(titles.Add(Text("RewardTitle")),Is.True);
                 Assert.That(backs.Add(Text("RewardBack")),Is.True);
@@ -131,8 +162,14 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Equipped("Back"),Is.EqualTo(11));
             Assert.That(Text("WornPair"),Does.Contain("첫 계약자").And.Contain("지옥의 왕관"));
             yield return Capture("Equipped");
+            yield return Press("WearBack");
+            yield return Press("Achievement14");
+            yield return Press("WearTitle");
+            Assert.That(Equipped("Title"),Is.EqualTo(14));
+            Assert.That(Equipped("Back"),Is.EqualTo(15));
+            yield return Capture("Veteran");
             yield return Press("도감 닫기");
-            Assert.That(Text("EquippedTitle"),Is.EqualTo("첫 계약자"));
+            Assert.That(Text("EquippedTitle"),Is.EqualTo("살아 있는 전설"));
             yield return Capture("Title");
 
             // Batch mode stays out of PlayerPrefs. Pass the same stored value to a fresh screen.
@@ -140,15 +177,15 @@ namespace PokerDungeon.Tests.PlayMode
             yield return Cleanup();
             Setup();
             CompleteBook();
+            SettleFeats();
             Invoke("RestoreCosmetics",stored);
             Invoke("Redraw");
             yield return null;
             yield return Press("TitleInsignia");
             yield return Press("WearTitle");
             Assert.That(Equipped("Title"),Is.EqualTo(-1));
-            Assert.That(Equipped("Back"),Is.EqualTo(11));
-            yield return Press("전투");
-            yield return Press("Achievement11");
+            Assert.That(Equipped("Back"),Is.EqualTo(15));
+            yield return Press("Achievement15");
             yield return Press("WearBack");
             Assert.That(Equipped("Back"),Is.EqualTo(-1));
             yield return Press("WearBack");
@@ -158,6 +195,60 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Equipped("Back"),Is.EqualTo(-1));
             yield return Press("도감 닫기");
             Assert.That(Find("TitleInsignia"),Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator BrowseEveryCardAndEncounterBeforeDiscoveryThenReadSpeciesTotals()
+        {
+            yield return null;
+            yield return Press("도감");
+            yield return Press("특수 카드");
+            Assert.That(Text("Collection4"),Does.Contain("0 / 8"));
+            int[] prices={25,60,40,30,30,55,45,90};
+            var names=new HashSet<string>();
+            for(int i=0;i<prices.Length;i++)
+            {
+                yield return Press("Entry"+i);
+                Assert.That(names.Add(Text("GuideTitle")),Is.True);
+                Assert.That(Text("GuideEffect"),Is.Not.Empty);
+                Assert.That(Text("GuidePrice"),Does.EndWith(prices[i].ToString()));
+                Assert.That(Text("GuideSale"),Does.EndWith((prices[i]/2).ToString()));
+                CheckDetailText();
+                if (i==5) yield return Capture("SpecialCards");
+            }
+            yield return Press("운 시험");
+            Assert.That(Text("Collection5"),Does.Contain("0 / 22"));
+            for(int i=0;i<22;i++)
+            {
+                if (i>0 && i%8==0) yield return Press("다음 쪽");
+                yield return Press("Entry"+i);
+                Assert.That(Text("GuideTitle"),Is.EqualTo(SiegeRun.EncounterName(i)));
+                Assert.That(names.Add(Text("GuideTitle")),Is.True);
+                Assert.That(Text("GuideOffer"),Is.Not.Empty);
+                Assert.That(Text("GuidePass"),Does.Contain("지나가면"));
+                CheckDetailText();
+                if (i==10 || i==21) yield return Capture("Encounter"+i);
+            }
+            Assert.That(_book.Career.UsedCards+_book.Career.VisitedEvents,Is.Zero);
+            Assert.That(_book.DiscoveredMonsters,Is.Zero);
+            SettleFeats();
+            yield return Press("몬스터");
+            Assert.That(Text("Collection4"),Does.Contain("1 / 8"));
+            Assert.That(Text("Collection5"),Does.Contain("1 / 22"));
+            Assert.That(Text("CareerSummons"),Is.EqualTo("1마리"));
+            Assert.That(Text("CareerDamage"),Is.EqualTo(12345.ToString("N0")));
+            Assert.That(Text("CareerWins"),Is.EqualTo("1판"));
+            yield return Capture("Career");
+        }
+
+        private void CheckDetailText()
+        {
+            var detail=_canvas.transform.Find("SafeArea/Overlay/Codex/CodexDetail");
+            foreach(var label in detail.GetComponentsInChildren<TMP_Text>())
+            {
+                label.ForceMeshUpdate();
+                Assert.That(label.isTextOverflowing || label.isTextTruncated,Is.False,label.text);
+            }
         }
 
         [UnityTest]

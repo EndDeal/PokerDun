@@ -17,6 +17,7 @@ namespace PokerDungeon.Application.Siege
         private const int RewardProgressVersion = 0x02524450; // v22, no opening volley
         private const int ProgressVersion = 0x03524450; // Explicit rules and optional failed-attempt review
         private const int AdventureVersion = 0x04524450; // original deal, special edit and event decisions
+        private const int VeteranVersion = 0x05524450; // v28 boss rules, confirmed hands and survivor records
         private const string Faces = "23456789TJQKA";
         private static readonly string[] EnemyKeys =
             { "knight", "guard", "mage", "king", "raider", "bastion", "bomber", "midboss", "finalboss" };
@@ -38,7 +39,7 @@ namespace PokerDungeon.Application.Siege
             using var w = new BinaryWriter(stream);
             // An older campaign keeps its combat rules even if a retry now carries review data.
             bool extended = Adventures || _volleyRules || HasRetryReview;
-            w.Write(Adventures ? AdventureVersion : extended ? ProgressVersion : RewardProgressVersion);
+            w.Write(Veterans ? VeteranVersion : Adventures ? AdventureVersion : extended ? ProgressVersion : RewardProgressVersion);
             w.Write(_seed);
             w.Write(Difficulty);
             w.Write(Wave);
@@ -112,6 +113,8 @@ namespace PokerDungeon.Application.Siege
             if (extended)
             {
                 w.Write(_volleyRules);
+                // Retry review is optional and extends to the end of the stream.
+                if (Veterans) WriteChronicle(w);
                 WriteRetryReview(w);
             }
             w.Write(Checksum(stream.GetBuffer(), (int)stream.Position));
@@ -169,18 +172,20 @@ namespace PokerDungeon.Application.Siege
             // or instantiating any fighters. BinaryWriter always uses little endian.
             if (data == null || data.Length < 8 || data.Length > MaxProgressBytes) return false;
             int version = BinaryPrimitives.ReadInt32LittleEndian(data);
-            if (version is not (AdventureVersion or ProgressVersion or RewardProgressVersion or LegacyProgressVersion) ||
+            if (version is not (VeteranVersion or AdventureVersion or ProgressVersion or RewardProgressVersion or LegacyProgressVersion) ||
                 BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(data.Length - 4)) != Checksum(data, data.Length - 4))
                 return false;
             try
             {
                 using var stream = new MemoryStream(data, 4, data.Length - 8, false);
                 using var r = new BinaryReader(stream);
-                var restored = new SiegeRun(SiegeBalance.Parse(json), r, version == AdventureVersion);
+                bool adventures = version is AdventureVersion or VeteranVersion;
+                var restored = new SiegeRun(SiegeBalance.Parse(json), r, adventures, version == VeteranVersion);
                 if (version != LegacyProgressVersion) restored.ReadRewardUsage(r);
-                bool extended = version == ProgressVersion || version == AdventureVersion;
+                bool extended = version == ProgressVersion || adventures;
                 restored._volleyRules = extended && Flag(r);
                 restored.AssignVolley();
+                if (restored.Veterans) restored.ReadChronicle(r);
                 if (extended) restored.ReadRetryReview(r);
                 if (stream.Position != stream.Length) return false;
                 run = restored;
@@ -252,8 +257,9 @@ namespace PokerDungeon.Application.Siege
 
         // Avoid BeginWave, Spawn, Reveal and purchase handlers. Their RNG, costs and
         // activation side effects have already been accounted for in the snapshot.
-        private SiegeRun(SiegeBalance balance, BinaryReader r, bool adventures)
+        private SiegeRun(SiegeBalance balance, BinaryReader r, bool adventures, bool veterans)
         {
+            Veterans = veterans;
             _balance = balance;
             SummonSources = _summonSources.AsReadOnly();
             _seed = r.ReadInt32();

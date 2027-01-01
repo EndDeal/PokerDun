@@ -12,7 +12,9 @@ namespace PokerDungeon.Presentation.Siege
         private RectTransform _eliteWarning, _eliteStrike, _eliteNotice, _eliteImpact;
         private TextMeshProUGUI _eliteRisk, _eliteResult, _eliteDamageHint;
         private bool? _eliteShielded;
-        private int OpeningPattern => _run.VolleyActive ? _run.Wave : _run.ElitePattern;
+        private int OpeningPattern => _run.VolleyActive || _run.VeteranPattern==30 ? _run.Wave : _run.ElitePattern;
+        private SiegeVeteranZone _veteranPreview, _veteranImpact;
+        private int _warningVariant;
         private bool _warningIsVolley;
         private RectTransform _shooterPointer;
         private CanvasGroup _eliteFade, _impactFade;
@@ -139,10 +141,13 @@ namespace PokerDungeon.Presentation.Siege
             {
                 _speakingWave=pattern;
                 _speechStart=_fxTime;
-                _eliteTaunt.text=pattern switch
+                _eliteTaunt.text=_run.VeteranPattern switch
                 {
-                    10=>"중앙을 가르겠다!",
-                    20=>"양 날개를 꺾어 주마!",
+                    20=>"검기를 펼쳐 주마!",
+                    30=>"뒤를 조심해라!",
+                    40=>"벼락이 내리리라!",
+                    _ when pattern==10=>"중앙을 가르겠다!",
+                    _ when pattern==20=>"양 날개를 베어 주마!",
                     _=>"십자로 베어 주마!"
                 };
             }
@@ -209,20 +214,33 @@ namespace PokerDungeon.Presentation.Siege
         private void RefreshEliteDamageHint()
         {
             // The persistent warning can outlive both an offer and the previous run.
-            if (_warningIsVolley!=_run.VolleyActive)
+            if (_warningIsVolley!=_run.VolleyActive || _warningVariant!=_run.VeteranPattern)
             {
                 _warningIsVolley=_run.VolleyActive;
+                _warningVariant=_run.VeteranPattern;
                 _eliteCount=-1;
                 _eliteShielded=null;
             }
             if (_warningIsVolley)
             {
-                _eliteDamageHint.text="사수의 첫 발을 피해 붉은 띠 밖으로";
+                _eliteDamageHint.text="붉은 띠 밖으로 옮기세요";
+                return;
+            }
+            if (_warningVariant==30)
+            {
+                _eliteDamageHint.text=$"시작 때 표적 고정    {_data.LanceWindup:0.#}초 뒤 공격 ({Percent(_data.LanceDamage)}%)";
                 return;
             }
             bool shielded=_run.Relics.Contains(59);
             if (_eliteShielded==shielded) return;
             _eliteShielded=shielded;
+            if (_warningVariant!=0)
+            {
+                string zone=_warningVariant==20 ? "부채꼴" : "원 세 곳";
+                double damage=_data.EliteStrikeDamage*(shielded ? 1-_data.EliteStrikeReduction : 1);
+                _eliteDamageHint.text=$"{zone} 밖으로 이동  {(shielded ? "방패 적용 " : "")}({damage*100:0.#}%)";
+                return;
+            }
             _eliteDamageHint.text=shielded
                 ? $"검흔 방패 적용  (성왕 공격력의 {_data.EliteStrikeDamage * (1 - _data.EliteStrikeReduction) * 100:0.#}%)"
                 : $"붉은 띠를 피하세요  (성왕 공격력의 {Percent(_data.EliteStrikeDamage)}%)";
@@ -231,16 +249,27 @@ namespace PokerDungeon.Presentation.Siege
         private void EliteLanes(RectTransform floor,int state)
         {
             int pattern=OpeningPattern;
+            bool shaped=_run.VeteranPattern is 20 or 40;
+            var zone=state==0 ? _veteranPreview : _veteranImpact;
+            if (shaped && !zone)
+            {
+                zone=Node(floor,"VeteranZone",800,450,1600,900).gameObject.AddComponent<SiegeVeteranZone>();
+                zone.raycastTarget=false;
+                if (state==0) _veteranPreview=zone;
+                else _veteranImpact=zone;
+            }
+            if (zone) zone.gameObject.SetActive(shaped);
+            if (shaped) zone.Configure(this,pattern,state);
             for (int i=0;i<2;i++)
             {
                 var child=floor.GetChild(i);
-                bool visible=i==0 || pattern is 20 or 40;
+                bool visible=!shaped && (i==0 || pattern is 20 or 40);
                 child.gameObject.SetActive(visible);
                 if (!visible) continue;
                 bool vertical=pattern==40 && i==1;
                 float axis=(float)(vertical ? SiegeRun.EliteFrontX : pattern!=20 ? SiegeRun.EliteCenterY :
                     i==0 ? SiegeRun.EliteUpperY : SiegeRun.EliteLowerY);
-                const float radius=(float)SiegeRun.EliteHalfWidth;
+                float radius=(float)(pattern==30 ? _run.AmbushHalfWidth : SiegeRun.EliteHalfWidth);
                 // The warning and the first strike share the exact same footprint.
                 Vector2 Corner(float along,float across)
                 {
@@ -249,6 +278,7 @@ namespace PokerDungeon.Presentation.Siege
                     return PreparationPoint(x,y);
                 }
                 float start=vertical ? 10 : _run.VolleyActive ? SiegeRun.VolleyFront : 240, end=vertical ? 126 : 44;
+                if (pattern==30) { start=(float)SiegeRun.AmbushFront; end=(float)SiegeRun.AmbushBack; }
                 child.GetComponent<SiegeEliteLane>().Configure(Corner(start,-radius),Corner(end,-radius),
                     Corner(end,radius),Corner(start,radius),state);
             }
@@ -307,8 +337,14 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (_eliteCount==count) return;
             _eliteCount=count;
-            _eliteRisk.color=Ink(count==0 ? "#94FFD7" : "#FFAF91");
-            _eliteRisk.SetText(_run.VolleyActive ? "후열 사격   위험 {0}마리" : "선제 검기   위험 {0}마리",count);
+            _eliteRisk.color=Ink(count>0 ? "#FFAF91" : "#94FFD7");
+            _eliteRisk.SetText(_run.VeteranPattern switch
+            {
+                20=>"부채꼴 검기   위험 {0}마리",
+                30=>"후열 기습   표적 {0}마리",
+                40=>"낙뢰   위험 {0}마리",
+                _=>_run.VolleyActive ? "후열 사격   위험 {0}마리" : "선제 검기   위험 {0}마리"
+            },count);
         }
 
         private void ResetEliteFloor()
@@ -363,6 +399,11 @@ namespace PokerDungeon.Presentation.Siege
                         Flash("royalBolt",SkillPoint(shooter),PreparationPoint(SiegeRun.VolleyFront,
                             (float)SiegeRun.EliteCenterY),"#FFAB69",.24f);
                 }
+                else if (_run.VeteranPattern!=0)
+                {
+                    string attack=pattern==20 ? "부채꼴 검기" : "낙뢰";
+                    _eliteResult.text=state<0 ? attack+"   빙결로 무효" : "성왕의 "+attack;
+                }
                 else _eliteResult.text=state<0 ? "선제 검기   빙결로 무효" : "성왕의 선제 검기";
                 _eliteResult.color=Ink(state<0 ? "#96EEFF" : Gold);
             }
@@ -373,6 +414,7 @@ namespace PokerDungeon.Presentation.Siege
             if (_eliteImpact.gameObject.activeSelf!=visible) _eliteImpact.gameObject.SetActive(visible);
             if (!visible) return;
             _impactFade.alpha=_eliteFade.alpha=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,age));
+            if (_run.VeteranPattern is 20 or 40) { _veteranImpact.Advance(age); return; }
             for (int i=0;i<(pattern is 20 or 40 ? 2 : 1);i++)
                 _eliteSlashes[i].Advance(age);
         }

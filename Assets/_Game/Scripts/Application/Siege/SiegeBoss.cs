@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PokerDungeon.Application.Siege
 {
@@ -8,8 +9,49 @@ namespace PokerDungeon.Application.Siege
         public const double EliteFrontX = 196, EliteHalfWidth = 10;
         public int ElitePattern => !IsPractice && (Wave == 10 || Wave == 20 || Wave == 40) ? Wave : 0;
         public int EliteStrikeState { get; private set; }
+        // A delayed ambush is a cast, never an extra time-zero elite strike.
+        public int VeteranPattern => Veterans && !IsPractice && Wave is 20 or 30 or 40 ? Wave : 0;
+        public bool RearAmbush { get; private set; }
+        public int AmbushHits { get; private set; }
+        public bool AmbushCancelled { get; private set; }
+        private HashSet<SiegeUnit> _ambushTargets;
 
-        public bool InEliteStrike(double x, double y) => ElitePattern switch
+        // Only the living units marked at deployment are eligible. A revival ends the mark.
+        public bool IsAmbushTarget(SiegeUnit unit) => RearAmbush && unit != null && unit.Hp > 0 &&
+            !unit.Revived && _ambushTargets.Contains(unit);
+        public const double FanOrigin = 301, AmbushBack = 42, AmbushFront = 166;
+        public const double StormRearX = 92, StormRadius = 22;
+        public static double FanHalfWidth(double x) => (FanOrigin - x) / 8;
+        public double AmbushHalfWidth => _balance.LanceHalfWidth;
+
+        public static (double X, double Y) StormCenter(int index) => index switch
+        {
+            0 => (StormRearX, EliteCenterY),
+            1 => (EliteFrontX, EliteUpperY),
+            2 => (EliteFrontX, EliteLowerY),
+            _ => throw new ArgumentOutOfRangeException(nameof(index))
+        };
+
+        private static bool InStorm(double x, double y)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var center = StormCenter(i);
+                double dx = x - center.X, dy = y - center.Y;
+                if (dx * dx + dy * dy <= StormRadius * StormRadius) return true;
+            }
+            return false;
+        }
+
+        public bool InEliteStrike(double x, double y) => VeteranPattern switch
+        {
+            20 => x >= 44 && x <= FanOrigin && Math.Abs(y - EliteCenterY) <= FanHalfWidth(x),
+            30 => x >= AmbushBack && x <= AmbushFront && Math.Abs(y - EliteCenterY) <= AmbushHalfWidth,
+            40 => InStorm(x, y),
+            _ => InClassicStrike(x, y)
+        };
+
+        private bool InClassicStrike(double x, double y) => ElitePattern switch
         {
             10 => Math.Abs(y - EliteCenterY) <= EliteHalfWidth,
             20 => Math.Abs(y - EliteUpperY) <= EliteHalfWidth || Math.Abs(y - EliteLowerY) <= EliteHalfWidth,
@@ -55,12 +97,14 @@ namespace PokerDungeon.Application.Siege
         public float BossProgress => _castLength > 0 ? 1f - (float)_castTicks / _castLength : 0;
         public float BossTargetX { get; private set; }
         public float BossTargetY { get; private set; }
-        public float BossSourceX => _boss?.X ?? 0;
+        public float BossSourceX => RearAmbush ? (float)AmbushFront : _boss?.X ?? 0;
         public float BossSourceY => _boss?.Y ?? 0;
         public float BossRadius { get; private set; }
 
         private void EndPattern()
         {
+            _ambushTargets?.Clear();
+            RearAmbush = false;
             _bossTarget = null;
             BossTelegraph = null;
             BossHit = _castTicks = _castLength = 0;
@@ -70,9 +114,20 @@ namespace PokerDungeon.Application.Siege
         private void StartBoss()
         {
             EndPattern();
+            AmbushHits = 0;
+            AmbushCancelled = false;
             _thrustDue = false;
             _boss = Wave == 30 || Wave == 50 ? _units.Find(u => u.Key == "king") : null;
-            if (_boss != null) AimPattern();
+            if (_boss != null) AimPattern(VeteranPattern == 30);
+        }
+
+        private void CancelFrozenAmbush()
+        {
+            if (!RearAmbush) return;
+            AmbushCancelled = true;
+            _thrustDue = true;
+            _boss.Cooldown = _balance.LanceRecovery;
+            EndPattern();
         }
 
         private void WindUp(double seconds, double radius)
@@ -81,13 +136,15 @@ namespace PokerDungeon.Application.Siege
             BossRadius = (float)radius;
         }
 
-        private void AimPattern()
+        private void AimPattern(bool ambush = false)
         {
             double best = double.MaxValue;
-            // Choose a live target once. Moving away from the marked ground avoids a hit.
+            // The opening ambush locks identities. Later casts lock a point on the ground.
+            if (ambush) _ambushTargets ??= new HashSet<SiegeUnit>();
             foreach (var u in _units)
             {
                 if (!u.Ally || u.Hp <= 0 || u.SpawnDelay > 0) continue;
+                if (ambush && InEliteStrike(u.PosX, u.PosY)) _ambushTargets.Add(u);
                 double dx = _boss.PosX - u.PosX, dy = _boss.PosY - u.PosY;
                 double score = dx * dx + dy * dy;
                 if (score >= best) continue;
@@ -98,8 +155,10 @@ namespace PokerDungeon.Application.Siege
             BossTargetY = _bossTarget.Y;
             if (Wave == 30)
             {
+                RearAmbush = ambush;
                 BossTelegraph = "lance";
-                BossTargetX = 42;
+                BossTargetX = (float)AmbushBack;
+                if (ambush) BossTargetY = (float)EliteCenterY;
                 WindUp(_balance.LanceWindup, _balance.LanceHalfWidth);
             }
             else
@@ -112,6 +171,7 @@ namespace PokerDungeon.Application.Siege
 
         private bool InPattern(SiegeUnit u)
         {
+            if (RearAmbush) return IsAmbushTarget(u);
             double dy = u.Y - BossTargetY;
             if (BossTelegraph == "lance")
                 return u.X >= BossTargetX && u.X <= BossSourceX && Math.Abs(dy) <= BossRadius;
@@ -141,7 +201,9 @@ namespace PokerDungeon.Application.Siege
             {
                 var victim = _units[i];
                 if (!victim.Ally || victim.Hp <= 0 || victim.SpawnDelay > 0 || !InPattern(victim)) continue;
+                int taken = victim.Taken;
                 BossDamage(_boss, victim, factor);
+                if (RearAmbush && victim.Taken > taken) AmbushHits++;
             }
             if (!lance && BossHit < 2)
             {

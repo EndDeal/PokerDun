@@ -11,6 +11,7 @@ namespace PokerDungeon.Application.Siege
         private readonly Dictionary<int, (SiegeUnit Unit, double X, double Y)> _placements = new();
         private readonly List<SiegeUnit> _settled = new();
         private readonly List<SiegeUnit> _displaced = new();
+        private Dictionary<int, SiegeUnit> _moveGroup;
 
         public bool IsPlaced(int unitId) =>
             _placements.TryGetValue(unitId, out var position) && position.Unit.Hp > 0;
@@ -56,6 +57,54 @@ namespace PokerDungeon.Application.Siege
             if (!InspectDrop(unitId, x, y, out var moving)) return false;
             PinUnit(moving, x, y);
             return true;
+        }
+
+        public bool CanMoveGroup(IReadOnlyList<int> ids, float dx, float dy) =>
+            TranslateFormation(ids, dx, dy, false);
+
+        public bool MoveGroup(IReadOnlyList<int> ids, float dx, float dy) =>
+            TranslateFormation(ids, dx, dy, true);
+
+        private bool TranslateFormation(IReadOnlyList<int> ids, double dx, double dy, bool commit)
+        {
+            int count = ids?.Count ?? 0;
+            if (Phase != "prepare" || count <= 0 || count > _units.Count ||
+                !(dx * dx + dy * dy > SameFootSquared)) return false;
+
+            // Reuse the lookup while dragging. Read every ID once and resolve it against this formation.
+            var group = _moveGroup ??= new Dictionary<int, SiegeUnit>(count);
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int id = ids[i];
+                    if (id <= 0 || !group.TryAdd(id, null)) return false;
+                }
+                int found = 0;
+                foreach (var unit in _units)
+                {
+                    if (!group.ContainsKey(unit.Id)) continue;
+                    if (!unit.Ally || unit.Hp <= 0 || !InFormation(unit.PosX + dx, unit.PosY + dy)) return false;
+                    group[unit.Id] = unit;
+                    found++;
+                }
+                if (found != count) return false;
+
+                // Translation preserves even tightly packed automatic ranks. Only outsiders block a landing.
+                foreach (var other in _units)
+                {
+                    if (!other.Ally || other.Hp <= 0 || group.ContainsKey(other.Id)) continue;
+                    foreach (var moving in group.Values)
+                        if (FootDistanceSquared(other, moving.PosX + dx, moving.PosY + dy) <= FormationRadiusSquared)
+                            return false;
+                }
+
+                // No pin is changed until all feet pass. Use the same pins as individual drops and checkpoints.
+                if (commit)
+                    foreach (var unit in group.Values) PinUnit(unit, unit.PosX + dx, unit.PosY + dy);
+                return true;
+            }
+            finally { group.Clear(); }
         }
 
         private void PinUnit(SiegeUnit unit, double x, double y)

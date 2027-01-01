@@ -597,7 +597,7 @@ namespace PokerDungeon.Tests.PlayMode
                         if (TouchLayout) Click("넘기기");
                     }
                     Assert.That(run.Phase, Is.EqualTo("prepare"));
-                    Assert.That(VisibleLabel("Survivors"),Is.EqualTo($"아군 {run.Units.Count(u=>u.Ally && u.Hp>0)}마리"));
+                    AssertArmyHealth(run);
                     if (victory && (wave%5!=4 || run.Mana >= run.UpgradeCost(3)+70))
                     {
                         // A focused strategy wins with this opening. The distributed route is covered in EditMode.
@@ -664,7 +664,7 @@ namespace PokerDungeon.Tests.PlayMode
                     Click("전투 시작");
                     Assert.That(ActorSizes(), Is.EquivalentTo(sizes), $"Wave {wave} changed sprite sizes");
                     Assert.That(run.Phase, Is.EqualTo("battle"));
-                    Assert.That(VisibleLabel("Survivors"),Is.EqualTo($"아군 {run.Survivors}마리"));
+                    AssertArmyHealth(run);
                     if (victory && (wave == 4 || wave == 7 || wave == 10))
                     {
                         AssertCastleTier(wave);
@@ -1058,6 +1058,17 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Regex.Replace(summary, @"\s+", " "), Is.EqualTo($"{title} {expected.Length}마리"));
         }
 
+        private void AssertArmyHealth(SiegeRun run)
+        {
+            var living=run.Units.Where(u=>u.Ally && u.Hp>0).ToArray();
+            Assert.That(run.Survivors,Is.EqualTo(living.Length));
+            int hp=living.Sum(u=>u.Hp), max=living.Sum(u=>u.MaxHp);
+            int percent=hp==0 ? 0 : hp>=max ? 100 :
+                Mathf.Clamp((int)System.Math.Round(100d*hp/max,System.MidpointRounding.AwayFromZero),1,99);
+            Assert.That(VisibleLabel("ArmyPercent"),Is.EqualTo(percent+"%"));
+            Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(t=>t.name=="Survivors"),Is.False);
+        }
+
         private string VisibleLabel(string name)
         {
             var label = _canvas.GetComponentsInChildren<TMP_Text>().Single(t => t.name == name && t.isActiveAndEnabled);
@@ -1374,7 +1385,7 @@ namespace PokerDungeon.Tests.PlayMode
             }
 
             // Each new screen gets exactly two failed render attempts, then a single user action.
-            foreach(string action in new[]{"구매","지나가기","화면 다시 표시"})
+            foreach(string action in new[]{"구매","지나가기","다시 시도"})
             {
                 var run=ReachCastleShopRoute(10);
                 var expected=ReachCastleShopRoute(10);
@@ -1402,7 +1413,7 @@ namespace PokerDungeon.Tests.PlayMode
                     yield return null;
                     CheckState();
                     AssertText($"보부상     마력 {expected.Mana}");
-                    Assert.That(Ready("화면 다시 표시") && Ready("지나가기"),Is.True);
+                    Assert.That(Ready("다시 시도") && Ready("지나가기"),Is.True);
                     var wares=_canvas.GetComponentsInChildren<SiegeButton>()
                         .Where(b=>Regex.IsMatch(b.name,@"마력 \d+$")).ToArray();
                     Assert.That(wares.Length,Is.EqualTo(6));
@@ -1418,7 +1429,7 @@ namespace PokerDungeon.Tests.PlayMode
                     {
                         yield return null;
                         CheckState();
-                        Assert.That(FindButton("화면 다시 표시"),Is.Null);
+                        Assert.That(FindButton("다시 시도"),Is.Null);
                         AssertText("보부상의 유물");
                         AssertMana(expected.Mana);
                         Assert.That(FindButton("Relic0").IsInteractable(),Is.EqualTo(action!="구매"));
@@ -1429,7 +1440,7 @@ namespace PokerDungeon.Tests.PlayMode
                     CheckState();
                     AssertUnopenedHand();
                     AssertMana(expected.Mana);
-                    Assert.That(FindButton("화면 다시 표시"),Is.Null);
+                    Assert.That(FindButton("다시 시도"),Is.Null);
                     Click("한 번에 공개");
                     expected.Reveal(-1);
                     CheckState();
@@ -1639,10 +1650,10 @@ namespace PokerDungeon.Tests.PlayMode
                 var mode = typeof(SiegeScreen).GetField("_displayMode", BindingFlags.Instance | BindingFlags.NonPublic);
                 var before = (run.Wave, run.Phase, run.Mana, run.Relics.Count);
                 typeof(SiegeScreen).GetMethod("ShowRecovery", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(screen, null);
-                Assert.That(Ready("화면 다시 표시"), Is.True);
-                Capture("RecoveryHelp", "화면 다시 표시");
+                Assert.That(Ready("다시 시도"), Is.True);
+                Capture("RecoveryHelp", "다시 시도");
                 Tap(UnityEngine.InputSystem.Key.Escape);
-                Assert.That(FindButton("화면 다시 표시"), Is.Null);
+                Assert.That(FindButton("다시 시도"), Is.Null);
                 Assert.That((run.Wave, run.Phase, run.Mana, run.Relics.Count), Is.EqualTo(before));
                 Assert.That(Ready("한 번에 공개"), Is.True);
                 Tap(UnityEngine.InputSystem.Key.F11);
@@ -3020,7 +3031,7 @@ namespace PokerDungeon.Tests.PlayMode
             Click("전투 시작");
             yield return null;
             Assert.That(run.Phase, Is.EqualTo("battle"));
-            Assert.That(FindButton("화면 다시 표시"), Is.Null);
+            Assert.That(FindButton("다시 시도"), Is.Null);
             AssertBattleControls();
             Capture("Wave28Repositioned", "일시정지");
         }
@@ -3342,8 +3353,8 @@ namespace PokerDungeon.Tests.PlayMode
             type.GetMethod("Redraw",flags).Invoke(screen,null);
             var allies=run.Units.Where(u=>u.Ally).ToArray();
             Assert.That(allies.Length,Is.GreaterThanOrEqualTo(2));
-            Assert.That(VisibleLabel("Survivors"),Is.EqualTo($"아군 {allies.Length}마리"));
-            var label=_canvas.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="Survivors");
+            AssertArmyHealth(run);
+            var label=_canvas.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="ArmyPercent");
             Assert.That(label.raycastTarget,Is.False);
             Assert.That(Ready("PotionSlot0"),Is.True);
             for (int i=0;i<allies.Length;i++)
@@ -3351,7 +3362,8 @@ namespace PokerDungeon.Tests.PlayMode
                 typeof(SiegeUnit).GetProperty(nameof(SiegeUnit.Hp)).SetValue(allies[i],0);
                 yield return new WaitForSecondsRealtime(.1f);
                 type.GetMethod("Stats",flags).Invoke(screen,null);
-                Assert.That(label.text,Is.EqualTo($"아군 {allies.Length-i-1}마리"));
+                Assert.That(run.Survivors,Is.EqualTo(allies.Length-i-1));
+                AssertArmyHealth(run);
             }
             run.Tick(2f);
             Assert.That(run.Phase,Is.EqualTo("lost"));
@@ -3709,12 +3721,13 @@ namespace PokerDungeon.Tests.PlayMode
         {
             var text = VisibleText();
             Assert.That(text, Does.Not.Contain("·"), stage);
-            // The live survivor counter replaced castle health. Do not bring back the old versus panel.
             Assert.That(text, Does.Not.Match(@"(?m)^(용사\s+\d+명|VS)$"), stage);
-            var counters=_canvas.GetComponentsInChildren<TMP_Text>()
-                .Where(label=>System.Text.RegularExpressions.Regex.IsMatch(label.text,@"^아군\s+\d+마리$")).ToArray();
-            Assert.That(counters.Length,Is.LessThanOrEqualTo(1),stage);
-            if(counters.Length>0) Assert.That(counters[0].name,Is.EqualTo("Survivors"),stage);
+            foreach (var crest in _canvas.GetComponentsInChildren<RectTransform>().Where(t=>t.name=="StatusCrests"))
+                foreach (var label in crest.GetComponentsInChildren<TMP_Text>(true))
+                {
+                    Assert.That(label.name,Is.Not.EqualTo("Survivors"),stage);
+                    Assert.That(label.text,Does.Not.Match(@"^아군\s+\d+마리$"),stage);
+                }
             var tray = _canvas.transform.Find("SafeArea/Controls").GetComponentsInChildren<RectTransform>()
                 .SingleOrDefault(t => t.name == "HandTray");
             if (tray != null)

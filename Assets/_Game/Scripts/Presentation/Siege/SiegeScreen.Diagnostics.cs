@@ -225,15 +225,15 @@ namespace PokerDungeon.Presentation.Siege
             ArchiveRule(box,495,286,834);
             bool available = _diagnostics?.Available == true;
             bool canCopy = _diagnostics?.CanReport == true;
-            var note = Label(box, available ? "기기 정보와 진행 기록은 이 기기에만 저장됩니다" :
-                canCopy ? "새 기록을 저장할 수 없습니다. 남아 있는 기록을 복사할 수 있습니다" :
-                "이 기기에서는 기록을 저장할 수 없습니다",495,341,886,60,24,Lilac);
+            var note = Label(box, available ? "기기 정보와 진행 기록은 이 기기에만 저장돼요." :
+                canCopy ? "저장 실패   이전 기록만 복사할 수 있어요." :
+                "이 기기에서는 기록을 저장할 수 없어요.",495,341,886,60,24,Lilac);
             ButtonAt(box,"기록 복사",305,437,338,91,() =>
             {
                 string report = _diagnostics.Report();
-                if (report.Length == 0) { note.text = "기록을 읽을 수 없습니다"; return; }
+                if (report.Length == 0) { note.text = "기록을 읽지 못했어요."; return; }
                 GUIUtility.systemCopyBuffer = report;
-                note.text = "진단 기록을 복사했습니다";
+                note.text = "진단 기록 복사 완료";
             },canCopy,Gold,27);
             ButtonAt(box,"돌아가기",685,437,338,91,CloseDiagnostics,true,White,27);
         }

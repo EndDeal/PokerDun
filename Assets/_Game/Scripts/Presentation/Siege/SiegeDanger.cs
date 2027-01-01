@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PokerDungeon.Application.Siege;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,6 +14,15 @@ namespace PokerDungeon.Presentation.Siege
         private int _hit;
 
         private SiegeScreen _screen;
+        private readonly List<Vector2> _marks=new();
+        private bool _ambush;
+        internal int MarkCount => _marks.Count;
+
+        protected override void OnDisable()
+        {
+            _marks.Clear();
+            base.OnDisable();
+        }
 
         private Vector2 Ground(float x,float y)
         {
@@ -25,9 +35,12 @@ namespace PokerDungeon.Presentation.Siege
             _screen=screen;
             bool frozen=run.FrostSecondsLeft>0;
             bool lance=run.BossTelegraph=="lance";
-            if (_lance==lance && _progress==run.BossProgress && _hit==run.BossHit && _radius==run.BossRadius &&
+            if (!run.RearAmbush && !_ambush && _lance==lance && _progress==run.BossProgress && _hit==run.BossHit && _radius==run.BossRadius &&
                 _x==run.BossTargetX && _y==run.BossTargetY && _frozen==frozen && _source==run.BossSourceX)
                 return;
+            _marks.Clear();
+            _ambush=run.RearAmbush;
+            if (_ambush) screen.CollectAmbushCenters(_marks);
             _lance=lance;
             _x=run.BossTargetX;
             _y=run.BossTargetY;
@@ -68,6 +81,31 @@ namespace PokerDungeon.Presentation.Siege
             wash.a=(byte)(40+_progress*49);
             var glow=edge;
             glow.a=(byte)(87+_progress*61);
+            if (_ambush)
+            {
+                // Track displayed feet, including the spacing adjustment for crowded allies.
+                foreach (var mark in _marks)
+                {
+                    var red=new Color32(255,88,68,255);
+                    var prev=mark+Vector2.right*31;
+                    for (int i=1;i<=24;i++)
+                    {
+                        float angle=i*Mathf.PI/12;
+                        var next=mark+new Vector2(Mathf.Cos(angle)*31,Mathf.Sin(angle)*16);
+                        Quad(mesh,mark,prev,next,mark,new Color32(243,45,43,95));
+                        Line(mesh,prev,next,8,ink);
+                        Line(mesh,prev,next,4,i<=_progress*24 ? hot : red);
+                        prev=next;
+                    }
+                    for (int side=-1;side<=1;side+=2)
+                    {
+                        var tail=mark+Vector2.right*(side*(50-8*_progress));
+                        var tip=mark+Vector2.right*(side*30);
+                        Quad(mesh,tail+Vector2.up*9,tip,tail-Vector2.up*9,tail,edge);
+                    }
+                }
+                return;
+            }
             if (_lance)
             {
                 Vector2 a=Ground(_x,_y-_radius), b=Ground(_source,_y-_radius);

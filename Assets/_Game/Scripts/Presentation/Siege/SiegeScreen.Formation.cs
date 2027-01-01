@@ -94,6 +94,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void FormationControls(RectTransform tray)
         {
+            SetupGroupPlacement(tray);
             _resetArmy=ButtonAt(tray,"자동 배치",_desktop ? 1495 : 1488,_desktop ? 777 : 664,
                 _desktop ? 119 : 130,_desktop ? 66 : 89,RestoreFormation,true,White,_desktop ? 20 : 23);
             _resetArmy.gameObject.SetActive(_run.HasPlacements);
@@ -156,7 +157,8 @@ namespace PokerDungeon.Presentation.Siege
             HidePlacementHint();
             if (_heldActor) _heldActor.alpha=1;
             if (_practiceDrop) _practiceDrop.transform.parent.gameObject.SetActive(false);
-            if (DraggingArmy) RestoreRisk();
+            if (_picked>=0) RestoreRisk();
+            ClearSelection();
             _heldActor=null;
             _picked=-1;
             _dragPointer=NoPointer;
@@ -183,6 +185,7 @@ namespace PokerDungeon.Presentation.Siege
             _dragPointer=e.pointerId;
             _picked=actor.Unit.Id;
             ShowDropZone(actor);
+            PickGroup(actor.Unit.Id);
             PreviewPlacement(e);
         }
 
@@ -191,18 +194,23 @@ namespace PokerDungeon.Presentation.Siege
             if (e.pointerId!=_dragPointer || !CanPlace) return;
             var p=FieldPoint(e.position);
             var held=_actorById[_picked];
-            bool valid=DropPoint(p,out var world) && _run.CanPlaceUnit(_picked,world.x,world.y);
+            bool inside=DropPoint(p,out var world);
             _dropShadow.rectTransform.anchoredPosition=CanvasPoint(p);
-            bool exposed=false;
-            if (OpeningPattern!=0)
-                exposed=valid && _run.InOpeningAttack(world.x,world.y);
-            else if (Practice && _practiceWarning && _practiceWarning.gameObject.activeSelf)
-                exposed=PreviewPracticeDrop(valid,world.y);
-            PreviewRisk(held,valid,exposed);
+            bool valid,exposed=false;
+            if (_movingGroup) valid=PreviewGroup(p,held,world,inside,out exposed);
+            else
+            {
+                valid=inside && _run.CanPlaceUnit(_picked,world.x,world.y);
+                if (OpeningPattern!=0)
+                    exposed=valid && _run.InOpeningAttack(world.x,world.y);
+                else if (Practice && _practiceWarning && _practiceWarning.gameObject.activeSelf)
+                    exposed=PreviewPracticeDrop(valid,world.y);
+                PreviewRisk(held,valid,exposed);
+            }
             _dropShadow.color=!valid ? new Color32(246,80,69,255) :
                 exposed ? new Color32(255,160,69,255) : new Color32(255,220,137,196);
             _landingMark.MarkLanding(valid,exposed);
-            ShowPlacementHint(p,held,valid,exposed);
+            if (!_movingGroup) ShowPlacementHint(p,held,valid,exposed);
             UpdateHeldPose(held);
             _dragFigure.color=valid ? Color.white : new Color32(255,150,139,204);
         }
@@ -210,10 +218,18 @@ namespace PokerDungeon.Presentation.Siege
         private void DropPlacement(PointerEventData e)
         {
             if (e.pointerId!=_dragPointer) return;
-            int id=_picked;
+            bool moved=false;
+            if (CanPlace && DropPoint(FieldPoint(e.position),out var world))
+            {
+                if (_movingGroup)
+                {
+                    var unit=_actorById[_picked].Unit;
+                    moved=_run.MoveGroup(_selectedAllies,world.x-unit.X,world.y-unit.Y);
+                }
+                else moved=_run.PlaceUnit(_picked,world.x,world.y);
+            }
             CloseFormation();
-            if (!CanPlace || !DropPoint(FieldPoint(e.position),out var world)) return;
-            if (!_run.PlaceUnit(id,world.x,world.y)) return;
+            if (!moved) return;
             SaveProgress();
             Fx("Place", .14f);
             SyncUnits();
@@ -225,6 +241,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (!CanPlace || DraggingArmy || !_run.ResetFormation()) return;
             SaveProgress();
+            ClearSelection();
             if (Practice) _skipMove=false;
             Fx("Place", .14f);
             SyncUnits();

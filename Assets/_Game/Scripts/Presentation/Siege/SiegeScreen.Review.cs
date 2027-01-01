@@ -24,16 +24,31 @@ namespace PokerDungeon.Presentation.Siege
             return last>='가' && last<='힣' && (last-'가')%28!=0 ? "이" : "가";
         }
 
+        private static string ReviewAttack(SiegeBattleReview battle) => battle.VeteranPattern switch
+        {
+            20 => "부채꼴 검기", 30 => "후열 기습", 40 => "낙뢰",
+            _ => battle.VolleyActive ? "후열 사격" : "선제 검기"
+        };
+
         private static string ReviewAdvice(SiegeBattleReview battle)
         {
             if (battle.DangerHits>0)
-                return $"{(battle.VolleyActive ? "후열 사격" : "선제 검기")}에 {battle.DangerHits}마리가 맞았어요. 붉은 띠 밖으로 옮겨 보세요.";
+            {
+                string tip=battle.VeteranPattern switch
+                {
+                    20 => "중앙을 비우세요.",
+                    30 => "후열을 위아래로 나누세요.",
+                    40 => "붉은 원 밖으로 옮기세요.",
+                    _ => "붉은 띠 밖으로 옮기세요."
+                };
+                return $"{ReviewAttack(battle)}   {battle.DangerHits}마리 피격     {tip}";
+            }
             if (battle.CanHeal)
-                return $"정비 때 전체 회복을 써 보세요. 마력 {battle.HealCost}이 필요해요.";
-            if (battle.Potions>0) return $"물약 {battle.Potions}병이 남았어요. 정비할 때 미리 써 보세요.";
+                return $"정비 중 전체 회복   마력 {battle.HealCost}";
+            if (battle.Potions>0) return $"남은 물약 {battle.Potions}병   정비 중에도 사용 가능";
             if (battle.FirstDeathKey!=null)
-                return $"먼저 쓰러진 {UnitName(battle.FirstDeathKey)}의 위치를 바꿔 보세요.";
-            return "앞줄에 체력이 높은 아군을 배치해 보세요.";
+                return $"{UnitName(battle.FirstDeathKey)}의 위치를 바꿔 보세요.";
+            return "체력이 높은 아군을 앞줄에 두세요.";
         }
 
         // Mark the actual starting foot of a fallen ally until the player moves it.
@@ -98,11 +113,11 @@ namespace PokerDungeon.Presentation.Siege
             }
             else Label(notes,"쓰러진 아군 없음",232,149,405,65,29,Lilac);
             ArchiveRule(notes,232,267,400);
-            Label(notes,"전투가 끝난 뒤",232,312,416,49,26,Gold);
+            Label(notes,"전투 종료",232,312,416,49,26,Gold);
             Label(notes,$"마력  {b.Mana:N0}     물약  {b.Potions}병",232,375,445,65,28,White,true);
-            Label(notes,$"시작할 때   마력 {b.StartMana:N0}  ·  물약 {b.StartPotions}병",232,452,425,54,22,Lilac);
+            Label(notes,$"전투 시작   마력 {b.StartMana:N0}  ·  물약 {b.StartPotions}병",232,452,425,54,22,Lilac);
             var strip=Pic(panel,null,774,752,1428,94,"#20162E");
-            Label(strip,_report.Won ? $"마지막 전투에서 아군 {SurvivorsText(_report)}가 살아남았어요." :
+            Label(strip,_report.Won ? $"생존 아군   {SurvivorsText(_report)}" :
                 ReviewAdvice(b),714,47,1360,68,28,Gold).name="ReviewSummary";
         }
 
@@ -129,6 +144,15 @@ namespace PokerDungeon.Presentation.Siege
             const double radius=SiegeRun.EliteHalfWidth;
             void Row(double y,int end=240) => Zone(44,y-radius,end,y+radius);
             if (b.VolleyActive) Row(SiegeRun.EliteCenterY,SiegeRun.VolleyFront);
+            else if (b.VeteranPattern is 20 or 40)
+            {
+                var zone=Node(map,"ReviewWarning",469,185,938,370).gameObject.AddComponent<SiegeVeteranZone>();
+                zone.raycastTarget=false;
+                zone.Configure(this,b.VeteranPattern,0,true);
+            }
+            else if (b.VeteranPattern==30)
+                Zone(SiegeRun.AmbushBack,SiegeRun.EliteCenterY-b.AmbushHalfWidth,
+                    SiegeRun.AmbushFront,SiegeRun.EliteCenterY+b.AmbushHalfWidth);
             else if (b.ElitePattern==20) { Row(SiegeRun.EliteUpperY); Row(SiegeRun.EliteLowerY); }
             else if (b.ElitePattern is 10 or 40)
             {
@@ -150,10 +174,10 @@ namespace PokerDungeon.Presentation.Siege
             }
             foreach (var u in b.Enemies) Piece(u,false);
             foreach (var u in b.Allies.OrderBy(u=>u.Id==b.FirstDeathId)) Piece(u,true);
-            bool danger=b.VolleyActive || b.ElitePattern!=0;
-            string caption=danger ? (b.VolleyActive ? "후열 사격" : "선제 검기")+
-                (b.OpeningFrozen ? "   빙결로 무효" : $"   {b.DangerHits}마리 피해") : "유닛을 짚으면 시작 체력이 보여요";
-            Label(panel,caption,530,642,910,55,25,danger ? "#FFAE99" : Lilac);
+            bool danger=b.VolleyActive || b.ElitePattern!=0 || b.VeteranPattern!=0;
+            string caption=danger ? ReviewAttack(b)+
+                (b.OpeningFrozen ? "   빙결로 무효" : $"   {b.DangerHits}마리 피해") : "유닛 선택 시 시작 체력 표시";
+            Label(panel,caption,530,642,910,55,25,danger ? "#FFAE99" : Lilac).name="ReviewDanger";
         }
     }
 }

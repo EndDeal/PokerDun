@@ -16,6 +16,34 @@ namespace PokerDungeon.Application.Siege
         public int DiscoveredMonsters { get; private set; }
         public int DiscoveredInvaders => _units.Count - DiscoveredMonsters;
         public int HighestDifficulty { get; private set; }
+        public SiegeCareer Career { get; private set; } = new SiegeCareer();
+
+        public bool RestoreCareer(SiegeCareer career)
+        {
+            if (career == null || !career.IsValid()) return false;
+            Career = career;
+            return true;
+        }
+
+        public bool RecordCareer(SiegeRecord record)
+        {
+            if (record == null || !record.HasJourney || Career.Contains(record.JourneyId) ||
+                !record.IsValid()) return false;
+            Career = new SiegeCareer(Career, record);
+            foreach (var fighter in record.Fighters) DiscoverUnit(fighter.Key);
+            return true;
+        }
+
+        // A crash can leave history one write ahead of the codex. Only replay its unrecorded prefix.
+        public bool RecoverCareer(IReadOnlyList<SiegeRecord> records)
+        {
+            int pending = 0;
+            while (pending < records.Count && records[pending].HasJourney &&
+                   !Career.Contains(records[pending].JourneyId)) pending++;
+            bool changed = false;
+            while (pending > 0) changed |= RecordCareer(records[--pending]);
+            return changed;
+        }
 
         public bool CompleteDifficulty(int difficulty)
         {

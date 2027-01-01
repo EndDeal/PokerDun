@@ -72,18 +72,43 @@ namespace PokerDungeon.Presentation.Siege
             }
         }
 
+        private bool LastMarket => _run.Wave==_data.Layouts.Length;
+
+        // The two prices share a single visit. Keep the same pixel arrows at both tap targets.
+        private void RerollArrows(RectTransform button,int x,int y,string tint)
+        {
+            var icon=Node(button,"RerollArrows",x,y,40,40);
+            for (int side=-1;side<=1;side+=2)
+            {
+                Pic(icon,null,20-side*2,20-side*10,24,5,tint);
+                Pic(icon,null,20-side*14,20-side*5,5,9,tint);
+                Pic(icon,null,20+side*10,20-side*10,5,17,tint);
+                Pic(icon,null,20+side*14,20-side*10,5,11,tint);
+                Pic(icon,null,20+side*18,20-side*10,4,5,tint);
+            }
+        }
+
         private void RerollButton(RectTransform display)
         {
             if (Practice || _run.BoughtRelic) return;
             var b=Pic(display,"Button",1341,816,342,94);
-            Click(b,"다시 뽑기",RerollOffers,_run.CanReroll);
+            bool can=_run.CanReroll;
+            Click(b,"다시 뽑기",RerollOffers,can);
             if (_run.Rerolled)
             {
-                Label(b,"다시 뽑기 완료",171,47,302,55,26,Lilac);
+                Label(b,"다시 뽑기 완료",171,31,302,38,26,Lilac);
+                Label(b,LastMarket ? "마지막 상점" : "방문당 1회",171,63,302,32,21,Lilac);
                 return;
             }
-            Label(b,"다시 뽑기",123,47,182,58,27,_run.CanReroll ? Gold : Lilac);
-            ManaLabel(b,262,47,_run.RerollCost,true,_run.CanReroll);
+            string color=can ? Gold : Lilac;
+            RerollArrows(b,48,46,color);
+            Label(b,"다시 뽑기",139,31,141,38,26,color);
+            Pic(b,null,261,32,100,40,can ? "#23192C" : "#291930").name="RerollPrice";
+            ManaLabel(b,267,32,_run.RerollCost,true,can);
+            string detail=!can ? LastMarket ? "마지막 상점 · 마력 부족" : "마력 부족" :
+                MobileOffersEnabled && _run.CanFreeReroll ? "무료와 합쳐 방문당 1회" :
+                LastMarket ? "마지막 상점 · 1회 가능" : "방문당 1회";
+            Label(b,detail,188,65,288,32,21,can ? White : "#FFBCB0").name="RerollStatus";
         }
 
         private void RerollOffers()

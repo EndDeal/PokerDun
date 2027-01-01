@@ -17,20 +17,19 @@ namespace PokerDungeon.Presentation.Siege
         private void MobileOfferButtons(RectTransform display)
         {
             bool shop=_run.IsMarket, reward=_run.EliteReward;
-            int left=shop ? _run.FreeMarketLeft : reward ? _run.FreeEliteLeft : _run.FreeOpeningLeft;
             bool can=_run.CanFreeReroll;
-            string status=left==0 ? "이번 판 모두 사용" :
-                shop && _run.BoughtRelic ? $"구매 완료 · {left}회 남음" :
-                shop && _run.Rerolled ? $"이번 방문 완료 · {left}회 남음" :
-                !can ? "바꿀 유물이 부족해요" :
-                shop ? $"이번 판 {left}회 남음 · 방문당 1회" :
-                reward ? $"이번 판 무료 {left}회 남음" : $"이번 판 {left}회 남음";
-            // Align with the first relic. The merchant's MVP and the reward's MVP use opposite corners.
-            RewardButton(reward ? "보상 다시 뽑기" : "무료 다시 뽑기",status,
-                shop ? 582 : reward ? 355 : 290,88,108,FreeReroll,can);
-            if (!shop) return;
+            if (!shop)
+            {
+                int remaining=reward ? _run.FreeEliteLeft : _run.FreeOpeningLeft;
+                string status=remaining==0 ? "이번 판 모두 사용" : !can ? "바꿀 유물이 부족해요" :
+                    reward ? $"이번 판 무료 {remaining}회 남음" : $"이번 판 {remaining}회 남음";
+                RewardButton(reward ? "보상 다시 뽑기" : "무료 다시 뽑기",status,
+                    reward ? 355 : 290,88,108,FreeReroll,can);
+                return;
+            }
 
-            left=_run.FreePotionLeft;
+            FreeMarketButton(display,can);
+            int left=_run.FreePotionLeft;
             bool full=_run.Potions>=_data.PotionCapacity;
             bool available=FreePotionAvailable();
             string bag=full ? "가방 가득 참" : available ? $"가방 {_run.Potions}/{_data.PotionCapacity}" : "모두 품절";
@@ -45,6 +44,34 @@ namespace PokerDungeon.Presentation.Siege
                 Label(button,title,189,height/2-15,342,38,26,enabled ? "#9DF0CC" : Lilac);
                 Label(button,detail,189,height/2+17,342,32,21,enabled ? White : Lilac).name="RewardStatus";
             }
+        }
+
+        private void FreeMarketButton(RectTransform display,bool can)
+        {
+            var button=Pic(display,"Button",582,88,378,108);
+            Click(button,"무료 다시 뽑기",FreeReroll,can);
+            string mint=can ? "#9DF0CC" : Lilac;
+            RerollArrows(button,62,37,mint);
+            var tag=Pic(button,null,136,37,86,39,can ? mint : "#514562");
+            tag.name="FreeRerollTag";
+            Label(tag,"무료",43,19,80,36,25,can ? "#142B2A" : Lilac);
+            Label(button,"다시 뽑기",252,37,144,40,27,can ? White : Lilac);
+            int left=_run.FreeMarketLeft;
+            string status;
+            if (LastMarket)
+            {
+                string visit=_run.BoughtRelic ? "유물 구매 완료" : _run.Rerolled ? "사용 완료" :
+                    left==0 ? "무료 횟수 소진" : can ? "1회만 가능" : "교체 불가";
+                status="마지막 상점 · "+visit;
+            }
+            else if (_run.BoughtRelic || _run.Rerolled)
+            {
+                status=_run.BoughtRelic ? "유물 구매 완료" : "이번 방문 사용 완료";
+                if (left>0) status+=$" · {left}회 남음";
+            }
+            else status=left==0 ? "무료 횟수 소진" : !can ? "바꿀 유물이 부족해요" :
+                $"이번 판 {left}회 남음 · 방문당 1회";
+            Label(button,status,189,76,346,36,22,can ? White : Lilac).name="RewardStatus";
         }
 
         private void FreeReroll()

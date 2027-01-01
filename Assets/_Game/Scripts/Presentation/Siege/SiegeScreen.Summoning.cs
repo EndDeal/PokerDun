@@ -95,6 +95,7 @@ namespace PokerDungeon.Presentation.Siege
             string tint=RankColor(rank);
             _stageSeal=Node(_summonStage,"Conjure",_source.x,_source.y,0,0);
             _sealFade=_stageSeal.gameObject.AddComponent<CanvasGroup>();
+            if (_run.Rank==9 && rank==9) RoyalSealTitle(tint);
             var floor=Node(_conjureFloor,"SealLight",_source.x,_source.y,0,0);
             _floorFade=floor.gameObject.AddComponent<CanvasGroup>();
             Halo(floor,0,-49,width*1.48f,width*1.05f,tint+"8A");
@@ -114,6 +115,31 @@ namespace PokerDungeon.Presentation.Siege
             _hero.sprite=_featured.Frames[0];
             _featured.Figure.enabled=false;
             _featured.Track.gameObject.SetActive(false);
+        }
+
+        // Share the portal's lifetime and fade. Leave the field clear if a bar or warning needs it.
+        private void RoyalSealTitle(string tint)
+        {
+            if (OpeningPattern!=0) return;
+            const int offset=88;
+            var center=CanvasPoint(_source)+Vector2.down*offset;
+            foreach (var actor in _actors)
+            {
+                if (actor.Unit.Hp<=0) continue;
+                var gap=actor.BarPoint-center;
+                if (Mathf.Abs(gap.x)<206 && Mathf.Abs(gap.y)<45) return;
+                var foot=CanvasPoint(actor.Point)-center;
+                if (Mathf.Abs(foot.x)<195 && foot.y<33 && foot.y> -actor.Root.sizeDelta.y-30) return;
+            }
+            var ribbon=Pic(_stageSeal,null,0,offset,336,52,"#190E24EB");
+            ribbon.name="RoyalSealTitle";
+            for(int sign=-1;sign<=1;sign+=2)
+            {
+                Pic(ribbon,null,168,26+sign*25,320,2,tint);
+                Pic(ribbon,null,168+sign*148,26,24,3,tint);
+                Pic(ribbon,null,168+sign*131,26,9,9,Gold).localRotation=Quaternion.Euler(0,0,45);
+            }
+            Label(ribbon,Ranks[9],168,26,246,50,34,tint,true).name="RoyalSealRank";
         }
 
         private SiegeRankBurst _burst;

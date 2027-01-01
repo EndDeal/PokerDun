@@ -45,7 +45,8 @@ namespace PokerDungeon.Presentation.Siege
                 UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 2048, 2048);
             // Restore a little stroke weight lost when pixel lettering is scaled down.
             _font.material.SetFloat(ShaderUtilities.ID_FaceDilate,.07f);
-            var canvas = new GameObject("SiegeCanvas", typeof(Canvas), typeof(GraphicRaycaster));
+            var canvas = new GameObject("SiegeCanvas", typeof(Canvas), typeof(SiegeFormationRaycaster));
+            canvas.GetComponent<SiegeFormationRaycaster>().Screen=this;
             canvas.transform.SetParent(transform, false);
             canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             if (!EventSystem.current)
@@ -256,7 +257,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             var b = Pic(p,"Button",x,y,w,h);
             Click(b,text.Split('\n')[0],onClick,enabled);
-            if (enabled && (text is "전투 시작" or "넘기기" or "게임 시작" or "이어하기" or "다시 도전" or "실전으로" or "한 번에 공개"))
+            if (enabled && (text is "전투 시작" or "넘기기" or "게임 시작" or "이어하기" or "다시 도전" or "실전으로" or "한 번에 공개" or "결과 보기"))
             {
                 bool violet=text is "넘기기" or "한 번에 공개";
                 SiegeInlay.ActionFace(b,Ink(violet ? "#7341AB" : "#FFB355"),

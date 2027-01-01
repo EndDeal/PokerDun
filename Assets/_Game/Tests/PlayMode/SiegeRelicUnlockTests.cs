@@ -141,7 +141,16 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(icon.sprite, Is.Not.Null);
             Assert.That(Amount(panel, "UnlockName"), Is.EqualTo(name));
             Assert.That(Amount(panel, "UnlockPage"), Is.EqualTo($"{page} / {pages}"));
-            CheckButton(page == pages ? "결과 보기" : "다음 유물");
+            var next = CheckButton(page == pages ? "결과 보기" : "다음 유물");
+            Assert.That(next.transform.Find("ActionFace") != null, Is.EqualTo(page == pages));
+            var victory = panel.GetComponentsInChildren<TMP_Text>().SingleOrDefault(t => t.name == "UnlockVictory");
+            if (Read<SiegeRun>("_run").Phase == "won")
+            {
+                Assert.That(victory, Is.Not.Null);
+                Assert.That(victory.text, Is.EqualTo("50라운드 승리"));
+                Assert.That(victory.isTextOverflowing, Is.False);
+            }
+            else Assert.That(victory, Is.Null);
             Assert.That(History.Records.Count, Is.EqualTo(1));
             Assert.That(Find(page == pages ? "다음 유물" : "결과 보기"), Is.Null);
             Assert.That(Find("다시 도전"), Is.Null);

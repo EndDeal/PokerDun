@@ -6,9 +6,17 @@ namespace PokerDungeon.Presentation.Siege
 {
     // No gameplay rules in this adapter. SiegeScreen owns one drag at a time.
     public sealed class SiegeFormationInput : MonoBehaviour, IBeginDragHandler, IDragHandler,
-        IEndDragHandler
+        IEndDragHandler, IInitializePotentialDragHandler
     {
         internal Action<PointerEventData> Begin, Move, End;
+
+        public void OnInitializePotentialDrag(PointerEventData e)
+        {
+            // InputSystemUIInputModule initializes pressPosition from the last move
+            // in the batch. Our press raycast retains the actual point of contact.
+            if (e.pointerPressRaycast.module is SiegeFormationRaycaster)
+                e.pressPosition=e.pointerPressRaycast.screenPosition;
+        }
 
         public void OnBeginDrag(PointerEventData e)
         {

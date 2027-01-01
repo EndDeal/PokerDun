@@ -72,9 +72,11 @@ namespace PokerDungeon.Presentation.Siege
             for (int slot=0;slot<DifficultiesPerPage;slot++) DifficultyCard(row,first+slot,slot);
             DifficultyArrow(panel,-1,_difficultyPage>0);
             DifficultyArrow(panel,1,_difficultyPage+1<DifficultyPages);
-            Label(panel,$"{_difficultyPage+1} / {DifficultyPages}",774,747,126,42,27,Gold);
-            for (int side=-1;side<=1;side+=2) Pic(panel,null,774+side*202,747,260,2,"#836448");
-            Label(panel,"50라운드 승리 시 다음 단계 해금     어려움부터 돌격병, 방패병, 폭탄병 등장",774,793,1420,46,26,Lilac);
+            int firstHell=first-2;
+            string range=first==0 ? "기본" : $"지옥 {firstHell}~{firstHell+DifficultiesPerPage-1}";
+            Label(panel,$"{range}    {_difficultyPage+1}/{DifficultyPages}쪽",774,747,376,42,27,Gold).name="DifficultyRange";
+            for (int side=-1;side<=1;side+=2) Pic(panel,null,774+side*318,747,246,2,"#836448");
+            Label(panel,$"총 {_data.DifficultyLife.Length}단계     50라운드 승리 시 다음 단계 해금     어려움부터 돌격병, 방패병, 폭탄병 등장",774,793,1420,46,26,Lilac);
         }
 
         private void DifficultyArrow(RectTransform panel,int step,bool enabled)

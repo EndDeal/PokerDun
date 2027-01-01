@@ -18,6 +18,8 @@ namespace PokerDungeon.Presentation.Siege
         private bool DraggingArmy => _dragPointer!=NoPointer;
         private bool CanPlace => _run?.Phase=="prepare" && !_guide && !_settings && !_paused && !_codexOpen;
 
+        internal bool CanStartPlacement => CanPlace && !DraggingArmy && !ShowingHand;
+
         // The same ground remains under the actors when the hand tray disappears.
         // Fit the full depth between the back parapet and the near edge above the controls.
         private const float FieldLeft=246, FieldStep=3.68f, FieldSkew=.35f, FieldSlope=.26f;
@@ -151,6 +153,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void CloseFormation()
         {
+            HidePlacementHint();
             if (_heldActor) _heldActor.alpha=1;
             if (_practiceDrop) _practiceDrop.transform.parent.gameObject.SetActive(false);
             if (DraggingArmy) CountEliteRisk();
@@ -162,7 +165,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void StartPlacement(PointerEventData e,int id)
         {
-            if (!CanPlace || DraggingArmy || ShowingHand || !_actorById.TryGetValue(id,out var actor)) return;
+            if (!CanStartPlacement || !_actorById.TryGetValue(id,out var actor)) return;
             // A tall neighbour can cover a shorter ally. Prefer the nearest lower body in a crowd.
             var point=FieldPoint(e.pressPosition)+Vector2.up*FormationGrabLift;
             float best=26*26;
@@ -194,14 +197,16 @@ namespace PokerDungeon.Presentation.Siege
             if (OpeningPattern!=0)
             {
                 exposed=valid && _run.InOpeningAttack(world.x,world.y);
-                CountEliteRisk(valid ? _picked : -1,exposed);
+                CountEliteRisk(held,valid,exposed);
             }
             else if (Practice && _practiceWarning && _practiceWarning.gameObject.activeSelf)
                 exposed=PreviewPracticeDrop(valid,world.y);
-            _dropShadow.color=!valid || exposed ? Ink("#F65045") : Ink("#FFDC89C4");
-            _landingMark.MarkLanding(!valid || exposed);
+            _dropShadow.color=!valid ? new Color32(246,80,69,255) :
+                exposed ? new Color32(255,160,69,255) : new Color32(255,220,137,196);
+            _landingMark.MarkLanding(valid,exposed);
+            ShowPlacementHint(p,held,valid,exposed);
             UpdateHeldPose(held);
-            _dragFigure.color=valid ? Color.white : Ink("#FF968BCC");
+            _dragFigure.color=valid ? Color.white : new Color32(255,150,139,204);
         }
 
         private void DropPlacement(PointerEventData e)

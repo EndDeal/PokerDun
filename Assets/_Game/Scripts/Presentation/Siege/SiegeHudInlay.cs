@@ -24,9 +24,9 @@ namespace PokerDungeon.Presentation.Siege
             return art;
         }
 
-        internal void MarkLanding(bool danger)
+        internal void MarkLanding(bool valid,bool exposed)
         {
-            int state=danger ? 1 : 0;
+            int state=!valid ? 2 : exposed ? 1 : 0;
             if (_step==state) return;
             _step=state;
             SetVerticesDirty();
@@ -63,7 +63,8 @@ namespace PokerDungeon.Presentation.Siege
             if (_part==Part.Landing)
             {
                 // Brackets leave the centre of the footprint and the held sprite unobscured.
-                var mark=_step==0 ? new Color32(255,232,153,255) : new Color32(255,111,95,255);
+                var mark=_step==0 ? new Color32(255,232,153,255) :
+                    _step==1 ? new Color32(255,175,82,255) : new Color32(255,111,95,255);
                 for (int i=0;i<2;i++)
                 {
                     float x=i==0 ? 0 : w-4;

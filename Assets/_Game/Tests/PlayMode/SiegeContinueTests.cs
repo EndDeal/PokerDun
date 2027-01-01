@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 
 namespace PokerDungeon.Tests.PlayMode
 {
-    public sealed class SiegeContinueTests
+    public sealed partial class SiegeContinueTests
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         private static bool Touch => UnityEngine.Application.isMobilePlatform ||
@@ -627,7 +627,7 @@ namespace PokerDungeon.Tests.PlayMode
         private void Capture(string name)
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
-            int w=Touch ? 844 : 1920,h=Touch ? 390 : 1080;
+            int w=Touch ? (name.StartsWith("V25",StringComparison.Ordinal) ? 800 : 844) : 1920,h=Touch ? 390 : 1080;
             var camera=new GameObject("Resume preview").AddComponent<Camera>();
             camera.enabled=false;
             var target=RenderTexture.GetTemporary(w,h,24);

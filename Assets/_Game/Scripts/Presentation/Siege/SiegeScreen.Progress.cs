@@ -223,7 +223,7 @@ namespace PokerDungeon.Presentation.Siege
             var label = resume.GetComponentInChildren<TMPro.TextMeshProUGUI>();
             label.rectTransform.anchoredPosition = new Vector2(0, 16);
             label.rectTransform.sizeDelta = new Vector2(454, 42);
-            Label(resume, SavedDescription(), 255, (h + 10) * .5f + 22, 476, 34, 23, "#573021", true);
+            Label(resume, SavedDescription(), 255, (h + 10) * .5f + 20, 476, 36, 25, "#28151A").name="ResumeDetails";
             ButtonAt(title, "새 게임", 669, y + step + 5, 248, h, StartFromTitle, true, White, 26);
             ButtonAt(title, "연습 전투", 931, y + step + 5, 248, h, StartPractice, true, White, 26);
             if (_progressStore.UsedBackup)

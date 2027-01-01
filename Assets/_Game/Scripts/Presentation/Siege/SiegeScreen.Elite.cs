@@ -259,33 +259,47 @@ namespace PokerDungeon.Presentation.Siege
             }
         }
 
-        private void CountEliteRisk(int moving=-1,bool intoLane=false)
+        private int _previewRiskId=-1, _stationaryRisk;
+
+        private void PlaceRiskMarker(int index,Vector2 feet)
+        {
+            if (index==_riskMarkers.Count)
+            {
+                var marker=Node(_eliteNotice,"AtRisk",800,450,54,28);
+                var trim=marker.gameObject.AddComponent<SiegeCombatTrim>();
+                trim.RiskMarker(RiskGripSpan);
+                marker.SetAsFirstSibling();
+                _riskMarkers.Add(trim);
+            }
+            var pointer=_riskMarkers[index].rectTransform;
+            pointer.anchoredPosition=feet+Vector2.up*(RiskGripSpan-RiskFootOffset);
+            if (!pointer.gameObject.activeSelf) pointer.gameObject.SetActive(true);
+        }
+
+        private void CountEliteRisk(Actor held=null,bool valid=false,bool exposed=false)
         {
             if (!_eliteRisk || _run?.Phase!="prepare" || OpeningPattern==0) return;
-            int count=0;
-            var units=_run.Units;
-            for (int i=0;i<units.Count;i++)
+            // Only the held unit can move during a drag. Reserve the last slot for it.
+            // A redraw, release or cancellation rebuilds the full set at the saved feet.
+            if (held==null || _previewRiskId!=held.Unit.Id)
             {
-                var unit=units[i];
-                if (!unit.Ally || unit.Hp<=0) continue;
-                if (!(unit.Id==moving ? intoLane : _run.InOpeningAttack(unit.X,unit.Y))) continue;
-                if (count==_riskMarkers.Count)
+                _previewRiskId=held?.Unit.Id ?? -1;
+                _stationaryRisk=0;
+                var units=_run.Units;
+                for (int i=0;i<units.Count;i++)
                 {
-                    var marker=Node(_eliteNotice,"AtRisk",800,450,54,28);
-                    var trim=marker.gameObject.AddComponent<SiegeCombatTrim>();
-                    trim.RiskMarker(RiskGripSpan);
-                    marker.SetAsFirstSibling();
-                    _riskMarkers.Add(trim);
+                    var unit=units[i];
+                    if (!unit.Ally || unit.Hp<=0 || unit.Id==_previewRiskId ||
+                        !_run.InOpeningAttack(unit.X,unit.Y)) continue;
+                    PlaceRiskMarker(_stationaryRisk++,CanvasPoint(PreparationPoint(unit.X,unit.Y)));
                 }
-                var pointer=_riskMarkers[count++].rectTransform;
-                var feet=unit.Id==moving ? _dropShadow.rectTransform.anchoredPosition :
-                    CanvasPoint(PreparationPoint(unit.X,unit.Y));
-                pointer.anchoredPosition=feet+Vector2.up*(RiskGripSpan-RiskFootOffset);
-                if (!pointer.gameObject.activeSelf) pointer.gameObject.SetActive(true);
             }
+            int count=_stationaryRisk;
+            if (held!=null && (valid ? exposed : _run.InOpeningAttack(held.Unit.X,held.Unit.Y)))
+                PlaceRiskMarker(count++,valid ? _dropShadow.rectTransform.anchoredPosition : CanvasPoint(held.Point));
+            if (_eliteCount==count) return;
             for (int i=count;i<_riskMarkers.Count;i++)
                 if (_riskMarkers[i].gameObject.activeSelf) _riskMarkers[i].gameObject.SetActive(false);
-            if (_eliteCount==count) return;
             _eliteCount=count;
             _eliteRisk.color=Ink(count==0 ? "#94FFD7" : "#FFAF91");
             _eliteRisk.SetText(_run.VolleyActive ? "후열 사격   위험 {0}마리" : "선제 검기   위험 {0}마리",count);

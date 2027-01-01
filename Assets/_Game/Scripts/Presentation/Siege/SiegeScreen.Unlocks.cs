@@ -45,11 +45,19 @@ namespace PokerDungeon.Presentation.Siege
             if (_unlockPage>=_unlockIds.Count) return false;
             int id=_unlockIds[_unlockPage], grade=RelicGrade(id);
             string color=GradeColors[grade];
-            var p=Pic(_modal,"Panel",800,450,820,740);
-            p.name="RelicUnlock";
-            Dialog(p,.94f);
-            Label(p,"새 유물 해금",410,78,496,84,43,Gold,true);
-            Label(p,$"{_unlockPage+1} / {_unlockIds.Count}",691,80,154,48,25,Lilac).name="UnlockPage";
+            bool won=_run.Phase=="won";
+            var panel=Pic(_modal,"Panel",800,450,820,won ? 806 : 740);
+            panel.name="RelicUnlock";
+            Dialog(panel,.94f);
+            var p=panel;
+            if (won)
+            {
+                ArchiveTitle(panel,410,70,696,346);
+                Label(panel,$"{_run.Wave}라운드 승리",410,68,336,72,43,Gold,true).name="UnlockVictory";
+                p=Node(panel,"UnlockReward",410,436,820,740);
+            }
+            Label(p,"새 유물 해금",410,won ? 66 : 78,496,66,won ? 32 : 43,won ? White : Gold,true);
+            Label(p,$"{_unlockPage+1} / {_unlockIds.Count}",691,won ? 66 : 80,154,48,25,Lilac).name="UnlockPage";
             Halo(p,410,222,364,224,color+"88");
             var ornament=Node(p,"UnlockSetting",410,216,266,92);
             ornament.localScale=Vector3.one*1.65f;
@@ -64,7 +72,7 @@ namespace PokerDungeon.Presentation.Siege
                 : $"서로 다른 유물 {_data.DiscoveryGoal(id)}종 발견";
             Label(p,reason+"   ·   다음 판부터 등장",410,578,725,49,24,Lilac);
             bool more=_unlockPage+1<_unlockIds.Count;
-            ButtonAt(p,more ? "다음 유물" : "결과 보기",410,654,340,94,AdvanceUnlock);
+            ButtonAt(p,more ? "다음 유물" : "결과 보기",410,654,more ? 340 : 404,94,AdvanceUnlock);
             return true;
         }
 

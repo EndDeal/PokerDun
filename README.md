@@ -1,73 +1,71 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/Siege.svg" width="100%" alt="포커던전 POKER DUNGEON">
+  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/Siege.svg" width="100%" alt="포커던전 POKER DUNGEON">
 </p>
 <p align="center">
   <b>다섯 장의 카드로 몬스터를 소환하고, 50라운드까지 마왕성을 지켜요.</b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v28/PokerDun-Android-v28.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/Download-Android.svg" width="324" alt="Android APK v28 다운로드"></a>
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v28/PokerDun-Windows-v28.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP v28 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v29/PokerDun-Android-v29.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/Download-Android.svg" width="324" alt="Android APK v29 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v29/PokerDun-Windows-v29.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP v29 다운로드"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v28/PokerDun-Android-v28.apk">Android</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v28/PokerDun-Windows-v28.zip">Windows</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/v28">v28 소식</a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v29/PokerDun-Android-v29.apk">Android</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v29/PokerDun-Windows-v29.zip">Windows</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/v29">v29 소식</a>
 </p>
 
-## 저 지옥 마귀, 26라운드나 버텼는데
+## 마지막 일격은 누가 날렸을까?
 
-빛의 집행자가 후열을 노립니다. 붉은 띠 안에 네 마리. 그중 한 마리가 **26라운드를 내리 버틴 지옥 마귀**예요.
+태양 황제의 체력이 딱 **1** 남았어요.
 
-![30라운드 기습을 앞두고 붉은 띠 안에 표적 네 마리가 남아 있는 정비 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/Ambush30.png)
+![4배속 전투에서 폭풍 늑대가 태양 황제를 쓰러뜨린 순간](https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/LastStrike50.png)
 
-<details>
-<summary><b>지옥 마귀 한 마리만 앞으로 빼면?</b></summary>
+마지막 한 방은 폭풍 늑대가 넣었네요. 이번 전투에서 가장 큰 피해를 준 것도 폭풍 늑대였을까요?
 
-같은 판을 두 번 돌려 봤어요. 그대로 두면 지옥 마귀의 체력이 **75**, 앞으로 빼 주면 **140** 남아요. 둘 다 33마리가 살아남았지만 다음 싸움에 가져가는 체력은 달랐죠.
+전투를 잠깐 멈추고 **기여도**를 열어 보세요. **이번 전투**와 **이번 판**을 오가며 누가 얼마나 때렸고, 누가 앞에서 버텨 줬는지 볼 수 있어요. 아래는 9라운드까지의 기록이에요. 마장군이 피해를 **1,339** 주는 동안 해골 기사가 **240**을 버텼네요.
 
-기습 대상은 전투 시작과 동시에 정해져요. 전투 중에 붉은 띠를 지나가도 안전해요.
-
-</details>
-
-## 한 번에 옮기기
-
-**Windows**에서 빈 땅을 드래그해 아군을 감싸세요. 선택한 한 마리를 끌면 동료들도 대형을 유지한 채 따라와요. 자리가 막히면 모두 제자리에 남아요. 선택을 풀려면 빈 땅을 누르거나 Esc를 누르세요.
-
-![마우스로 사각형을 그려 아군 둘을 함께 선택하는 모습](https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/GroupMove.png)
-
-## 조커를 어디에 쓸까?
-
-지금 패로는 들개가 나와요. 조커로 5를 스페이드 A로 바꾸면 원페어에 **불꽃 임프**. 휴대폰에서는 카드를 길게 눌러 결과를 먼저 볼 수 있어요.
-
-![특수 카드 사용 전후의 족보와 소환 결과 비교](https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/JokerPreview.png)
+![9라운드 전투 기여도에서 이번 판의 준 피해와 받은 피해 및 막은 피해를 비교하는 모습](https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/Contributions.png)
 
 <details>
-<summary><b>한 마리로 30라운드를 버티면?</b></summary>
+<summary><b>한 번에 두 세트를 완성할 수 있어요</b></summary>
 
-10라운드 연속 생존하면 은장, 20라운드면 금장, 30라운드면 후광이 생겨요. **도감 → 업적 → 위업**에서 칭호와 카드 뒷면도 고를 수 있어요.
+심연의 뿔 아래 **악마 6세트**와 **흑월 2세트**가 함께 빛나요. 마력 45로 두 효과를 다 챙길 기회예요. 옆에 있는 재생 물약은 이번에 18마력으로 할인 중이고요.
 
-![살아 있는 전설 칭호와 꺼지지 않는 불 카드 뒷면](https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/SurvivorHonors.png)
+![보부상의 심연의 뿔 양옆에 달린 깃발과 물약 할인](https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/DoubleSynergy.png)
 
 </details>
 
 <details>
-<summary><b>이번 판에서 누가 가장 오래 버텼을까?</b></summary>
+<summary><b>클로버로 로열 플러시를 만들면?</b></summary>
 
-**결과 공유**로 MVP와 최장 생존자가 담긴 그림을 저장하세요. **전적**에서 최근 50판의 몬스터별 피해와 마지막 배치, 특수 카드, 운 시험 결과를 다시 볼 수 있어요.
+![클로버 로열 플러시로 소환진에서 날개와 왕관을 펼친 불사의 군주](https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/RoyalArrival.png)
 
-![15라운드 결산 그림에 기록된 MVP와 최장 연속 생존자](https://raw.githubusercontent.com/EndDeal/PokerDun/v28/Docs/Brand/RunResult.png)
+**불사의 군주**가 나타납니다. 첫 공격 때 체력 비율이 가장 낮은 아군 한 마리를 치료해요.
 
 </details>
+
+<details>
+<summary><b>50라운드를 넘긴 아군을 만나 보세요</b></summary>
+
+마지막까지 살아남은 아군이 성문 앞에 모여요. 이 장면을 건너뛰어도 승리와 난이도 해금은 그대로예요.
+
+![성문 앞에 모인 생존자 18마리](https://raw.githubusercontent.com/EndDeal/PokerDun/v29/Docs/Brand/Victory50.png)
+
+한 판을 마쳤다면 **도감 → 몬스터 → 개인 최고 기록**도 열어 보세요. 들개를 열 마리 뽑아도 한 마리씩 따로 기록해요. 최다 처치, 준 피해, 연속 생존, 받은 피해와 막은 피해의 합을 따로 남깁니다.
+
+</details>
+
+전투 속도는 **1·2·3·4배**로 바꿀 수 있어요. 물약은 이제 **25마력**에 사고 **12마력**에 팔아요. 특수 카드 가격은 그대로예요.
 
 ## 처음 시작할 때
 
 - **Android**　APK를 설치하세요. 기존 앱을 지우면 전적과 도감도 사라질 수 있어요. 그대로 업데이트하세요. Android 8.0 이상, ARM64, OpenGL ES 3.1 이상을 지원해요.
 - **Windows 64비트**　ZIP을 모두 풀고 폴더 안에서 `PokerDun.exe`를 실행하세요.
 
-첫 판은 고양이 보부상과 함께 연습해요. 이전 저장은 원래 규칙대로 이어져요. **새 게임**에서 연속 생존과 20·30·40라운드의 새 보스 기술을 만날 수 있어요.
+첫 판은 고양이 보부상과 함께 연습해요. 이어서 하던 판의 보스 기술과 연속 생존 규칙은 유지돼요.
 
 Android 시험판은 광고 없이 무료 보상 버튼을 쓸 수 있어요. Windows에서 전멸한 라운드를 다시 치르려면 불사조 깃털이 필요해요.
 
-[조작법과 특수 카드 가격표](https://github.com/EndDeal/PokerDun/tree/codex/siege-formation#조작법과-게임-규칙) · [v28 검증 결과](https://github.com/EndDeal/PokerDun/blob/v28/Docs/Testing/SiegeVerification.md) · [이전 버전](https://github.com/EndDeal/PokerDun/releases)
+[조작법과 특수 카드 가격표](https://github.com/EndDeal/PokerDun/tree/codex/siege-formation#조작법과-게임-규칙) · [v29 검증 결과](https://github.com/EndDeal/PokerDun/blob/v29/Docs/Testing/SiegeVerification.md) · [이전 버전](https://github.com/EndDeal/PokerDun/releases)
 
 <details>
 <summary>이전 Dungeon 프로토타입과 개발 문서</summary>

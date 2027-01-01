@@ -146,6 +146,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!_belt || _paused || _settings || _guide || _turnSlot>=0 || DraggingArmy) return;
             if (_run.Phase=="battle") { DrinkPotion(slot); return; }
             if (!_run.TogglePotionReservation(slot)) return;
+            SaveProgress();
             HideTip();
             ShowReservation(slot);
             if (Practice) RefreshCoach();
@@ -220,6 +221,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!_belt || _paused || _guide || _settings) return;
             var kind=_run.PotionAt(slot);
             if (!_run.UsePotion(slot)) return;
+            SaveDrink(slot);
             ShowDrink(kind,0);
             if (Practice)
             {
@@ -234,11 +236,9 @@ namespace PokerDungeon.Presentation.Siege
             RefreshPotion();
         }
 
-        private void ShowDrink(SiegePotion kind,int row)
+        private void ShowDrink(SiegePotion kind,int row,float gain=.26f)
         {
-            // Reuse the fire and healing cues for the two matching bottle families.
-            var sound=kind switch { SiegePotion.Rage=>SiegePotion.Fire, SiegePotion.Regen=>SiegePotion.Heal, _=>kind };
-            Fx("Drink"+(int)sound, .26f, true);
+            Fx("Drink"+(int)kind, gain, true);
             var pulse=Pic(_effects,null,411,200+row*56,294,53,"#170F25EB");
             Label(pulse,PotionName(kind),147,27,264,46,26,PotionTint(kind));
             Float(pulse,.74f,30);

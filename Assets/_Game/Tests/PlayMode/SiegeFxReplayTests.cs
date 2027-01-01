@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -60,6 +61,16 @@ namespace PokerDungeon.Tests.PlayMode
             try
             {
                 Time.captureFramerate=25;
+                if (Environment.GetCommandLineArgs().Contains("-siegeArtClip"))
+                {
+                    // Ordinary seeded fights bookend isolated first strikes. No player profile.
+                    yield return Shot(13,1,"00-hit",3.15f,.65f);
+                    foreach (string key in new[]{"h8","d8","s8","c7","s9"})
+                        yield return Shot(678,1,"01-"+key,2.5f,0,key);
+                    yield return Shot(678,10,"02-king",5.9f);
+                    Debug.Log("[SiegeReel] "+_directory);
+                    yield break;
+                }
                 if (Environment.GetCommandLineArgs().Contains("-siegeImpactClip"))
                 {
                     yield return Shot(678,10,"01-king",6.0f);
@@ -99,7 +110,23 @@ namespace PokerDungeon.Tests.PlayMode
             finally { Time.captureFramerate=previous; }
         }
 
-        private IEnumerator Shot(int seed,int wave,string name,float duration,float start=-1)
+        private static void StageFirstStrike(SiegeRun run,string key)
+        {
+            ((List<SiegeUnit>)run.Units).Clear();
+            var spawn=typeof(SiegeRun).GetMethod("Spawn",Private);
+            void Add(string code,double x,double y)
+            {
+                var unit=(SiegeUnit)spawn.Invoke(run,new object[]{code,-1});
+                typeof(SiegeUnit).GetProperty("PosX",Private).SetValue(unit,x);
+                typeof(SiegeUnit).GetProperty("PosY",Private).SetValue(unit,y);
+            }
+            Add(key,key=="c7" ? 119 : key=="s9" ? 144 : 179,81);
+            Add("guard",280,80);
+            Add("knight",288,106);
+            Add("mage",317,64);
+        }
+
+        private IEnumerator Shot(int seed,int wave,string name,float duration,float start=-1,string signature=null)
         {
             var run=SelectWave(seed,wave);
             int funds=run.Mana;
@@ -107,6 +134,7 @@ namespace PokerDungeon.Tests.PlayMode
             {
                 Battle(run,seed);
                 funds=run.Mana;
+                if (signature!=null) StageFirstStrike(run,signature);
                 run.Tick(start);
             }
             else if (wave==10 || wave==40) run.Reveal(-1);
@@ -117,6 +145,7 @@ namespace PokerDungeon.Tests.PlayMode
             var screen=host.AddComponent<SiegeScreen>();
             var type=typeof(SiegeScreen);
             type.GetField("_run",Private).SetValue(screen,run);
+            if (signature!=null) type.GetField("_coach",Private).SetValue(screen,false);
             type.GetField("_battleStart",Private).SetValue(screen,funds);
             type.GetMethod("Redraw",Private).Invoke(screen,null);
             var canvas=host.GetComponentInChildren<Canvas>();

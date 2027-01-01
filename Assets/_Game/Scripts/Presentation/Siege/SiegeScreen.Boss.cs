@@ -10,6 +10,7 @@ namespace PokerDungeon.Presentation.Siege
         private SiegeDanger _danger;
         private RectTransform _bossSign;
         private Image _castBar;
+        private TMPro.TextMeshProUGUI _castState;
         private readonly Image[] _beats=new Image[3];
         private int _shownBeat;
 
@@ -18,24 +19,27 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Wave!=30 && _run.Wave!=50) return;
             bool sun=_run.Wave==50;
             string tint=sun ? "#FF9995" : "#FFE093";
-            _bossSign=Pic(_controls,null,800,167,346,68,"#150D24F4");
+            _bossSign=Pic(_controls,null,800,167,530,68,"#150D24F4");
             _bossSign.name="BossSign";
-            Pic(_bossSign,null,173,2,346,3,tint);
+            Pic(_bossSign,null,265,2,530,3,tint);
             for(int i=0;i<2;i++)
-                Pic(_bossSign,null,3+i*340,2,9,9,tint).localRotation=Quaternion.Euler(0,0,45);
-            Label(_bossSign,Special(EnemyEntry("king",_run.Wave)),sun ? 133 : 173,29,236,45,27,tint);
+                Pic(_bossSign,null,3+i*524,2,9,9,tint).localRotation=Quaternion.Euler(0,0,45);
+            TeamTag(_bossSign,478,30,false);
+            Label(_bossSign,Special(EnemyEntry("king",_run.Wave)),115,29,207,45,29,tint);
+            _castState=Label(_bossSign,"",sun ? 280 : 323,29,sun ? 136 : 210,45,25);
+            _castState.name="CastState";
             if(sun)
                 for(int i=0;i<3;i++)
                 {
-                    var pip=Pic(_bossSign,null,245+i*28,29,14,14);
+                    var pip=Pic(_bossSign,null,360+i*29,29,14,14);
                     pip.localRotation=Quaternion.Euler(0,0,45);
                     _beats[i]=pip.GetComponent<Image>();
                 }
-            Pic(_bossSign,null,173,57,318,8,"#55405A");
-            var bar=Pic(_bossSign,null,173,57,318,8,tint);
+            Pic(_bossSign,null,265,57,504,8,"#55405A");
+            var bar=Pic(_bossSign,null,265,57,504,8,tint);
             bar.name="BossFill";
             bar.pivot=new Vector2(0,.5f);
-            bar.anchoredPosition+=Vector2.left*159;
+            bar.anchoredPosition+=Vector2.left*252;
             _castBar=bar.GetComponent<Image>();
             _shownBeat=-1;
             UpdateBossSign();
@@ -55,6 +59,9 @@ namespace PokerDungeon.Presentation.Siege
             _shownBeat=beat;
             bool sun=_run.BossTelegraph=="sun";
             _castBar.color=Ink(frozen ? "#84DFFF" : sun ? "#FF8280" : "#FFE093");
+            _castState.color=frozen ? _castBar.color : Ink("#FFF1CE");
+            _castState.text=frozen ? "시전 정지" : !sun ? "직선 관통" :
+                _run.BossHit==2 ? "범위 확대" : _run.BossHit==1 ? "2타" : "1타";
             if (sun)
                 for(int i=0;i<_beats.Length;i++)
                 {

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using PokerDungeon.Application.Siege;
 using PokerDungeon.Domain.Siege;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,12 +10,13 @@ namespace PokerDungeon.Presentation.Siege
 {
     public sealed partial class SiegeScreen
     {
-        private static readonly string[] Sections={"몬스터","침입자","유물"};
+        private static readonly string[] Sections={"몬스터","침입자","유물","업적"};
         private static readonly string[] Invaders={"knight","guard","mage","king","midboss","finalboss","raider","bastion","bomber"};
         private static readonly string[] Goals={"연타","부활","피해 감소","치명타"};
         private static readonly int[] OpenEnds={120,220,300,380,460,600};
         private static readonly int[] FlipEnds={80,150,210,270,330,400,480,600};
         private const string UnknownInk="#0C0914";
+        private const string IndexEdge="#58435A";
         private int _section,_page,_entry,_facet=-1,_rankFilter=-1;
         private bool _codexOpen,_choosingRank;
         private int[] _results;
@@ -23,9 +25,12 @@ namespace PokerDungeon.Presentation.Siege
         private Sprite[] _bookFrames, _portraitFrames;
         private int[] _bookEnds;
         private float _bookTime;
-        private int PageSize => _desktop ? 24 : 12;
+        private int PageSize => _section==3 ? 4 : _desktop ? 24 : 12;
         private int PageCount => Mathf.Max(1,(_results.Length+PageSize-1)/PageSize);
-        private int SectionCount => _section==0 ? Monsters.Length : _section==1 ? Invaders.Length : Names.Length;
+        private int SectionCount => _section switch
+        {
+            0 => Monsters.Length, 1 => Invaders.Length, 2 => Names.Length, _ => SiegeAchievements.Count
+        };
 
         private string EntryKey(int id) => _section==0 ? Suits[id/10].ToString()+(id%10) :
             _section==1 ? Invaders[id] : null;
@@ -49,7 +54,7 @@ namespace PokerDungeon.Presentation.Siege
             Redraw();
         }
 
-        private void SetFilter(int facet,int rank)
+        private void SetFilter(int facet,int rank,int selected = -1)
         {
             _facet=facet;
             _rankFilter=rank;
@@ -61,8 +66,9 @@ namespace PokerDungeon.Presentation.Siege
                 2 => facet<0 || Known(i) && _data.RelicSynergies[i].Contains(facet),
                 _ => true
             }).ToArray();
-            _page=0;
-            _entry=_results.Length>0 ? _results[0] : -1;
+            int index=selected<0 ? 0 : Math.Max(0,Array.IndexOf(_results,selected));
+            _page=index/PageSize;
+            _entry=_results.Length>0 ? _results[index] : -1;
             Redraw();
         }
 
@@ -91,12 +97,40 @@ namespace PokerDungeon.Presentation.Siege
         private RectTransform ChapterButton(RectTransform parent,string text,float x,float y,float w,float h,
             bool selected,Action action,string color=Gold,int size=25)
         {
-            var item=Pic(parent,null,x,y,w,h,selected ? "#56406C" : "#2D233E");
+            var item=Pic(parent,null,x,y,w,h,selected ? "#513952" : "#32243F");
             Click(item,text,action);
             if (selected)
-                Pic(item,null,w/2,h-2,w,4,color);
+            {
+                Pic(item,null,w/2,h-4,w-8,4,color);
+                Pic(item,null,w/2,h-4,9,9,color).localRotation=Quaternion.Euler(0,0,45);
+            }
             Label(item,text,w/2,h/2,w-10,h-8,size,selected ? color : White,selected);
             return item;
+        }
+
+        private void BookSpine(RectTransform page)
+        {
+            Pic(page,null,948,473,10,646,"#110D1D");
+            Pic(page,null,948,473,2,646,"#675062");
+            for (int i=0;i<3;i++)
+            {
+                int y=202+i*270;
+                Pic(page,null,948,y,22,8,ArchiveBrass);
+                Pic(page,null,948,y-2,18,2,ArchiveLeaf);
+            }
+        }
+
+        private void PortraitPlate(float y,bool relic,bool known)
+        {
+            // Keep silhouettes readable without exposing the rank of an undiscovered entry.
+            float height=relic ? 172 : 210;
+            Pic(_detail,null,270,y,346,height,known ? ArchiveInk : "#52425F");
+            for (int i=0;i<4;i++)
+            {
+                int dx=i%2==0 ? -1 : 1, dy=i<2 ? -1 : 1;
+                Pic(_detail,null,270+dx*161,y+dy*(height/2-1),24,2,ArchiveBrass);
+                Pic(_detail,null,270+dx*172,y+dy*(height/2-9),2,18,ArchiveBrass);
+            }
         }
 
         private void CodexPage()
@@ -106,27 +140,29 @@ namespace PokerDungeon.Presentation.Siege
             var page=Pic(_modal,"Panel",800,450,1548,862);
             page.name="Codex";
             Dialog(page,.99f);
-            Pic(page,null,774,431,1492,804,"#1B1529");
-            Pic(page,null,774,126,1476,3,"#977556");
+            Pic(page,null,774,431,1492,804,ArchiveInk);
+            ArchiveRule(page,774,126,1452);
             _bookFrames=Strip(opening ? "CodexOpen" : "CodexFlip");
             _bookEnds=opening ? OpenEnds : FlipEnds;
             _bookTime=Time.unscaledTime;
             _bookImage=Pic(page,null,91,75,92,92).GetComponent<Image>();
             _bookImage.sprite=_bookFrames[0];
             Label(page,"도감",195,79,121,68,38,Gold,true);
-            for(int i=0;i<Sections.Length;i++)
-            {
-                int tab=i;
-                ChapterButton(page,Sections[i],455+i*221,78,207,72,i==_section,
-                    ()=>{_section=tab;SetFilter(-1,-1);},Gold,29);
-            }
-            int known=Enumerable.Range(0,SectionCount).Count(Known);
-            Label(page,$"{known} / {SectionCount}",1167,78,204,62,30,"#A8F2D6");
+            var achievements=new SiegeAchievements(_codex,_data);
+            CodexChapters(page,achievements);
             var close=ButtonAt(page,"닫기",1400,78,181,79,CloseCodex,true,White,26);
             close.name="도감 닫기";
-            Pic(page,null,948,473,3,646,"#736080");
+            BookSpine(page);
             _detail=Node(page,"CodexDetail",1230,480,540,678);
             _slots=Node(page,"Index",488,477,882,682);
+            if (_section==3)
+            {
+                _portrait=null;
+                _portraitFrames=null;
+                AchievementPage(achievements);
+                CodexNavigation(page);
+                return;
+            }
             if (_section==0)
             {
                 for(int c=-1;c<4;c++)
@@ -147,7 +183,11 @@ namespace PokerDungeon.Presentation.Siege
                         _facet==tag,()=>SetFilter(pick,-1),tag<0 ? Gold : SynergyColors[tag],26);
                 }
             }
-            else Label(_slots,"침입 기록",440,46,730,64,28,Lilac);
+            else
+            {
+                ArchiveTitle(_slots,440,46,770,176);
+                Label(_slots,"침입 기록",440,46,730,64,28,Gold);
+            }
             _selectedCell=null;
             int offset=_page*PageSize;
             int cols=_section==1 ? 3 : _desktop ? 6 : 4;
@@ -157,10 +197,10 @@ namespace PokerDungeon.Presentation.Siege
             {
                 int id=_results[offset+i];
                 bool seen=Known(id);
-                var cell=Pic(_slots,null,(i%cols+.5f)*w,93+(i/cols+.5f)*h,w-12,h-12,"#473552");
+                var cell=Pic(_slots,null,(i%cols+.5f)*w,93+(i/cols+.5f)*h,w-12,h-12,IndexEdge);
                 Click(cell,"Entry"+id,()=>SelectEntry(id,cell));
                 float x=(w-12)/2,y=(h-12)/2;
-                Pic(cell,null,x,y,w-20,h-20,seen ? "#282039" : "#4D425E");
+                Pic(cell,null,x,y,w-20,h-20,seen ? "#2D223B" : "#514360");
                 float side=_section==1 ? 140 : _section==2 ? (_desktop ? 76 : 93) : h-33;
                 string color=seen ? "#FFFFFF" : UnknownInk;
                 if (_section!=2)
@@ -179,8 +219,14 @@ namespace PokerDungeon.Presentation.Siege
                 _portrait=null;
                 Label(_detail,"이 시너지의 유물을 얻으면 기록됩니다",270,332,518,88,25,Lilac);
             }
+            CodexNavigation(page);
+        }
+
+        private void CodexNavigation(RectTransform page)
+        {
             if (PageCount>1)
             {
+                ArchiveTitle(_slots,441,635,232,144);
                 ButtonAt(_slots,"이전 쪽",198,635,206,82,()=>TurnPage(-1),_page>0,White,24);
                 Label(_slots,$"{_page+1} / {PageCount}",441,635,194,59,28,Gold);
                 ButtonAt(_slots,"다음 쪽",684,635,206,82,()=>TurnPage(1),_page+1<PageCount,White,24);
@@ -194,6 +240,7 @@ namespace PokerDungeon.Presentation.Siege
             var cover=Pic(page,null,774,431,1548,862,"#100C1AEF");
             Click(cover,"목록으로",()=>{ _choosingRank=false; Redraw(); });
             var box=Pic(cover,"Panel",774,431,946,738);
+            ArchiveTitle(box,473,85,798,232);
             Label(box,"소환 족보",473,85,621,69,34,Gold,true);
             for(int i=0;i<10;i++)
             {
@@ -205,7 +252,7 @@ namespace PokerDungeon.Presentation.Siege
         }
         private void SelectEntry(int id, RectTransform cell)
         {
-            if (_selectedCell) _selectedCell.GetComponent<Image>().color=Ink("#473552");
+            if (_selectedCell) _selectedCell.GetComponent<Image>().color=Ink(IndexEdge);
             _entry=id;
             _selectedCell=cell;
             cell.GetComponent<Image>().color=Ink(Gold);
@@ -215,12 +262,12 @@ namespace PokerDungeon.Presentation.Siege
             string key=EntryKey(id);
             string color=!known ? "#B6A6C9" : _section==1 ? Gold :
                 GradeColors[_section==2 ? RelicGrade(id) : UnitGrade(key)];
-            Pic(_detail,null,270,333,510,630,"#251C36");
-            Pic(_detail,null,270,19,510,3,color);
-            Pic(_detail,null,270,648,510,3,color);
+            Pic(_detail,null,270,340,510,644,"#2D213B");
+            ArchiveRule(_detail,270,19,490);
+            Pic(_detail,null,270,660,490,2,ArchiveBrass);
             Label(_detail,known ? _section==2 ? Names[id] : UnitName(key) : "미발견",270,80,480,62,34,color,true);
             float portraitY=known && _section==2 ? 199 : 220;
-            Halo(_detail,270,portraitY+5,422,237,known ? color+"47" : "#D3C2FA6A");
+            PortraitPlate(portraitY,_section==2,known);
             float side=_section==2 ? 153 : 212;
             var image=Pic(_detail,_section==2 ? Icon(id) : "Units/"+key,270,portraitY,side,side,
                 known ? "#FFFFFF" : UnknownInk,_section==2 ? -1 : 0);
@@ -286,7 +333,7 @@ namespace PokerDungeon.Presentation.Siege
                     Label(_detail,SkillDetail(stats),270,484,492,58,22).lineSpacing=4;
                 }
                 else Label(_detail,Special(key),270,466,480,52,25,Lilac);
-                Pic(_detail,null,270,517,409,2,"#6C526F");
+                Pic(_detail,null,270,521,409,2,ArchiveBrass);
                 Label(_detail,Ranks[r],270,560,474,53,27,Gold);
                 Label(_detail,SummonRules[r],270,609,488,49,23);
             }

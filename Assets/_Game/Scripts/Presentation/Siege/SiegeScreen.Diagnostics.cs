@@ -9,6 +9,7 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private SiegeDiagnosticLog _diagnostics;
+        private SiegeDiagnosticTiming _diagnosticTiming;
         private SiegeRun _battleOnScreen;
         private string _lastExit = "기록 없음", _lastScene = "기록 없음";
         private bool _diagnosticPage;
@@ -18,6 +19,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (App.platform != RuntimePlatform.Android || App.isBatchMode) return;
             _diagnostics = new SiegeDiagnosticLog(App.persistentDataPath);
+            _diagnosticTiming = new SiegeDiagnosticTiming();
             string build = App.version;
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
@@ -49,9 +51,9 @@ namespace PokerDungeon.Presentation.Siege
             }
             catch (Exception ex) { _lastExit = "조회 실패 " + ex.GetType().Name; }
 #endif
-            _diagnostics.Write($"start {DateTime.UtcNow:yyyy-MM-dd} UTC build={build} unity={App.unityVersion} " +
+            _diagnostics.Write($"start {DateTime.UtcNow:yyyy-MM-dd} UTC build={build} unity={App.unityVersion} exit={_lastExit} " +
                 $"{SystemInfo.deviceModel} {SystemInfo.operatingSystem} {SystemInfo.processorType} " +
-                $"ram={SystemInfo.systemMemorySize} gpu={SystemInfo.graphicsDeviceType} exit={_lastExit}");
+                $"ram={SystemInfo.systemMemorySize} gpu={SystemInfo.graphicsDeviceType}");
             App.logMessageReceived += RecordError;
             App.lowMemory += MemoryWarning;
         }
@@ -62,9 +64,14 @@ namespace PokerDungeon.Presentation.Siege
             App.lowMemory -= MemoryWarning;
             TraceState("destroy");
             _diagnostics = null;
+            _diagnosticTiming = null;
         }
 
-        private void MemoryWarning() => TraceState("low-memory");
+        private void MemoryWarning()
+        {
+            if (_diagnostics?.Available == true && _diagnosticTiming.TryMemoryWarning(Time.realtimeSinceStartupAsDouble))
+                TraceState("low-memory");
+        }
 
         private void RecordError(string message, string stack, LogType type)
         {
@@ -83,7 +90,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private void TraceState(string action)
         {
-            if (_diagnostics == null) return;
+            if (_diagnostics?.Available != true) return;
+            _diagnosticTiming.ObserveLifecycle(action);
             string state = _run == null ? "title" :
                 $"wave={_run.Wave} phase={_run.Phase} market={_run.IsMarket} time={_clock:0.0} " +
                 $"level={_run.Difficulty} practice={Practice} survivors={_run.Survivors} mana={_run.Mana} units={_run.Units.Count}";
@@ -110,6 +118,11 @@ namespace PokerDungeon.Presentation.Siege
 
         private void CheckProgress()
         {
+            // Measure across phase changes too, especially battle -> market. No timers or polling I/O.
+            if (_diagnostics?.Available == true &&
+                _diagnosticTiming.TryFrameGap(Time.realtimeSinceStartupAsDouble, out double gap))
+                TraceState($"frame-gap ms={gap * 1000:0}");
+
             // Tick may have completed just before a presentation or save callback threw.
             // Rebuild the screen only. Never tick, settle or purchase a second time.
             if (_battleOnScreen == null || _battleOnScreen != _run) return;
@@ -131,14 +144,19 @@ namespace PokerDungeon.Presentation.Siege
             var box = Pic(_modal,"Panel",800,450,990,536);
             box.name = "Diagnostics";
             Dialog(box,.94f);
+            ArchiveTitle(box,495,65,834,222);
             Label(box,"진단 기록",495,65,810,70,36,Gold,true);
-            Label(box,"최근 앱 종료",185,157,270,54,25,Lilac);
+            Pic(box,null,495,193,886,142,ArchiveInk);
+            Pic(box,null,316,193,2,110,"#685163");
+            Label(box,"최근 앱 종료",185,157,270,54,25,Gold);
             Label(box,_lastExit,622,157,630,54,26);
-            Label(box,"이번 실행",185,229,270,54,25,Lilac);
+            Label(box,"이번 실행",185,229,270,54,25,Gold);
             Label(box,_lastScene,622,229,630,54,26);
-            Pic(box,null,495,286,834,2,"#573D65");
+            ArchiveRule(box,495,286,834);
             bool available = _diagnostics?.Available == true;
+            bool canCopy = _diagnostics?.CanReport == true;
             var note = Label(box, available ? "기기 정보와 진행 기록은 이 기기에만 저장됩니다" :
+                canCopy ? "새 기록을 저장할 수 없습니다. 남아 있는 기록을 복사할 수 있습니다" :
                 "이 기기에서는 기록을 저장할 수 없습니다",495,341,886,60,24,Lilac);
             ButtonAt(box,"기록 복사",305,437,338,91,() =>
             {
@@ -146,7 +164,7 @@ namespace PokerDungeon.Presentation.Siege
                 if (report.Length == 0) { note.text = "기록을 읽을 수 없습니다"; return; }
                 GUIUtility.systemCopyBuffer = report;
                 note.text = "진단 기록을 복사했습니다";
-            },available,Gold,27);
+            },canCopy,Gold,27);
             ButtonAt(box,"돌아가기",685,437,338,91,CloseDiagnostics,true,White,27);
         }
 

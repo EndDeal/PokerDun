@@ -55,11 +55,17 @@ namespace PokerDungeon.Presentation.Siege
         {
             mesh.Clear();
             bool ice=_state<0, warning=_state==0;
-            var edge=ice ? new Color32(97,223,255,255) : new Color32(255,92,79,255);
+            var edge=ice ? new Color32(97,223,255,255) : new Color32(255,104,75,255);
             var light=ice ? new Color32(228,255,255,255) : new Color32(255,230,157,255);
             var shadow=new Color32(42,13,37,214);
-            var fill=ice ? new Color32(68,189,255,78) : new Color32(211,38,55,102);
+            var fill=ice ? new Color32(68,189,255,68) : new Color32(224,29,57,90);
             Quad(mesh,_a,_b,_c,_d,fill);
+            // Inset the brighter bevel into the dangerous side of the exact projected boundary.
+            var bevel=edge;
+            bevel.a=69;
+            var inset=(_d-_a)*.13f;
+            Quad(mesh,_a,_b,_b+inset,_a+inset,bevel);
+            Quad(mesh,_c,_d,_d-inset,_c-inset,bevel);
             Line(mesh,_a,_b,7,shadow);
             Line(mesh,_d,_c,7,shadow);
             Line(mesh,_a,_b,3,edge);
@@ -68,9 +74,15 @@ namespace PokerDungeon.Presentation.Siege
             Line(mesh,_b,_c,3,edge);
             Vector2 start=(_a+_d)*.5f, end=(_b+_c)*.5f;
             Vector2 tangent=(end-start).normalized, across=(_d-_a).normalized;
+            var cap=tangent*16;
+            Line(mesh,_a,_a+cap,4,light);
+            Line(mesh,_b,_b-cap,4,light);
+            Line(mesh,_d,_d+cap,4,light);
+            Line(mesh,_c,_c-cap,4,light);
             if (warning || ice)
             {
-                int n=Mathf.Max(1,Mathf.RoundToInt((end-start).magnitude/48));
+                int n=Mathf.Clamp(Mathf.RoundToInt((end-start).magnitude/62),1,20);
+                light.a=217;
                 for (int j=0;j<n;j++)
                 {
                     Vector2 p=Vector2.Lerp(start,end,(j+.5f)/n);
@@ -84,9 +96,11 @@ namespace PokerDungeon.Presentation.Siege
                     }
                     else
                     {
-                        Vector2 tip=p+tangent*5, tail=p-tangent*5;
-                        Line(mesh,tail-across*10,tip,4,light);
-                        Line(mesh,tip,tail+across*10,4,light);
+                        Vector2 tip=p+tangent*8, tail=p-tangent*4;
+                        Quad(mesh,tail-across*10,tip,tip-tangent*7,tail-across*5-tangent*4,light);
+                        Quad(mesh,tip,tail+across*10,tail+across*5-tangent*4,tip-tangent*7,light);
+                        var dot=tail-tangent*10;
+                        Quad(mesh,dot+across*4,dot+tangent*4,dot-across*4,dot-tangent*4,edge);
                     }
                 }
                 return;
@@ -95,9 +109,31 @@ namespace PokerDungeon.Presentation.Siege
             float reach=Mathf.Clamp01(.15f+_age*2.5f);
             Vector2 blade=Vector2.Lerp(start,end,reach);
             Vector2 tailPoint=Vector2.Lerp(start,end,Mathf.Clamp01((_age-.34f)*1.7f));
-            Line(mesh,tailPoint,blade,22,edge);
-            Line(mesh,tailPoint,blade,12,light);
-            Line(mesh,tailPoint,blade,5,new Color32(255,255,240,255));
+            var white=new Color32(255,255,240,255);
+            var gold=new Color32(255,174,59,255);
+            var span=blade-tailPoint;
+            float length=span.magnitude;
+            if (length<1) return;
+            var shoulder=blade-tangent*Mathf.Min(52,length*.61f);
+            var wing=(_d-_a)*(.41f*(1-Mathf.SmoothStep(0,1,(_age-.48f)*2)));
+            Quad(mesh,tailPoint,shoulder+wing,blade,shoulder-wing,bevel);
+            Line(mesh,tailPoint,shoulder,18,edge);
+            Line(mesh,tailPoint,shoulder,10,light);
+            Line(mesh,tailPoint,shoulder,4,white);
+            for (int side=-1;side<=1;side+=2)
+            {
+                var fin=shoulder+wing*side;
+                Quad(mesh,blade,fin,shoulder+wing*(.39f*side),shoulder,gold);
+                Line(mesh,fin,blade,4,light);
+                for (int i=1;i<=6;i++)
+                {
+                    float u=Mathf.Repeat(_age*1.82f+i*.157f+(side+1)*.04f,1);
+                    var p=blade-span*u+wing*(side*(.36f+.14f*(i%4)));
+                    var along=tangent*Mathf.Min(length*.05f,6+9*(1-u));
+                    Quad(mesh,p-along,p+across*2,p+along,p-across*2,i%2==0 ? light : gold);
+                }
+            }
+            Quad(mesh,blade,shoulder+wing*.38f,shoulder-tangent*5,shoulder-wing*.38f,white);
         }
     }
 }

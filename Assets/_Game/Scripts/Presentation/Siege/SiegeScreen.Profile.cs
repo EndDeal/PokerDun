@@ -40,7 +40,10 @@ namespace PokerDungeon.Presentation.Siege
                 int current=_run.TraitCount(c);
                 if (current==_seenTraits[c]) continue;
                 int before=_codex.TraitTotal(c);
-                _profileDirty |= _codex.AddTraits(c,current-_seenTraits[c]);
+                // Backups and reloaded fights can overlap the latest profile write.
+                int delta = _progressStore == null ? current-_seenTraits[c] :
+                    (int)Math.Max(0, Math.Min(int.MaxValue,(long)_traitBaseline[c]+current)-before);
+                _profileDirty |= _codex.AddTraits(c,delta);
                 _seenTraits[c]=current;
                 if (before<_data.TraitGoals[c] && _codex.TraitTotal(c)>=_data.TraitGoals[c])
                     _newUnlocks |= 1<<c;
@@ -53,11 +56,25 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Phase!="battle") QueueProfile();
         }
 
+        private bool _returnPaused;
+
         private void OnApplicationPause(bool paused)
         {
             TraceState(paused ? "pause" : "resume");
-            if (!paused) return;
+            if (!paused)
+            {
+                // A long background frame must not resolve the fight before the player can react.
+                if (_returnPaused && _run?.Phase == "battle") Redraw();
+                _returnPaused = false;
+                return;
+            }
+            if (!_desktop && _run?.Phase == "battle")
+            {
+                _paused = true;
+                _returnPaused = true;
+            }
             InterruptTouches();
+            FlushProgress();
             FlushProfile();
         }
 

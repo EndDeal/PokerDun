@@ -51,6 +51,9 @@ namespace PokerDungeon.Presentation.Siege
             Label(p,"새 유물 해금",410,78,496,84,43,Gold,true);
             Label(p,$"{_unlockPage+1} / {_unlockIds.Count}",691,80,154,48,25,Lilac).name="UnlockPage";
             Halo(p,410,222,364,224,color+"88");
+            var ornament=Node(p,"UnlockSetting",410,216,266,92);
+            ornament.localScale=Vector3.one*1.65f;
+            SiegeInlay.Place(ornament,SiegeInlay.Motif.Relic,133,46,266,92,Ink(color));
             Pic(p,Icon(id),410,216,150,150).name="UnlockIcon";
             Label(p,Grades[grade],410,314,260,42,25,color);
             Label(p,Names[id],410,366,716,68,38,color,true).name="UnlockName";

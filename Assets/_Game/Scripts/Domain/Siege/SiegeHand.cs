@@ -11,6 +11,7 @@ namespace PokerDungeon.Domain.Siege
     {
         private uint _state;
         public SiegeRandom(int seed) { _state = unchecked((uint)seed); }
+        public int State => unchecked((int)_state);
         public SiegeRandom Copy() => new SiegeRandom(unchecked((int)_state));
 
         public double Next()

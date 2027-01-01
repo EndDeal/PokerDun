@@ -15,6 +15,7 @@ namespace PokerDungeon.Presentation.Siege
         private CanvasGroup _eliteFade, _impactFade;
         private readonly SiegeEliteLane[] _eliteSlashes=new SiegeEliteLane[2];
         private int _eliteCount=-1, _elitePlayed;
+        private readonly System.Collections.Generic.List<RectTransform> _riskMarkers=new();
         private float _eliteStart;
         private RectTransform _eliteSpeech;
         private TextMeshProUGUI _eliteTaunt;
@@ -155,12 +156,13 @@ namespace PokerDungeon.Presentation.Siege
                 if (!preview) _eliteSlashes[i]=lane;
             }
             // Keep the left side free for potion hints and the right edge for invaders.
-            float width=preview ? 780 : 436;
+            float width=preview ? 872 : 528;
             // The lanes belong on the ground, but a tall actor must never cover the text.
             var notice=Layer(preview ? "EliteNotice" : "EliteImpact");
             notice.SetSiblingIndex(_field.GetSiblingIndex()+1);
             var plate=Pic(notice,null,preview ? 1032 : 870,170,width,52,"#160F24F5");
             Pic(plate,null,width*.5f,1,width,3,preview ? "#FF836D" : Gold);
+            TeamTag(plate,width-51,27,false);
             if (preview)
             {
                 _eliteNotice=notice;
@@ -230,8 +232,22 @@ namespace PokerDungeon.Presentation.Siege
             {
                 var unit=units[i];
                 if (!unit.Ally || unit.Hp<=0) continue;
-                if (unit.Id==moving ? intoLane : _run.InEliteStrike(unit.X,unit.Y)) count++;
+                if (!(unit.Id==moving ? intoLane : _run.InEliteStrike(unit.X,unit.Y))) continue;
+                if (count==_riskMarkers.Count)
+                {
+                    var marker=Node(_eliteNotice,"AtRisk",800,450,54,28);
+                    marker.gameObject.AddComponent<SiegeCombatTrim>().RiskMarker();
+                    marker.SetAsFirstSibling();
+                    _riskMarkers.Add(marker);
+                }
+                var pointer=_riskMarkers[count++];
+                var feet=unit.Id==moving ? _dropShadow.rectTransform.anchoredPosition :
+                    CanvasPoint(PreparationPoint(unit.X,unit.Y));
+                pointer.anchoredPosition=feet+Vector2.down*18;
+                if (!pointer.gameObject.activeSelf) pointer.gameObject.SetActive(true);
             }
+            for (int i=count;i<_riskMarkers.Count;i++)
+                if (_riskMarkers[i].gameObject.activeSelf) _riskMarkers[i].gameObject.SetActive(false);
             if (_eliteCount==count) return;
             _eliteCount=count;
             _eliteRisk.color=Ink(count==0 ? "#94FFD7" : "#FFAF91");

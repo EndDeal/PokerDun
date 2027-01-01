@@ -150,13 +150,20 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Phase!="prepare" || _turnSlot>=0) return;
             ClearEffects();
             _battleStart=_run.Mana;
+            StartBattleCursor();
+            BeginHonors();
             _run.Fight();
+            SaveProgress();
+            // Reserved bottles open together. Their shared cork transient adds coherently.
+            int consumed=0;
+            for (int slot=0;slot<BeltSize;slot++)
+                if (_run.OpeningPotionAt(slot)!=SiegePotion.None) consumed++;
             for (int slot=0;slot<BeltSize;slot++)
             {
                 _slotEffects[slot]=_run.OpeningPotionAt(slot);
                 if (_slotEffects[slot]==SiegePotion.None) continue;
                 if (Practice) _practiceDrank=true;
-                ShowDrink(_slotEffects[slot],slot);
+                ShowDrink(_slotEffects[slot],slot,.26f/consumed);
             }
             RecordDiscoveries();
             Redraw();
@@ -267,7 +274,8 @@ namespace PokerDungeon.Presentation.Siege
             string tint=heal ? "#8DE6DD" : Tints[c];
             string name=heal ? "전체 회복" : $"{Symbols[c]} {Tribes[c]}";
             int cost=heal ? _run.HealCost : _run.UpgradeCost(c);
-            bool can=_run.Mana>=cost && (!heal || wounded) && (!Practice || c==3 && !_practiced);
+            bool eligible=(!heal || wounded) && (!Practice || c==3 && !_practiced);
+            bool can=eligible && _run.Mana>=cost;
             int amount=Percent(_run.Relics.Contains(31) ? _data.SalveHeal : _data.Heal);
             float x=(_desktop ? 125 : 137)+250*c;
             float y=_desktop ? 86 : 809;
@@ -279,6 +287,7 @@ namespace PokerDungeon.Presentation.Siege
             Click(box,name,()=>{
                 int oldHp=_run.Units.Where(u=>u.Ally).Sum(u=>u.Hp);
                 if(heal) _run.Heal(); else _run.Upgrade(c);
+                SaveProgress();
                 Fx(heal ? "Heal" : "Upgrade"+c, .21f);
                 _practiced=true;
                 Redraw();
@@ -319,10 +328,18 @@ namespace PokerDungeon.Presentation.Siege
                 detail+=$"    <color={tint}>첫 소환 {now}%"+(next>now ? $" → {next}%" : " 최대")+"</color>";
             }
             _bars[c]=Gauge(box,120,48,201,tint);
+            _bars[c].parent.name="ServiceGauge";
             Label(box,primary,120,69,213,37,23,tint);
-            var priceBand=Pic(box,null,120,payY,218,height-99,can ? "#604099" : "#211B2D");
-            Label(box,heal ? "회복" : "강화",58,payY,79,46,26,can ? White : "#CEC3DA");
-            ManaLabel(box,167,payY,cost,true,can);
+            // The face and bevel share the gauge's margins even when the landscape tray widens.
+            var priceBand=Node(box,"ServicePrice",120,payY,201,height-99);
+            priceBand.anchorMin=new Vector2(0,.5f);
+            priceBand.anchorMax=new Vector2(1,.5f);
+            priceBand.sizeDelta=new Vector2(-39,height-99);
+            SiegeInlay.Ribbon(priceBand,Ink(can ? "#604099" : "#211B2D"),Ink(can ? tint : "#674F77"));
+            Label(box,heal ? "회복" : "강화",74,payY,79,46,26,can ? White : "#CEC3DA");
+            var price=ManaLabel(box,166,payY,cost,true,can);
+            // Reserve the red cost for insufficient mana. Full health and lesson locks are neutral.
+            if (!eligible) price.color=Ink("#BEB0CD");
             string info=null;
             string Info() => info ??= $"<color={tint}>{name}</color>     HP {_current[c]} / {_maximum[c]}      {detail}\n{FocusRoster(c)}";
             Tip(box,Info,c);
@@ -332,7 +349,6 @@ namespace PokerDungeon.Presentation.Siege
             if (!_desktop)
             {
                 _touchTiles[c]=box;
-                _touchPrices[c]=priceBand;
                 _touchInspect[c]=inspect;
             }
         }
@@ -371,8 +387,9 @@ namespace PokerDungeon.Presentation.Siege
             _run.Reveal(slot);
             Fx(slot<0 ? "OpenAll" : Flips[_cardIndex++%3], .20f, true);
             if (_run.Phase=="prepare") Duck(.54f);
-            if (_run.Phase=="draw") { RefreshHand(); return; }
+            if (_run.Phase=="draw") { SaveProgress(); RefreshHand(); return; }
             RecordDiscoveries();
+            SaveProgress();
             if (_turnSlot>=0)
             {
                 _firstTurnUnit=firstNew;
@@ -393,10 +410,10 @@ namespace PokerDungeon.Presentation.Siege
             PreparePotionBelt();
             if (ShowingInterest)
             {
-                _income=Label(_topBar,$"이자 +{_run.InterestEarned}",0,28,98,41,20,"#9EF0C2");
+                _income=Label(_topBar,$"이자 +{_run.InterestEarned}",0,28,92,41,20,"#9EF0C2");
                 _income.name="InterestIncome";
                 _income.rectTransform.anchorMin=_income.rectTransform.anchorMax=new Vector2(1,.5f);
-                _income.rectTransform.anchoredPosition=new Vector2(-153,0);
+                _income.rectTransform.anchoredPosition=new Vector2(IncomeX-1600,0);
             }
             RefreshHand();
             _refreshAt=0;

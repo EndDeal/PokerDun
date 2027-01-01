@@ -120,6 +120,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OnApplicationQuit()
         {
+            FlushProgress();
             if (_displayReady && _saveDisplay && !_waitingForFocus &&
                 Time.realtimeSinceStartup >= _settleDisplay && DisplayIndex(Screen.fullScreenMode) == _displayMode)
                 PlayerPrefs.SetInt(DisplayKey, _displayMode);
@@ -136,8 +137,30 @@ namespace PokerDungeon.Presentation.Siege
 #endif
         }
 
-        private void AskToQuit() { _confirmQuit=true; Redraw(); }
+        private void AskToQuit() { FlushProgress(); _confirmQuit=true; Redraw(); }
         private void CancelQuit() { _confirmQuit=false; Redraw(); }
+
+        private const string ArchiveInk="#1E162B", ArchiveBrass="#997249", ArchiveLeaf="#D7AE6C";
+
+        // Short, stepped ends leave the central space free for a title or a page number.
+        private void ArchiveTitle(RectTransform p,float x,float y,float width,float gap)
+        {
+            float length=(width-gap)*.5f;
+            for (int side=-1;side<=1;side+=2)
+            {
+                float end=x+side*gap*.5f;
+                Pic(p,null,end+side*length*.5f,y,length,2,ArchiveBrass);
+                Pic(p,null,end+side*16,y,28,4,ArchiveLeaf);
+                Pic(p,null,end,y,9,9,ArchiveLeaf).localRotation=Quaternion.Euler(0,0,45);
+            }
+        }
+
+        private void ArchiveRule(RectTransform p,float x,float y,float width)
+        {
+            Pic(p,null,x,y,width,2,ArchiveBrass);
+            for (int side=-1;side<=1;side+=2)
+                Pic(p,null,x+side*width*.5f,y,8,8,ArchiveLeaf).localRotation=Quaternion.Euler(0,0,45);
+        }
 
         private void DesktopSettings()
         {
@@ -146,17 +169,21 @@ namespace PokerDungeon.Presentation.Siege
                 var prompt=Pic(_modal,"Panel",800,450,646,332);
                 prompt.name="QuitPrompt";
                 Dialog(prompt,1);
+                ArchiveTitle(prompt,323,73,472,208);
                 Label(prompt,"게임 종료",323,73,554,68,36,Gold,true);
-                Label(prompt,"이번 판은 저장되지 않습니다",323,150,550,60,26,White);
+                Label(prompt,Practice ? "연습 전투는 저장되지 않아요." :
+                    _progressFailed ? "저장에 실패했어요. 그래도 종료할까요?" :
+                    CanSuspend ? "다음에 이 판을 이어 할 수 있어요." : "게임을 종료할까요?",323,150,570,60,26,White);
                 ButtonAt(prompt,"취소",192,244,238,88,CancelQuit,true,Gold,26);
                 ButtonAt(prompt,"종료",454,244,238,88,QuitGame,true,"#FFA49C",26);
                 return;
             }
-            var box = Pic(_modal,"Panel",800,450,984,558);
+            var box = Pic(_modal,"Panel",800,450,984,CanSuspend ? 654 : 558);
             box.name = "DesktopSettings";
             Dialog(box, .96f);
+            ArchiveTitle(box,492,64,832,144);
             Label(box,"설정",492,64,640,62,36,Gold,true);
-            Label(box,"화면 모드",145,135,188,44,24,Lilac);
+            Label(box,"화면 모드",145,135,188,44,24,White);
             _resolution = Label(box,"",793,135,274,45,22,"#E7D8F2");
             for (int i=0;i<ModeNames.Length;i++)
             {
@@ -166,13 +193,13 @@ namespace PokerDungeon.Presentation.Siege
                     selected ? Gold : White,24);
                 if (selected)
                 {
-                    var line=Pic(b,null,134,67,213,4,Gold);
+                    var line=Pic(b,null,134,65,190,3,ArchiveLeaf);
                     line.name="SelectedMode";
-                    Pic(b,null,134,69,10,10,Gold).localRotation=Quaternion.Euler(0,0,45);
+                    Pic(b,null,134,65,9,9,Gold).localRotation=Quaternion.Euler(0,0,45);
                 }
             }
-            Label(box,"F11    창 모드 전환",492,277,568,44,20,"#BDAFCD");
-            Pic(box,null,492,313,833,2,"#573D65");
+            Label(box,"F11    창 모드 전환",492,277,568,44,22,"#DBCCE7");
+            ArchiveRule(box,492,313,832);
             ButtonAt(box,_music ? "음악 켬" : "음악 끔",206,373,268,80,ToggleMusic,true,White,25);
             ButtonAt(box,_sound ? "효과음 켬" : "효과음 끔",492,373,268,80,ToggleSound,true,White,25);
             ButtonAt(box,Practice ? "연습 진행 중" : _coach ? "첫 안내 켬" : "첫 안내 끔",778,373,268,80,ToggleCoach,!Practice,White,25);
@@ -182,6 +209,7 @@ namespace PokerDungeon.Presentation.Siege
                 ButtonAt(box,"게임 종료",live ? 492 : 278,470,live ? 268 : 410,80,AskToQuit,true,"#FFB3AA",25);
             ButtonAt(box,"닫기",_run==null ? 492 : live ? 778 : 706,470,
                 _run==null ? 300 : live ? 268 : 410,80,CloseSettings,true,White,25);
+            if (CanSuspend) SaveButton(box,492,566,554,83);
         }
 
         private void CloseSettings() { _settings=false; Redraw(); }
@@ -274,6 +302,7 @@ namespace PokerDungeon.Presentation.Siege
                 _strip.anchoredPosition=new Vector2(0,450-83*k);
                 FitWaveTrack();
             }
+            if (_tip && _tip.gameObject.activeSelf) FitDealCaptions(true);
             if (!_desktop) return;
             if (_focus>=0 && _tipBox && _tip.gameObject.activeSelf && _run?.Phase=="prepare")
                 PositionServiceTip();

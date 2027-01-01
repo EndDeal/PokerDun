@@ -91,17 +91,15 @@ namespace PokerDungeon.Presentation.Siege
         private void LessonStep(RectTransform parent,int step,string message,float y,bool skip=true)
         {
             int width=skip ? 932 : 742;
-            _coachLine=Pic(parent,null,800,y,width,67,"#160F24F4");
-            _coachLine.name="Lesson";
-            Pic(_coachLine,null,4,33,4,64,"#FFCB70");
+            _coachLine=Node(parent,"Lesson",800,y,width,67);
+            SiegeHudInlay.Attach(_coachLine,SiegeHudInlay.Part.Hint);
             Label(_coachLine,step+" / 7",60,33,97,46,22,Gold);
-            Pic(_coachLine,null,118,33,2,30,"#876184");
             Label(_coachLine,message,429,33,600,53,25,White).name="FirstHint";
             if (skip)
             {
-                var stop=Pic(_coachLine,null,827,33,192,62,"#372A4D");
+                var stop=Pic(_coachLine,null,827,33,192,62,"#3B2C4C");
                 Click(stop,"안내 건너뛰기",SkipLesson);
-                Label(stop,"건너뛰기",96,31,172,49,23,Lilac);
+                Label(stop,"건너뛰기",96,31,172,49,23,"#E3D5EB");
             }
         }
 

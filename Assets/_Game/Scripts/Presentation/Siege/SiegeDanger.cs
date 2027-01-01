@@ -24,10 +24,11 @@ namespace PokerDungeon.Presentation.Siege
         {
             _screen=screen;
             bool frozen=run.FrostSecondsLeft>0;
-            if (_progress==run.BossProgress && _hit==run.BossHit && _radius==run.BossRadius &&
+            bool lance=run.BossTelegraph=="lance";
+            if (_lance==lance && _progress==run.BossProgress && _hit==run.BossHit && _radius==run.BossRadius &&
                 _x==run.BossTargetX && _y==run.BossTargetY && _frozen==frozen && _source==run.BossSourceX)
                 return;
-            _lance=run.BossTelegraph=="lance";
+            _lance=lance;
             _x=run.BossTargetX;
             _y=run.BossTargetY;
             _source=run.BossSourceX;
@@ -61,27 +62,42 @@ namespace PokerDungeon.Presentation.Siege
             if (_radius<=0) return;
             var edge=_frozen ? new Color32(113,230,255,255) : _lance ?
                 new Color32(255,199,79,255) : new Color32(255,96,88,255);
-            var hot=new Color32(255,243,200,255);
+            var hot=_frozen ? new Color32(210,253,255,255) : new Color32(255,242,185,255);
             var ink=new Color32(29,13,37,230);
             var wash=edge;
-            wash.a=(byte)(46+_progress*50);
+            wash.a=(byte)(40+_progress*49);
+            var glow=edge;
+            glow.a=(byte)(87+_progress*61);
             if (_lance)
             {
                 Vector2 a=Ground(_x,_y-_radius), b=Ground(_source,_y-_radius);
                 Vector2 c=Ground(_source,_y+_radius), d=Ground(_x,_y+_radius);
                 Quad(mesh,a,b,c,d,wash);
+                var inset=(d-a)*.14f;
+                Quad(mesh,a,b,b+inset,a+inset,glow);
+                Quad(mesh,c,d,d-inset,c-inset,glow);
                 Line(mesh,a,b,9,ink); Line(mesh,c,d,9,ink);
                 Line(mesh,a,b,4,edge); Line(mesh,c,d,4,edge);
                 Line(mesh,a,d,4,edge); Line(mesh,b,c,4,edge);
                 Line(mesh,b,Vector2.Lerp(b,a,_progress),4,hot);
                 Line(mesh,c,Vector2.Lerp(c,d,_progress),4,hot);
+                float half=Mathf.Min(6,_radius*.66f);
                 for(float x=_source-26*_progress; x>_x+4; x-=26)
                 {
                     if (x+6>_source) continue;
                     Vector2 p=Ground(x,_y);
-                    Line(mesh,Ground(x+5,_y-5),p,5,edge);
-                    Line(mesh,p,Ground(x+5,_y+5),5,edge);
+                    var top=Ground(x+6,_y-half);
+                    var bottom=Ground(x+6,_y+half);
+                    var notch=Ground(x+3,_y);
+                    Quad(mesh,p,top,notch,bottom,edge);
+                    Line(mesh,top,p,3,hot);
+                    Line(mesh,p,bottom,3,hot);
                 }
+                // The lance travels along the existing charge meter, never beyond its end.
+                var head=Vector2.Lerp((b+c)*.5f,(a+d)*.5f,_progress);
+                var shoulder=Vector2.MoveTowards(head,(b+c)*.5f,48);
+                var wing=(d-a)*.36f;
+                Quad(mesh,head,shoulder+wing,Vector2.Lerp(head,shoulder,.72f),shoulder-wing,hot);
                 return;
             }
 
@@ -92,25 +108,47 @@ namespace PokerDungeon.Presentation.Siege
                 float angle=n*(2*Mathf.PI/segments);
                 return Ground(_x+Mathf.Sin(angle)*_radius,_y-Mathf.Cos(angle)*_radius);
             }
+            // One continuous fan with a darker middle keeps the target's feet visible.
+            var uv=Vector2.one*.5f;
+            var middle=wash;
+            middle.a=(byte)(wash.a*.64f);
+            mesh.AddVert(center,middle,uv);
+            // Share the inner and outer vertices of the bright band between wedges.
             var from=Ring(0);
+            mesh.AddVert(Vector2.Lerp(center,from,.81f),wash,uv);
+            mesh.AddVert(from,glow,uv);
+            int previous=1;
             for(int i=1;i<=segments;i++)
             {
                 Vector2 to=Ring(i);
-                Quad(mesh,center,from,to,center,wash);
-                Line(mesh,from,to,10,ink);
-                Line(mesh,from,to,5,i<=segments*_progress ? hot : edge);
+                int n=mesh.currentVertCount;
+                mesh.AddVert(Vector2.Lerp(center,to,.81f),wash,uv);
+                mesh.AddVert(to,glow,uv);
+                mesh.AddTriangle(0,previous,n);
+                mesh.AddTriangle(previous,previous+1,n+1);
+                mesh.AddTriangle(previous,n+1,n);
+                previous=n;
+                bool finish=_hit==2;
+                Line(mesh,from,to,finish ? 14 : 10,ink);
+                Line(mesh,from,to,finish ? 8 : 5,i<=segments*_progress ? hot : edge);
                 if (i%6==0)
                 {
-                    var axis=(to-center).normalized;
-                    Line(mesh,to-axis*10,to+axis*9,6,edge);
+                    var shoulder=Vector2.Lerp(center,to,.84f);
+                    var tangent=Vector2.Perpendicular((to-center).normalized)*6;
+                    var tip=Vector2.Lerp(center,to,.62f+.11f*_progress);
+                    Quad(mesh,to,shoulder+tangent,tip,shoulder-tangent,edge);
+                    Line(mesh,shoulder,tip,3,hot);
                 }
                 from=to;
             }
             for(int i=0;i<(_hit==2 ? 2 : 1);i++)
             {
-                var slash=new Vector2(1,(_hit+i)%2==0 ? 1 : -1).normalized*(_hit==2 ? 62 : 37);
-                Line(mesh,center-slash,center+slash,10,ink);
-                Line(mesh,center-slash,center+slash,5,edge);
+                var slash=new Vector2(1,(_hit+i)%2==0 ? 1 : -1).normalized;
+                var p=Ground(_x+slash.x*_radius*.62f,_y-slash.y*_radius*.62f);
+                var extent=p-center;
+                Line(mesh,center-extent,p,10,ink);
+                Line(mesh,center-extent,p,5,edge);
+                Line(mesh,center-extent,Vector2.Lerp(center-extent,p,_progress),3,hot);
             }
         }
     }

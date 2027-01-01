@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using static PokerDungeon.Presentation.Siege.SiegeLabels;
+using Inlay = PokerDungeon.Presentation.Siege.SiegeHudInlay.Part;
 
 namespace PokerDungeon.Presentation.Siege
 {
@@ -36,7 +37,7 @@ namespace PokerDungeon.Presentation.Siege
             float prefix=price ? 0 : 122;
             var badge=Node(p,price ? "Price" : "Purse",x,y,price ? 86 : 250,price ? 36 : 49);
             float half=badge.sizeDelta.x/2, center=badge.sizeDelta.y/2;
-            if (!price) Label(badge,"보유 마력",57,center,114,40,22,"#D5C5EF");
+            if (!price) Label(badge,"보유 마력",57,center,114,40,22,"#E4D6EB");
             Pic(badge,"Mana",prefix+side/2,center,side,side,affordable ? "#FFFFFF" : "#AC95A0");
             var value=Label(badge,amount.ToString(),half+prefix*.5f+side*.56f,center,half*2-prefix-side-3,badge.sizeDelta.y,
                 size,affordable ? "#B3F3FF" : "#FFACA9");
@@ -92,19 +93,9 @@ namespace PokerDungeon.Presentation.Siege
         }
 
         // Short stepped brass edges echo the pixel-art battlements. Keep the sky between groups.
-        private void Crest(RectTransform parent, float x,float y,int w,int h)
+        private static void Crest(RectTransform parent,float x,float y,int w,int h,Inlay part)
         {
-            var badge=Node(parent,"Crest",x,y,w,h);
-            void Cut(int inset,string ink)
-            {
-                Pic(badge,null,w/2f,h/2f,w-18-2*inset,h-2*inset,ink);
-                Pic(badge,null,w/2f,h/2f,w-8-2*inset,h-8-2*inset,ink);
-                Pic(badge,null,w/2f,h/2f,w-2*inset,h-18-2*inset,ink);
-            }
-            Cut(0,"#0D0B18");
-            Cut(2,"#966F4A");
-            Cut(4,"#191426");
-            Pic(badge,null,w/2f,h-3,w-52,2,"#D5A565");
+            SiegeHudInlay.Attach(Node(parent,"Crest",x,y,w,h),part);
         }
 
         private const float RelicStart=40, RelicPitch=60, RelicSide=52;
@@ -127,8 +118,8 @@ namespace PokerDungeon.Presentation.Siege
             const int step=52;
             var row=Node(strip,"WaveTrack",800,25,550,52);
             _waveTrack=row;
-            Crest(row,275,13,562,66);
-            Pic(row,null,260,23,468,3,"#5A465E");
+            Crest(row,275,13,562,66,Inlay.Route);
+            Pic(row,null,260,23,468,3,"#68536A");
             int start=(_run.Wave-1)/10*10;
             float length=(_run.Wave-start-1)*step;
             if (length>0) Pic(row,null,26+length/2,23,length,3,"#D89C54");
@@ -138,9 +129,9 @@ namespace PokerDungeon.Presentation.Siege
                 float x=26+i*step;
                 bool current=wave==_run.Wave, past=wave<_run.Wave, elite=i==9;
                 bool market=i==4;
-                string color=current ? "#FFE298" : past ? "#C19259" : elite ? "#FF807E" : market ? "#81DBC8" : "#756984";
+                string color=current ? "#FFE298" : past ? "#D59854" : elite ? "#FF807E" : market ? "#81DBC8" : "#89748E";
                 float side=current ? 22 : elite || market ? 17 : 13;
-                if (current) Halo(row,x,23,77,52,"#FFB548BA");
+                if (current) Pic(row,null,x,11,24,22,"#8C3D50");
                 void Gem(float size,string tone) =>
                     Pic(row,null,x,23,size,size,tone).localRotation=Quaternion.Euler(0,0,45);
                 Gem(side+4,"#150D22");
@@ -184,11 +175,7 @@ namespace PokerDungeon.Presentation.Siege
                 var units=group.ToArray();
                 var slot=Pic(_invaderRail,null,47,45+_invaders.Count*88,86,84,"#00000001");
                 slot.name="Invader-"+key;
-                string ink=boss ? "#FFC979" : "#A6858A";
-                Pic(slot,null,43,39,64,61,ink);
-                Pic(slot,null,43,39,69,52,ink);
-                Pic(slot,null,43,39,60,57,"#20192C");
-                Pic(slot,null,43,39,65,48,"#20192C");
+                Crest(slot,43,39,69,61,boss ? Inlay.King : Inlay.Foe);
                 var portrait=Pic(slot,null,44,39,62,62).GetComponent<Image>();
                 portrait.sprite=Strip("Idle/"+EnemyEntry(key,_run.Wave))[0];
                 var count=Pic(slot,null,16,58,33,27,"#110C1E");
@@ -224,26 +211,28 @@ namespace PokerDungeon.Presentation.Siege
             }
         }
 
+        // Midpoint between the purse's right edge (1405) and the gear's left edge (1505).
+        private const float IncomeX=1455;
+
         private void Hud()
         {
             bool live=_run.Phase=="battle";
             var bar=Node(_controls,"StatusCrests",800,28,1600,56);
-            Crest(bar,126,36,234,68);
-            Crest(bar,800,28,572,74);
-            Crest(bar,1268,32,274,60);
-            Crest(bar,1543,32,76,62);
+            Crest(bar,126,36,234,68,Inlay.Army);
+            Crest(bar,800,28,572,74,Inlay.Round);
+            Crest(bar,1268,32,274,60,Inlay.Purse);
+            Crest(bar,1543,32,76,62,Inlay.Gear);
             _survivorCount=Label(bar,"",126,35,216,48,26,"#A4F3D0");
             _survivorCount.name="Survivors";
             _shownSurvivors=-1;
             Label(bar,Practice ? "연습 전투" : $"라운드  {_run.Wave:00} / {_data.Layouts.Length}",673,28,227,46,24,Gold,true);
-            Pic(bar,null,790,28,2,21,"#655070");
             Label(bar,Practice ? "엘리트   성왕" : (_run.Wave%10==0 ? BossRole(_run.Wave)+"  " : "")+Waves[_run.Wave-1],935,28,276,44,24);
             WaveTarget(bar,800,28,516,_run.Wave);
             _mana=ManaLabel(bar,1268,28,_run.Mana);
             _income=null;
             if (live || ShowingInterest)
             {
-                _income=Label(bar,live ? "" : $"이자 +{_run.InterestEarned}",1447,28,98,41,20,"#9EF0C2");
+                _income=Label(bar,live ? "" : $"이자 +{_run.InterestEarned}",IncomeX,28,92,41,20,"#9EF0C2");
                 _income.name=live ? "BattleIncome" : "InterestIncome";
             }
 
@@ -269,8 +258,8 @@ namespace PokerDungeon.Presentation.Siege
                 float x=RelicStart+RelicPitch*n++;
                 int grade=RelicGrade(id);
                 string color=GradeColors[grade];
-                Pic(strip,null,x,53,54,46,"#100D1CB5");
-                Pic(strip,null,x,77,35,3,color);
+                Pic(strip,null,x,53,54,46,"#160E22D6");
+                Pic(strip,null,x,77,39,3,color);
                 var relic=Pic(strip,Icon(id),x,53,RelicSide,RelicSide);
                 _relicIcons[id]=relic;
                 string info=OwnedRelicInfo(id,grade);

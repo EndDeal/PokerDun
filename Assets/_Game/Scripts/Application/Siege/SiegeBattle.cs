@@ -96,6 +96,7 @@ namespace PokerDungeon.Application.Siege
 
         private void StartBattle()
         {
+            BattleSteps = 0;
             _accumulator = _elapsed = _endDelay = 0;
             ClearPotionEffects();
             _firstPotionUsed = _duelShown = false;
@@ -160,13 +161,7 @@ namespace PokerDungeon.Application.Siege
             while (Phase == "battle" && _accumulator >= Step)
             {
                 _accumulator -= Step;
-                if (_endDelay > 0)
-                {
-                    foreach (var unit in _units) unit.Swing = Math.Max(0, unit.Swing - Step);
-                    _endDelay -= Step;
-                    if (_endDelay <= 0) FinishWave();
-                }
-                else SimulateStep();
+                AdvanceBattleStep();
             }
         }
 

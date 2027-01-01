@@ -66,13 +66,13 @@ namespace PokerDungeon.Presentation.Siege
                 int tag=tags[row], count=_run.SynergyCount(tag);
                 int level=SiegeHand.SynergyTier(count);
                 bool active=level>=2, full=level==6;
-                string tint=full ? Gold : active ? SynergyColors[tag] : "#B5A9BC";
-                var hit=Pic(_synergyRail,null,99,28+row*55,198,52,active ? "#140F21DE" : "#140F21A6");
+                string tint=full ? Gold : active ? SynergyColors[tag] : "#DFD4E8";
+                var hit=Pic(_synergyRail,null,99,28+row*55,198,52,active ? "#130D21F5" : "#1B132AEA");
                 hit.name="Synergy"+tag;
                 string glyph=tag<4 ? "Relics/Suit"+tag : "Synergy"+tag;
-                Pic(hit,glyph,25,24,tag<4 ? 42 : 46,tag<4 ? 42 : 46,active ? "#FFFFFF" : "#A79CB5");
-                var badge=Pic(hit,null,42,37,27,27,active ? "#24142B" : "#141123");
-                Label(badge,count.ToString(),13,13,27,25,19,active ? "#FFEAB9" : "#B9AEC9").name="Count";
+                Pic(hit,glyph,23,22,tag<4 ? 40 : 42,tag<4 ? 40 : 42,active ? "#FFFFFF" : "#D9CFE7");
+                var badge=Pic(hit,null,36,37,26,26,active ? "#24142B" : "#141123");
+                Label(badge,count.ToString(),13,13,26,26,21,active ? "#FFEAB9" : "#D9D2E6").name="Count";
                 Label(hit,SynergyNames[tag],80,25,61,38,20,tint).name="SynergyRow"+tag;
                 // The number on the icon is owned. Only the highest completed threshold is active.
                 void Tier(int tier,int x)
@@ -84,10 +84,10 @@ namespace PokerDungeon.Presentation.Siege
                         Pic(hit,null,x,26,27,23,tint);
                     }
                     Label(hit,tier.ToString(),x,25,27,34,21,selected ? "#1B1225" :
-                        tier<level ? "#D3B482" : "#9F95B0").name="Tier"+tier;
+                        tier<level ? "#E8C684" : "#BBB1CD").name="Tier"+tier;
                 }
-                Tier(2,123);
-                Tier(4,153);
+                Tier(2,131);
+                Tier(4,157);
                 Tier(6,183);
                 string info=SetSummary(tag,count);
                 Tip(hit,()=>info);

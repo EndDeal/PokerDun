@@ -32,8 +32,8 @@ namespace PokerDungeon.Presentation.Siege
             int width=market ? 876 : step==5 ? 1080 : 1250;
             int x=market ? 814 : step==5 ? 568 : 800;
             int y=market ? 830 : step==2 ? 819 : step is 3 or 4 ? (_desktop ? 662 : 568) : step==5 ? 824 : 833;
-            _coachLine=Pic(parent,"Panel",x,y,width,128);
-            _coachLine.name="Lesson";
+            _coachLine=Node(parent,"Lesson",x,y,width,128);
+            SiegeHudInlay.Attach(_coachLine,SiegeHudInlay.Part.Merchant,step);
             string key=step==1 ? "MerchantWave" : "MerchantTalk";
             string portrait="Practice/"+key;
             if (!_sprites.TryGetValue(portrait,out var sprite))
@@ -43,14 +43,11 @@ namespace PokerDungeon.Presentation.Siege
                     Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
                 _sprites.Add(portrait,sprite);
             }
-            Pic(_coachLine,null,73,64,106,106,"#583444");
-            Pic(_coachLine,null,73,64,102,102,"#341F33");
             var cat=Pic(_coachLine,null,73,64,102,102);
             cat.name="PracticeMerchant";
             cat.GetComponent<Image>().sprite=sprite;
-            Label(_coachLine,"고양이 보부상",220,42,179,43,26,Gold);
-            Label(_coachLine,step+" / 9",220,86,160,43,27,Lilac).name="PracticeStep";
-            Pic(_coachLine,null,319,64,3,82,"#896344");
+            Label(_coachLine,"고양이 보부상",220,42,179,43,26,"#FFD68D");
+            Label(_coachLine,step+" / 9",220,86,160,43,27,"#E3D5EB").name="PracticeStep";
             _practiceText=Label(_coachLine,message,(width+313)/2f,64,width-372,98,market ? 34 : 36);
             _practiceText.lineSpacing=4;
             _practiceText.name="FirstHint";
@@ -91,7 +88,17 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (_practiceAim==target) return;
             _practiceAim=target;
-            if (target) _practiceFinger.Follow(target,x,y,angle);
+            if (!target) return;
+            // Desktop packs the five services next to the Space shortcut. Keep the palm
+            // in the narrow gutter so it cannot hide the adjacent heal price.
+            if (_desktop && (target==_practiceFight || target==_practiceUpgrade))
+            {
+                _practiceFinger.rectTransform.sizeDelta=new Vector2(36,40);
+                _practiceFinger.Follow(target,target==_practiceFight ? .956f : .91f,.62f,90);
+                return;
+            }
+            _practiceFinger.rectTransform.sizeDelta=new Vector2(72,80);
+            _practiceFinger.Follow(target,x,y,angle);
         }
 
         private void RefreshPracticeTarget()

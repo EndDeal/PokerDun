@@ -11,7 +11,7 @@ namespace PokerDungeon.Presentation.Siege
         private sealed class RelicPulse
         {
             public int Id, Wave;
-            public bool Heard;
+            public bool Heard, Announced;
             public float Start;
             public string Phase;
             public RectTransform Root, Rim;
@@ -32,10 +32,11 @@ namespace PokerDungeon.Presentation.Siege
 
         private readonly Dictionary<int,RectTransform> _relicIcons=new();
         private readonly List<RelicPulse> _pulses=new();
-        private readonly List<(SiegeRelicCue Cue,Vector2 Point)> _pendingRelics=new();
+        private readonly List<(SiegeRelicCue Cue,Vector2 Point,string Phase,int Wave)> _pendingRelics=new();
 
         private void ClearRelics()
         {
+            ClearRelicNotices();
             _pulses.Clear();
             _pendingRelics.Clear();
             Clear(_procFx);
@@ -43,8 +44,8 @@ namespace PokerDungeon.Presentation.Siege
 
         private void QueueRelic(SiegeRelicCue cue)
         {
-            // The feather announces the return to preparation on that screen.
-            if (cue.RelicId==39) return;
+            // ReturnWithFeather clears the battle effects before redrawing preparation.
+            if (cue.RelicId==39) { _returnNotice=_run; return; }
             // A kill can remove the actor before Tick returns. Snapshot the projected point,
             // but wait until after Redraw to bind to a new summon or the crown's HUD slot.
             foreach (var p in _pulses)
@@ -53,7 +54,7 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Phase=="battle" && cue.UnitId>0)
                 foreach(var a in _actors)
                     if (a.Unit.Id==cue.UnitId) { point=a.Point; break; }
-            _pendingRelics.Add((cue,point));
+            _pendingRelics.Add((cue,point,_run.Phase,_run.Wave));
         }
 
         private static bool Restores(int id) => id is 2 or 7 or 14 or 20 or 23 or 31 or 49 or 51 or 52 or 54 or 58;
@@ -69,6 +70,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ShowRelicCues()
         {
+            SyncRelicNotices();
             if (_run.Phase is "lost" or "won" or "offer")
             {
                 if (_pulses.Count>0 || _pendingRelics.Count>0) ClearRelics();
@@ -76,6 +78,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             foreach (var entry in _pendingRelics)
             {
+                if (entry.Wave!=_run.Wave || entry.Phase!=_run.Phase) continue;
                 int id=entry.Cue.RelicId;
                 if (!_relicIcons.ContainsKey(id)) continue;
                 RelicPulse pulse=null;
@@ -107,6 +110,13 @@ namespace PokerDungeon.Presentation.Siege
                     continue;
                 }
                 if (age<0 || !_relicIcons.TryGetValue(p.Id,out var icon)) continue;
+                // PresentSummon binds pulses first, then delays arrivals in BeginSummon.
+                // Wait for the presentation clock to advance before reading that start time.
+                if (!p.Announced && age>0)
+                {
+                    p.Announced=true;
+                    EnqueueNotice(p.Id);
+                }
                 if (!p.Heard) { p.Heard=true; ProcAudio(p.Id); }
                 if (!p.Rim || p.Rim.parent!=icon) BindPulse(p,icon);
                 float t=p.Id==9 ? Mathf.Clamp01((age-.47f)/.5f) : age/.66f;
@@ -127,6 +137,7 @@ namespace PokerDungeon.Presentation.Siege
                     }
                 }
             }
+            PresentRelicNotices();
         }
 
         private void BindPulse(RelicPulse pulse,RectTransform icon)

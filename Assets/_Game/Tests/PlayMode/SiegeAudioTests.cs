@@ -53,7 +53,12 @@ namespace PokerDungeon.Tests.PlayMode
         {
             var tracks = Read<Dictionary<string, AudioSource>>("_score");
             Assert.That(tracks.Count, Is.EqualTo(9));
-            Assert.That(Read<Dictionary<string, AudioClip>>("_fxClips").Count, Is.EqualTo(80));
+            var effects = Read<Dictionary<string, AudioClip>>("_fxClips");
+            Assert.That(effects.Count, Is.EqualTo(100));
+            foreach (var key in new[] { "FirstSlash", "FrozenSlash", "Charge", "Plate", "RoyalBomb", "RoyalBolt" })
+                Assert.That(effects.ContainsKey(key), Is.True, key);
+            for (int bottle = 1; bottle <= 8; bottle++)
+                Assert.That(effects.ContainsKey("Drink" + bottle), Is.True);
             foreach (var pair in tracks)
             {
                 var clip = pair.Value.clip;
@@ -138,6 +143,26 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Potions, Is.EqualTo(2));
             Call("Redraw");
             Assert.That(Drinks(), Is.EqualTo(new[] { "Drink1" }));
+        }
+
+        [Test]
+        public void FirstAttacksHaveDistinctClipsAndMaskGenericSplash()
+        {
+            var voices = Read<AudioSource[]>("_voices");
+            var heard = new HashSet<string>();
+            foreach (var clan in "hcds")
+            for (int rank = 7; rank <= 9; rank++)
+            {
+                foreach (var voice in voices) { voice.Stop(); voice.clip = null; }
+                typeof(SiegeScreen).GetField("_nextSignatureSound", Private).SetValue(_screen, 0f);
+                string key = clan.ToString() + rank;
+                Call("SignatureAudio", key);
+                Call("SkillAudio", "area");
+                Call("PlayHit");
+                var clip = voices.Single(v => v.clip).clip;
+                Assert.That(clip.name, Is.Not.EqualTo("Area"), key);
+                Assert.That(heard.Add(clip.name), Is.True, key);
+            }
         }
 
         [Test]

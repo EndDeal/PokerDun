@@ -16,6 +16,9 @@ namespace PokerDungeon.Application.Siege
         public float AttackTime => (float)Math.Max(0, Swing);
         public int Clan { get; }
         public bool Ally => Clan >= 0;
+        public int DamageDealt => Dealt;
+        public int DamageTaken => Taken;
+        public int DamageBlocked => Blocked;
 
         internal SiegeStats Stats { get; }
         // Run totals follow the individual, including through Retain and revival.
@@ -41,13 +44,18 @@ namespace PokerDungeon.Application.Siege
         internal bool VeteranCueSent { get; set; }
 
         internal SiegeUnit(int id, SiegeStats stats, SiegeRandom random, int summonRelicId)
+            : this(id, stats, summonRelicId, .15 + random.Next() * .25, .9 + .035 * (random.Next() * 6), false) { }
+
+        // Restoring a survivor must not draw fresh pace or cooldown values from the combat stream.
+        internal SiegeUnit(int id, SiegeStats stats, int summonRelicId, double cooldown, double pace, bool veteran)
         {
             Id = id;
             SummonRelicId = summonRelicId;
             Stats = stats;
             Clan = stats.Key.Length == 2 ? SiegeHand.Clans.IndexOf(stats.Key[0]) : -1;
-            Cooldown = .15 + random.Next() * .25;
-            Pace = .9 + .035 * (random.Next() * 6);
+            Cooldown = cooldown;
+            Pace = pace;
+            Veteran = veteran;
         }
 
         internal void Retain()

@@ -47,25 +47,29 @@ namespace PokerDungeon.Presentation.Siege
         private RectTransform _ground, _sky, _night, _brick, _titleArt, _modalDim, _resultDim;
         private RectTransform _touchBar, _touchRule, _touchBase, _touchFight, _touchSkip, _touchGuide, _touchCards;
         private readonly RectTransform[] _touchTiles=new RectTransform[5];
-        private readonly RectTransform[] _touchPrices=new RectTransform[5];
         private readonly RectTransform[] _touchInspect=new RectTransform[5];
         private readonly List<(RectTransform art,float x)> _fortArt=new();
         private Vector2 _viewCenter;
         private Vector2 _viewSize=new(1600,900);
+        private Vector2 _overlayCenter;
+        private Vector2 _overlaySize=new(1600,900);
 
         // Art extends under cutouts. The logical 1600x900 play area, its hit tests and
         // the button anchors continue to use the device safe rectangle.
         private void MeasureLandscape(Vector2 screenSize,Rect safe,float fit)
         {
-            _viewSize=_desktop ? new Vector2(1600,900) : screenSize/fit;
-            _viewCenter=_desktop ? Vector2.zero : (screenSize*.5f-safe.center)/fit;
+            // Desktop keeps the original court, but the HUD can extend into both margins.
+            _overlaySize=screenSize/fit;
+            _overlayCenter=(screenSize*.5f-safe.center)/fit;
+            _viewSize=_desktop ? new Vector2(1600,900) : _overlaySize;
+            _viewCenter=_desktop ? Vector2.zero : _overlayCenter;
         }
 
         private void CoverView(RectTransform rect)
         {
             if (!rect) return;
-            rect.sizeDelta=_viewSize;
-            rect.anchoredPosition=_viewCenter;
+            rect.sizeDelta=_overlaySize;
+            rect.anchoredPosition=_overlayCenter;
         }
 
         private void WideBand(RectTransform band,float y,float height,float scale=1)
@@ -84,9 +88,19 @@ namespace PokerDungeon.Presentation.Siege
         private void LayoutLandscape()
         {
             if (!_court) return;
-            CoverView(_ground);
+            _ground.sizeDelta=_viewSize;
+            _ground.anchoredPosition=_viewCenter;
             CoverView(_modalDim);
             CoverView(_resultDim);
+            if (_saleConfirm)
+            {
+                CoverView(_saleConfirm);
+                if (_salePanel)
+                {
+                    _salePanel.anchoredPosition=-_overlayCenter;
+                    _salePanel.localScale=Vector3.one*_uiScale;
+                }
+            }
             if (_titleArt)
             {
                 _titleArt.anchoredPosition=_viewCenter;
@@ -129,7 +143,6 @@ namespace PokerDungeon.Presentation.Siege
                 SetSpan(_touchTiles[i],x,240+add);
                 SetSpan(_focusTiles[i],x,246+add);
                 SetSpan(_touchInspect[i],0,240+add);
-                SetSpan(_touchPrices[i],0,218+add);
                 _bars[i].parent.localScale=new Vector3(1+add/201,1,1);
             }
             SetSpan(_touchFight,618+add*2.5f,272+add);

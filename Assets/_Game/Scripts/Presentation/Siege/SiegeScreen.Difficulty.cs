@@ -6,6 +6,18 @@ namespace PokerDungeon.Presentation.Siege
     {
         private const int DifficultiesPerPage=3;
         private int _difficultyPage;
+        private readonly Flipbook[] _portraitsBySlot=new Flipbook[DifficultiesPerPage];
+        private readonly bool[] _animatedSlot=new bool[DifficultiesPerPage];
+
+        private void AnimateDifficulty()
+        {
+            for (int i=0;i<DifficultiesPerPage;i++)
+            {
+                var actor=_portraitsBySlot[i];
+                if (_animatedSlot[i] && actor.View && actor.View.isActiveAndEnabled)
+                    actor.Loop(Time.unscaledTime*.76f+i*.32f);
+            }
+        }
         private int DifficultyPages => (_data.DifficultyLife.Length+DifficultiesPerPage-1)/DifficultiesPerPage;
 
         // Art direction only. Unlocking, stats and the selected level stay in the existing run flow.
@@ -78,10 +90,10 @@ namespace PokerDungeon.Presentation.Siege
             string title=DifficultyName(level);
             var art=DifficultyArt[level];
             float x=624+(slot-1)*416;
-            if (current) Halo(row,x,275,535,721,"#FFB94ECB");
-            var card=Pic(row,"RelicFrame",x,275,384,536,current ? "#FFFFFF" : art.tint);
+            if (current) Halo(row,x,275,518,656,"#FFB94E9A");
+            var card=Pic(row,"RelicFrame",x,275,384,536,open ? "#FFFFFF" : "#C6B8DD");
             Click(card,title,()=>StartDifficulty(level),open);
-            Label(card,title,192,66,318,61,41,art.tint,true);
+            Label(card,title,192,63,318,61,41,art.tint,true);
 
             // Crop a stretch of the existing skyline without squashing the whole battlefield.
             string key="DifficultySky"+slot;
@@ -94,16 +106,27 @@ namespace PokerDungeon.Presentation.Siege
             }
             Pic(card,null,192,250,328,296,art.tint+"A0");
             Pic(card,key,192,250,324,292,art.tint);
-            Halo(card,192,244,306,258,art.tint+"AD");
+            Halo(card,192,244,297,250,art.tint+"77");
+            SiegeInlay.Place(card,SiegeInlay.Motif.Gate,192,250,324,292,Ink(art.tint));
+            var shadow=Pic(card,null,192,360,181,25,"#100B1ECC");
+            shadow.GetComponent<UnityEngine.UI.Image>().sprite=Footprint();
             if (art.left!=null)
             {
                 Pic(card,"Units/"+art.left,94,282,136,136,"#CFBEE3",0);
                 Pic(card,"Units/"+art.right,290,282,136,136,"#CFBEE3",0);
             }
-            Pic(card,"Units/"+art.lead,192,249,256,256,"#FFFFFF",0);
-            Pic(card,null,192,451,316,70,open ? current ? Gold : art.tint : "#110E20");
+            var lead=Pic(card,null,192,241,250,250,open ? "#FFFFFF" : "#D6C8E2");
+            lead.name="DifficultyLead";
+            _portraitsBySlot[slot]=new Flipbook(lead.GetComponent<UnityEngine.UI.Image>(),Strip("Idle/"+art.lead));
+            _animatedSlot[slot]=open;
+            var bar=Node(card,"DifficultyRibbon",192,451,316,70);
+            SiegeInlay.Ribbon(bar,Ink(open ? current ? Gold : art.tint : "#171126"),Ink(open ? "#FFF3D6" : "#836C92"));
             if (open)
+            {
+                for (int s=-1;s<=1;s+=2)
+                    Pic(card,null,192+s*92,451,10,10,"#402239").localRotation=Quaternion.Euler(0,0,45);
                 Label(card,"시작",192,451,276,54,33,"#291C33",true);
+            }
             else
             {
                 Pic(card,null,66,442,22,23,Lilac);

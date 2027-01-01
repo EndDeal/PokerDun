@@ -22,14 +22,14 @@ namespace PokerDungeon.Presentation.Siege
         private sealed class Actor
         {
             public SiegeUnit Unit;
-            public RectTransform Root, Bar, Track, Aura;
+            public RectTransform Root, Track, Aura;
+            public SiegeLifeBar Bar;
             public float HitUntil, HitStrength;
             public Vector2 Point, BarPoint, GroundPoint;
             public Image Figure, Shadow, HitArea;
             public CanvasGroup TrackFade;
             public Sprite[] Frames, Idle;
-            public Vector2 LastPosition;
-            public float MovingUntil;
+            public BodyMotion Motion;
             public int Health, PendingCritical;
             public float GuardUntil;
         }
@@ -46,11 +46,12 @@ namespace PokerDungeon.Presentation.Siege
 
         // Reserve the path up to the label's peak (41 or 52 units), including its scale pulse.
         private static bool CrossesSkillLabel(Vector2 gap,float width,bool critical) =>
-            Mathf.Abs(gap.x)<160+width*.59f && gap.y<110 && gap.y>-(critical ? 145 : 120);
+            Mathf.Abs(gap.x)<212+width*.59f && gap.y<110 && gap.y>-(critical ? 145 : 120);
 
         private bool TextWouldOverlap(float x,float y,float width,bool priority=false)
         {
             var at=new Vector2(x-800,450-y);
+            if (CrossesEnemyCast(at,width,priority)) return true;
             foreach (var entry in _pendingRelics)
             {
                 if (entry.Cue.RelicId!=9) continue;
@@ -84,9 +85,26 @@ namespace PokerDungeon.Presentation.Siege
         {
             public TMPro.TextMeshProUGUI Text;
             public CanvasGroup Fade;
+            public SiegeCombatTrim Glints;
             public bool Critical;
-            public float Start;
+            public float Start, Drift;
             public Vector2 Origin;
+
+            // Shape the Galmuri quads once when the number changes, not every frame.
+            public static void Stamp(TMPro.TMP_TextInfo info)
+            {
+                for (int i=0;i<info.characterCount;i++)
+                {
+                    var ch=info.characterInfo[i];
+                    if (!ch.isVisible) continue;
+                    var vertices=info.meshInfo[ch.materialReferenceIndex].vertices;
+                    for (int j=ch.vertexIndex;j<ch.vertexIndex+4;j++)
+                    {
+                        ref var v=ref vertices[j];
+                        v.x+=v.y*.14f;
+                    }
+                }
+            }
         }
 
         private readonly Stack<DamageLabel> _ordinaryPool=new(10), _criticalPool=new(14);
@@ -108,14 +126,14 @@ namespace PokerDungeon.Presentation.Siege
             var ink=critical ? _criticalInk : _damageInk;
             if (ink) return ink;
             ink=new Material(_font.material) { name=critical ? "Galmuri Critical" : "Galmuri Damage" };
-            ink.SetFloat(TMPro.ShaderUtilities.ID_FaceDilate,critical ? .13f : .17f);
-            ink.SetFloat(TMPro.ShaderUtilities.ID_OutlineWidth,critical ? .51f : .45f);
-            ink.SetColor(TMPro.ShaderUtilities.ID_OutlineColor,Ink(critical ? "#48182A" : "#170D22"));
+            ink.SetFloat(TMPro.ShaderUtilities.ID_FaceDilate,critical ? .19f : .15f);
+            ink.SetFloat(TMPro.ShaderUtilities.ID_OutlineWidth,critical ? .55f : .5f);
+            ink.SetColor(TMPro.ShaderUtilities.ID_OutlineColor,Ink(critical ? "#5F1729" : "#140B22"));
             ink.EnableKeyword(TMPro.ShaderUtilities.Keyword_Underlay);
             ink.SetColor(TMPro.ShaderUtilities.ID_UnderlayColor,Ink("#12091C"));
-            ink.SetFloat(TMPro.ShaderUtilities.ID_UnderlayOffsetX,.2f);
-            ink.SetFloat(TMPro.ShaderUtilities.ID_UnderlayOffsetY,-.72f);
-            ink.SetFloat(TMPro.ShaderUtilities.ID_UnderlayDilate,.38f);
+            ink.SetFloat(TMPro.ShaderUtilities.ID_UnderlayOffsetX,.26f);
+            ink.SetFloat(TMPro.ShaderUtilities.ID_UnderlayOffsetY,-.95f);
+            ink.SetFloat(TMPro.ShaderUtilities.ID_UnderlayDilate,.54f);
             if (critical) _criticalInk=ink;
             else _damageInk=ink;
             return ink;
@@ -131,8 +149,10 @@ namespace PokerDungeon.Presentation.Siege
                 return slot;
             }
             var text=Label(_effects,"",0,0,critical ? 150 : 86,critical ? 65 : 51,
-                critical ? (_desktop ? 38 : 40) : (_desktop ? 28 : 29),White,true);
+                critical ? (_desktop ? 40 : 42) : (_desktop ? 29 : 31),White,true);
             text.name=critical ? "CriticalDamage" : "Damage";
+            text.fontStyle=TMPro.FontStyles.Bold;
+            text.characterSpacing=critical ? 2.5f : 2f;
             text.enableAutoSizing=false;
             text.color=Color.white;
             text.fontSharedMaterial=DamageInk(critical);
@@ -140,7 +160,15 @@ namespace PokerDungeon.Presentation.Siege
             text.extraPadding=true;
             var fade=text.gameObject.AddComponent<CanvasGroup>();
             fade.blocksRaycasts=false;
-            return new DamageLabel { Text=text, Critical=critical, Fade=fade };
+            var number=new DamageLabel { Text=text, Critical=critical, Fade=fade };
+            if (critical)
+            {
+                var trim=Node(text.rectTransform,"Glints",75,32.5f,170,64);
+                number.Glints=trim.gameObject.AddComponent<SiegeCombatTrim>();
+                number.Glints.raycastTarget=false;
+                text.OnPreRenderText+=DamageLabel.Stamp;
+            }
+            return number;
         }
 
         private void RetireNumber(int index)
@@ -169,6 +197,10 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ClearEffects()
         {
+            _enemyCaster=null;
+            _majorCue=_signatureBadge=null;
+            _shownBolt=_shownBomb=false;
+            _boltCast=_bombCast=null;
             if (_hitSparks) _hitSparks.ClearHits();
             for(int i=_numbers.Count-1;i>=0;i--) RetireNumber(i);
             _floatingText.Clear();
@@ -183,13 +215,25 @@ namespace PokerDungeon.Presentation.Siege
                 var number=_numbers[i];
                 float t=(now-number.Start)/(number.Critical ? .59f : .48f);
                 if (t>=1) { RetireNumber(i); continue; }
-                number.Fade.alpha=Mathf.Clamp01((1-t)*4);
-                var rect=number.Text.rectTransform;
-                float rise=t*(1.65f-.65f*t);
-                rect.anchoredPosition=number.Origin+Vector2.up*Mathf.Round(rise*(number.Critical ? 52 : 41));
-                float pulse=Mathf.Max(0,1-t*3.8f);
-                rect.localScale=Vector3.one*(1+(number.Critical ? .17f : .11f)*pulse*pulse);
+                PoseNumber(number,t);
             }
+        }
+
+        private static void PoseNumber(DamageLabel number,float t)
+        {
+            var rect=number.Text.rectTransform;
+            bool critical=number.Critical;
+            // Fast impact, readable apex, then a short dissolve. Keep within the reserved lane.
+            float rise=1-(1-t)*(1-t);
+            float pulse=Mathf.Max(0,1-t*3.6f);
+            float land=Mathf.Max(0,1-Mathf.Abs(t-.26f)*8);
+            float pop=(critical ? .18f : .11f)*pulse*pulse;
+            float end=Mathf.Clamp01((t-.78f)/.22f);
+            number.Fade.alpha=1-end*end;
+            rect.anchoredPosition=number.Origin+new Vector2(Mathf.Round(number.Drift*rise),
+                Mathf.Round(rise*(critical ? 52 : 41)));
+            rect.localScale=new Vector3(1+pop+.025f*land,1+pop*1.42f-.055f*land,1);
+            if (critical) number.Glints.SetPhase(t);
         }
 
         private void DamageNumber(SiegeUnit unit,float x,float y,int diff,bool critical=false)
@@ -204,10 +248,10 @@ namespace PokerDungeon.Presentation.Siege
             {
                 int direction=side;
                 // Look above the target before falling back to a side slot for critical hits.
-                float offset=critical ? 30+109*(i/6) : 46+98*(i%3);
+                float offset=critical ? 30+109*(i/6) : 58+86*(i%3);
                 if (critical) direction=i%2==0 ? side : -side;
                 float left=Mathf.Clamp(x+direction*offset,width/2+10,1590-width/2);
-                float top=Mathf.Clamp(y-(critical ? 38+68*(i%6/2) : 68*(i/3)),ceiling,762);
+                float top=Mathf.Clamp(y-(critical ? 82+62*(i%6/2) : 68*(i/3)),ceiling,762);
                 if (critical && i==0)
                 {
                     // Give a new critical hit the closest slot ahead of an ordinary damage number.
@@ -225,28 +269,33 @@ namespace PokerDungeon.Presentation.Siege
                 if(!found && critical) { best=spot; found=true; }
                 // Leave a path for the floating label. Only critical hits may use a crowded fallback.
                 bool coversFace=false;
-                if (_actors.Count>15)
-                    foreach(var actor in _actors)
-                        if(actor.Unit.Hp>0 && Mathf.Abs(actor.Point.x-left)<(critical ? 46 : width*.42f+29) &&
-                            Mathf.Abs(actor.Point.y-top-(critical ? 36 : 15))<(critical ? 39 : 60))
-                        { coversFace=true; break; }
+                foreach(var actor in _actors)
+                {
+                    if (actor.Unit.Hp<=0 || Mathf.Abs(actor.Point.x-left)>width*.42f+29) continue;
+                    float above=actor.Point.y-top;
+                    if (above>-(critical ? 96 : 76) && above<VisibleHeight(actor)+(critical ? 32 : 20))
+                    { coversFace=true; break; }
+                }
                 if (!coversFace) { best=spot; found=true; break; }
             }
             if (!found) return;
             var number=TakeNumber(critical);
             var text=number.Text;
+            int amount=Mathf.Abs(diff);
+            text.fontSize=amount>=10000 ? (critical ? 30 : 23) : amount>=1000 ? (critical ? 36 : 27) : text.fontSizeMax;
             text.SetText(critical ? "{0}!" : diff>0 ? "+{0}" : "{0}",diff);
-            Color lit=critical ? new Color32(255,255,224,255) : diff>0 ? new Color32(222,255,228,255) :
-                unit.Ally ? new Color32(255,224,204,255) : new Color32(255,254,223,255);
-            Color shade=critical ? new Color32(255,154,29,255) : diff>0 ? new Color32(65,244,150,255) :
-                unit.Ally ? new Color32(255,103,108,255) : new Color32(255,203,96,255);
+            Color lit=critical ? new Color32(255,255,220,255) : diff>0 ? new Color32(222,255,244,255) :
+                unit.Ally ? new Color32(255,239,222,255) : new Color32(255,255,248,255);
+            Color shade=critical ? new Color32(255,139,14,255) : diff>0 ? new Color32(56,250,168,255) :
+                unit.Ally ? new Color32(255,102,118,255) : new Color32(255,209,118,255);
             text.colorGradient=new TMPro.VertexGradient(lit,lit,shade,shade);
             if(text.rectTransform.sizeDelta.x!=width)
                 text.rectTransform.sizeDelta=new Vector2(width,text.rectTransform.sizeDelta.y);
-            text.rectTransform.anchoredPosition=number.Origin=best;
-            text.rectTransform.localScale=Vector3.one*(critical ? 1.17f : 1.11f);
+            if (critical) number.Glints.SetExtent(text.preferredWidth*.5f);
+            number.Origin=best;
+            number.Drift=diff>0 ? 0 : (best.x<x-800 ? -1 : 1)*(critical ? 7 : 4);
             number.Start=Time.unscaledTime;
-            number.Fade.alpha=1;
+            PoseNumber(number,0);
             text.gameObject.SetActive(true);
             _numbers.Add(number);
             _floatingText.Add(text.rectTransform);
@@ -290,6 +339,9 @@ namespace PokerDungeon.Presentation.Siege
             // A formation reset can replace the field while a hand is still arriving.
             // Release the references before Clear schedules their destruction.
             EndSummon();
+            // A pause or a settings overlay rebuilds the canvas, but must not restart a stride.
+            if (_run.Phase=="battle")
+                foreach (var actor in _actors) _redrawActors[actor.Unit]=actor;
             Clear(_field);
             _flashes.Clear();
             _tracks=Node(_field,"Health",800,450,1600,900);
@@ -298,12 +350,30 @@ namespace PokerDungeon.Presentation.Siege
             _formationDirty=true;
             _lastUnitId = 0;
             if (_run.Phase!="battle" || _formationWave!=_run.Wave) FitArmy();
-            AddUnits();
+            try { AddUnits(); }
+            finally { _redrawActors.Clear(); }
             Animate();
         }
 
         // Keep the feet, drag area and formation anchors at the same positions.
-        private static float FigureScale(SiegeUnit unit) => unit.Ally ? 1f + .02f * UnitGrade(unit.Key) : 1f;
+        private float FigureScale(SiegeUnit unit)
+        {
+            // Compensate for transparent space and equipment in the imported 64 px poses.
+            // Do not scale roots, placement targets, tracks or ground shadows.
+            float baseScale=unit.Ally ? 1f+.02f*UnitGrade(unit.Key) : 1f;
+            return baseScale*(unit.Key switch
+            {
+                "s2"=>1.20f, "s5"=>1.08f, "knight"=>1.08f, "mage"=>1.18f,
+                "c7" or "s7"=>.94f, "h7"=>.96f,
+                "h8" or "d8"=>1.11f, "s8" or "c8"=>1.04f,
+                "king" when _run.Wave==30=>1.12f,
+                "king" when _run.Wave==50=>1.15f,
+                _=>1f
+            });
+        }
+
+        private static float VisibleHeight(Actor actor) =>
+            actor.Root.sizeDelta.y*(actor.Unit.Key=="king" ? 1.03f : .83f)+3;
 
         private float FieldSize(SiegeUnit unit)
         {
@@ -331,7 +401,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             var unit=actor.Unit;
             actor.Health=unit.Hp;
-            actor.LastPosition=new Vector2(unit.X,unit.Y);
+            actor.Motion=StartMotion(unit);
             var hit=actor.HitArea.rectTransform;
             float size=FieldSize(unit), oldSize=actor.Root.sizeDelta.x;
             if (!Mathf.Approximately(size,oldSize))
@@ -381,14 +451,21 @@ namespace PokerDungeon.Presentation.Siege
                 hit.name="UnitInfo";
                 Tip(hit,()=>UnitTip(unit),kind:TipKind.Unit);
                 if (unit.Ally && _run.Phase=="prepare") HookFormation(hit,unit.Id);
-                var hp = Pic(_tracks,null,0,0,44,8,"#1B1125");
-                var bar = Pic(hp,null,22,4,40,5,unit.Ally ? "#76EAAB" : "#FF776F");
-                bar.pivot = new Vector2(0,.5f);
-                bar.anchoredPosition = new Vector2(-20,0);
+                var hp=Node(_tracks,"Life",0,0,44,8);
+                var bar=hp.gameObject.AddComponent<SiegeLifeBar>();
+                bar.raycastTarget=false;
+                bar.color=Ink(unit.Ally ? "#65EAAD" : "#FF756C");
                 var actor=new Actor { Unit=unit,Root=root,Aura=aura,Track=hp,Figure=body.GetComponent<Image>(),Bar=bar,
                     TrackFade=hp.gameObject.AddComponent<CanvasGroup>(), Idle=Strip("Idle/"+visual),
-                    LastPosition=new Vector2(unit.X,unit.Y), Shadow=shadow.GetComponent<Image>(), HitArea=hit.GetComponent<Image>(),
+                    Shadow=shadow.GetComponent<Image>(), HitArea=hit.GetComponent<Image>(),
                     Frames=Strip(key),Health=unit.Hp };
+                if (_redrawActors.TryGetValue(unit,out var previous))
+                {
+                    actor.Motion=previous.Motion;
+                    actor.HitUntil=previous.HitUntil;
+                    actor.HitStrength=previous.HitStrength;
+                }
+                else actor.Motion=StartMotion(unit);
                 _actors.Add(actor);
                 _actorById.Add(unit.Id,actor);
                 if (_run.Phase=="prepare" && unit.Ally && _run.IsPlaced(unit.Id)) PlaceMark(actor);
@@ -511,8 +588,10 @@ namespace PokerDungeon.Presentation.Siege
             }
             bool project=live || _formationDirty;
             if(project) ProjectFormation();
+            if (_enemyCaster!=null && _enemyCaster.Unit.Hp<=0) ClearEnemyBanner();
             ShowEliteFloor(_formationDirty);
             _formationDirty=false;
+            float motionScale=Mathf.Lerp(1f,.58f,Mathf.InverseLerp(15,42,_actors.Count));
             int order=0;
             foreach (var a in _actors)
             {
@@ -532,10 +611,12 @@ namespace PokerDungeon.Presentation.Siege
                 if (a.Health != u.Hp)
                 {
                     int diff = Mathf.Max(0,u.Hp)-a.Health;
+                    if(diff>0 && inBattle && u.Ally && a.Health>0) a.Bar.ShowHeal(_fxTime);
                     if(diff<0 && inBattle)
                     {
                         RegisterImpact(a,x,y,size,-diff);
-                        PlayHit();
+                        if (u.Key=="bastion") SkillAudio("plate");
+                        else PlayHit();
                     }
                     // The simulation can advance several strikes in one frame. Split out only critical HP loss.
                     if (a.PendingCritical>0)
@@ -556,44 +637,9 @@ namespace PokerDungeon.Presentation.Siege
                 // Service targeting has its own stronger ring in the selected clan's colour.
                 if (a.Aura && a.Aura.gameObject.activeSelf!=(_focus<0)) a.Aura.gameObject.SetActive(_focus<0);
                 bool mark=_focus>=0 && Affected(u,_focus);
-                a.Figure.color=mark ? Color.white : _focus<0 ? Color.white : new Color(.6f,.52f,.73f,.34f);
-                a.Bar.localScale=new Vector3((float)u.Hp/u.MaxHp,1,1);
-                var at=new Vector2(u.X,u.Y);
-                if ((at-a.LastPosition).sqrMagnitude>.0001f) a.MovingUntil=_clock+.08f;
-                a.LastPosition=at;
-                var offset=Vector2.zero;
-                Sprite pose;
-                if (inBattle && !u.Ally && _run.FrostSecondsLeft>0)
-                {
-                    a.Figure.color=new Color(.49f,.89f,1f);
-                    pose=a.Figure.sprite ? a.Figure.sprite : a.Idle[0];
-                }
-                else if (u.AttackTime>0) pose=a.Frames[u.AttackTime>.11f ? 2 : 3];
-                else if (inBattle && u.Key=="king" && !string.IsNullOrEmpty(_run.BossTelegraph))
-                    pose=a.Frames[2];
-                else if (_run.Phase=="battle" && a.MovingUntil>_clock)
-                    pose=a.Frames[(int)(_clock*5+u.Id)%2];
-                else
-                {
-                    float t=_fxTime+u.Id*.347f;
-                    pose=a.Idle[IdleFrame(u.Key,t,a.Idle.Length)];
-                    // Match the source pivots of the six strips shifted for tail and wing clearance.
-                    int shift=u.Key switch { "s2"=>4, "h1" or "h4" or "s5"=>2, "h3" or "h8"=>1, _=>0 };
-                    offset.x=-shift*size/64;
-                    if (u.Key is "c7" or "s2" or "s4" or "s5" or "s7" or "s9")
-                        offset.y=Mathf.Round(Mathf.Sin(t*3.5f)*size*.037f);
-                }
-                if (a.HitUntil>_fxTime)
-                {
-                    float t=1-(a.HitUntil-_fxTime)/ImpactSeconds;
-                    float recoil=t<.66f ? (1-t/.66f)*(1-t/.66f) : -.12f*Mathf.Sin((t-.66f)*9.24f);
-                    float kick=a.HitStrength*recoil;
-                    offset.x+=Mathf.Round((u.Ally ? -1 : 1)*kick);
-                    offset.y+=Mathf.Round(Mathf.Max(0,kick*.38f));
-                    a.Figure.color=Color.Lerp(a.Figure.color,new Color32(255,145,123,255),Mathf.Max(0,1-t*2));
-                }
-                a.Figure.rectTransform.anchoredPosition=offset;
-                if (a.Figure.sprite!=pose) a.Figure.sprite=pose;
+                var tint=mark || _focus<0 ? Color.white : new Color(.6f,.52f,.73f,.34f);
+                a.Bar.Display((float)u.Hp/u.MaxHp,_fxTime,inBattle);
+                AnimateBody(a,size,motionScale,inBattle,tint);
                 if (u.Id==_picked) UpdateHeldPose(a);
             }
         }

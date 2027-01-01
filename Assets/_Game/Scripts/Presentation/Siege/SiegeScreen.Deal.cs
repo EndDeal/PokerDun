@@ -12,6 +12,7 @@ namespace PokerDungeon.Presentation.Siege
         private SiegeRun _dealtRun;
         private int _dealtWave, _landing;
         private RectTransform _table;
+        private TMPro.TMP_Text _dealOdds, _dealCount;
         private readonly RectTransform[] _backs=new RectTransform[5];
         private float _dealStart;
         private bool _dealing;
@@ -135,17 +136,19 @@ namespace PokerDungeon.Presentation.Siege
             var felt=Pic(_table,"Panel",800,450,1132,570,"#E6D7FA");
             felt.GetComponent<Image>().raycastTarget=true;
             Pic(felt,null,566,285,1078,515,"#211833");
-            Pic(felt,null,566,123,942,2,"#95724F");
+            // Draw all five wells below every moving card, including the neighbouring ones.
+            SiegeInlay.Place(felt,SiegeInlay.Motif.Table,566,257,954,300,Color.white);
             int rank=_run.Rank;
             string accent=rank<0 ? Gold : RankColor(rank);
             string title=rank<0 ? "카드를 열어 소환" : Ranks[rank];
             Label(felt,title,566,77,550,66,38,accent,true);
-            Label(felt,$"{open} / 5",971,79,164,52,28,Lilac);
+            _dealCount=Label(felt,$"{open} / 5",971,79,164,52,28,Lilac);
+            _dealOdds=null;
             int priority=_run.Relics.FirstOrDefault(id=>id is >=40 and <=47);
             if (priority>0)
             {
                 int c=priority%4;
-                Label(felt,$"{Symbols[c]} {Tribes[c]}   {_run.SuitFavoritePercent(priority)}%",170,79,249,54,25,Tints[c]);
+                _dealOdds=Label(felt,$"{Symbols[c]} {Tribes[c]}   {_run.SuitFavoritePercent(priority)}%",170,79,249,54,25,Tints[c]);
             }
             const int w=148,h=208;
             var chosen=_run.SummonCards.ToArray();
@@ -156,9 +159,10 @@ namespace PokerDungeon.Presentation.Siege
                 float x=566+183*(i-2), y=257;
                 if (card==null)
                 {
-                    var hit=Pic(felt,null,x,y,w,h,"#140F22");
+                    // A nearly transparent target stays clickable while its back is in flight.
+                    var hit=Pic(felt,null,x,y,w,h,"#00000001");
                     Click(hit,"Card"+i,()=>TurnCard(slot),!Practice || i==open);
-                    _backs[i]=Pic(hit,"Back",w/2,h/2,w,h,"#DCD8DF");
+                    _backs[i]=Pic(hit,"Back",w/2,h/2,w,h);
                     if (Practice && i==open) MarkLesson(_practiceCard=hit);
                     continue;
                 }
@@ -232,6 +236,29 @@ namespace PokerDungeon.Presentation.Siege
         {
             float scale=_desktop ? _uiScale : HandScale;
             _table.anchoredPosition=Vector2.up*(450*(1-scale)/scale);
+        }
+
+        // Never leave a detached percent sign or half a count beside a pinned tooltip.
+        private void FitDealCaption(TMPro.TMP_Text caption,bool showingTip)
+        {
+            if (!caption || !caption.gameObject.activeInHierarchy) return;
+            bool visible=true;
+            if (showingTip)
+            {
+                var rect=caption.rectTransform;
+                var box=rect.rect;
+                var lower=_tipBox.InverseTransformPoint(rect.TransformPoint(box.min));
+                var upper=_tipBox.InverseTransformPoint(rect.TransformPoint(box.max));
+                visible=!_tipBox.rect.Overlaps(Rect.MinMaxRect(lower.x,lower.y,upper.x,upper.y));
+            }
+            if (caption.enabled!=visible) caption.enabled=visible;
+        }
+
+        private void FitDealCaptions(bool showingTip)
+        {
+            if (!_table || !_table.gameObject.activeInHierarchy) return;
+            FitDealCaption(_dealOdds,showingTip);
+            FitDealCaption(_dealCount,showingTip);
         }
 
         private void AnimateDeal()

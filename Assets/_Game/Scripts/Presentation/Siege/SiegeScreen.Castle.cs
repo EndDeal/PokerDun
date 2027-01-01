@@ -45,29 +45,29 @@ namespace PokerDungeon.Presentation.Siege
             var wall=Node(_castle,"CastleTier"+tier,800,450,1600,900);
             wall.anchoredPosition=Vector2.zero;
             _fortArt.Clear();
-            _court.color=Ink(tier switch { 2=>"#D8D6FF",3=>"#B7AFEA",4=>"#FF9FAC",_=>"#FFFFFF" });
+            _court.color=Ink(tier switch { 2=>"#D6D3F7",3=>"#B8A8DA",4=>"#F49FAF",_=>"#FFFFFF" });
 
             // Keep the lane and deployment area clear. Objects follow the slope of the parapet.
             void Fire(float x,float y,float side)
             {
-                Halo(wall,x,y-3,side*2,side*2,"#FF722694");
+                Halo(wall,x,y-3,side*1.68f,side*1.87f,"#FF8D3B7C");
                 _fires.Add(ClipAt(wall,"Ember",x,y,side));
             }
             void Flag(float x,float y,float side) => _banners.Add(ClipAt(wall,"Standard",x,y,side));
             void Tower(float x,float baseY,float side)
             {
                 ClipAt(wall,"Tower",x,baseY-side*.5f,side,tier==4 ? "#F6ABC4" : "#D1C7FF");
-                Halo(wall,x,baseY-23,side*.39f,side*.47f,tier==4 ? "#FD6423A8" : "#8075FFD2");
+                Halo(wall,x,baseY-23,side*.39f,side*.47f,tier==4 ? "#FA733580" : "#9781D989");
             }
 
             if (tier==4)
             {
-                Halo(wall,1008,166,480,338,"#FF451DCE");
+                Halo(wall,1008,166,434,310,"#FA5926B2");
                 Eclipse(wall);
                 Halo(wall,89,461,345,493,"#FE530795");
                 _gate=ClipAt(wall,"Gate",76,452,160);
             }
-            _gateGlow=Halo(wall,75,478,216,228,tier==4 ? "#FF8B22" : "#B86AFF");
+            _gateGlow=Halo(wall,75,478,196,212,tier==4 ? "#FF9033" : "#C38FEB");
 
             if (tier>=2)
             {
@@ -119,14 +119,19 @@ namespace PokerDungeon.Presentation.Siege
                 var tex=new Texture2D(side,side,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
                 var rim=Ink("#FFAC44");
                 var edge=Ink("#FF5F2E");
-                var core=Ink("#651637");
+                var core=Ink("#561832");
+                var cloud=Ink("#842739");
                 for(int y=0;y<side;y++)
                 for(int x=0;x<side;x++)
                 {
                     float r=new Vector2(x-23.5f,y-23.5f).magnitude;
                     float horizon=12+Mathf.Abs(x-25)*.19f+Mathf.Sin(x*2);
                     Color pixel=Color.clear;
-                    if (y>=horizon && r<22) pixel=r>20 ? rim : r>18 ? edge : core;
+                    if (y>=horizon && r<22)
+                    {
+                        bool band=y==16 && x<34 || y==19 && x>19 || y==24 && x<17;
+                        pixel=r>20 ? rim : r>18 ? edge : band ? cloud : core;
+                    }
                     tex.SetPixel(x,y,pixel);
                 }
                 tex.Apply(false,true);
@@ -148,7 +153,7 @@ namespace PokerDungeon.Presentation.Siege
         private void TickCastle()
         {
             float time=_fxTime;
-            Opacity(_gateGlow,.32f+.16f*Mathf.Sin(time*3.3f));
+            Opacity(_gateGlow,.26f+.08f*Mathf.Sin(time*2.7f));
             if (_castleTier==4) _gate.Loop(time*1.38f);
             for(int i=0;i<_fires.Count;i++) _fires[i].Loop(time*1.92f+i*.37f);
             for(int i=0;i<_banners.Count;i++) _banners[i].Loop(time*1.12f+i*.14f);

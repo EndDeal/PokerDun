@@ -398,6 +398,17 @@ namespace PokerDungeon.Tests.PlayMode
                 var pos = RectTransformUtility.WorldToScreenPoint(null, finger.transform.position);
                 Assert.That(RectTransformUtility.RectangleContainsScreenPoint(aim, pos), Is.True,
                     $"Glove misses {target} at {pos}");
+                if (!Touch && (target=="전투 시작" || target=="♠ 악마"))
+                {
+                    var price=(RectTransform)Find("전체 회복").transform.Find("ServicePrice");
+                    var band=Bounds(price);
+                    // Bounds() assumes unrotated panels. The glove pivots at its fingertip.
+                    finger.rectTransform.GetWorldCorners(corners);
+                    var glove=Rect.MinMaxRect(corners.Min(p=>p.x),corners.Min(p=>p.y),
+                        corners.Max(p=>p.x),corners.Max(p=>p.y));
+                    Assert.That(glove.Overlaps(band),Is.False,target+" glove covers heal price");
+                    Assert.That(glove.xMax,Is.LessThanOrEqualTo(Bounds(Read<RectTransform>("_root")).xMax));
+                }
                 if (target == "판매 확정")
                 {
                     Assert.That(line.gameObject.activeInHierarchy, Is.False);
@@ -474,6 +485,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return Press("Relic0");
             Assert.That(run.Relics, Is.EqualTo(new[] { first }));
             CheckMerchantHint();
+            SiegeScreenTests.AssertDealSlots(_canvas, true);
             yield return Until(() => !Read<bool>("_dealing"), 3, "Opening cards dealt");
             yield return Capture("GuidedDraw");
             for (int i = 0; i < 5; i++)

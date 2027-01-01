@@ -89,6 +89,7 @@ namespace PokerDungeon.Presentation.Siege
         private void RerollOffers()
         {
             if (!_run.TryReroll()) return;
+            SaveProgress();
             _protectUntil=Time.unscaledTime+.18f;
             Fx(Deals[0],.14f);
             Redraw();

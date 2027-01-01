@@ -10,6 +10,7 @@ namespace PokerDungeon.Application.Siege
         // Keep references in summon order even after a casualty leaves the field.
         // Per-hit bookkeeping only updates counters. Allocate the report once at settlement.
         private readonly List<SiegeUnit> _participants = new List<SiegeUnit>(128);
+        public IReadOnlyList<SiegeUnit> Participants => _participants;
         private int _potionDamage;
         private bool _recorded;
 

@@ -8,6 +8,10 @@ namespace PokerDungeon.Presentation.Siege
     {
         private SiegeRun _wired;
         private RectTransform _majorCue;
+        private Actor _enemyCaster;
+        private bool _shownBolt, _shownBomb;
+        private RectTransform _boltCast, _bombCast;
+        private const float CastWidth=240, CastHeight=52, CastX=-138, CastY=39;
         private readonly Dictionary<string,float> _nextCue = new();
         private readonly List<SiegeFlash> _flashes = new();
 
@@ -38,7 +42,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             float side=target.Unit.Ally ? -1 : 1;
             var point=new Vector2(x-800-side*size*.12f,450-y+size*.46f);
-            _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense);
+            _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense,target.Unit.Hp<=0);
         }
 
         private void Guard(Actor target)
@@ -51,8 +55,8 @@ namespace PokerDungeon.Presentation.Siege
                 _nextGuardSound=Time.unscaledTime+.23f;
             }
             int size=_desktop ? 40 : 50;
-            float x=Mathf.Clamp(target.Point.x+18,45,1555);
-            float y=Mathf.Clamp(target.Point.y-target.Root.sizeDelta.y*.64f,230,753);
+            float x=Mathf.Clamp(target.Point.x-target.Root.sizeDelta.x*.38f,45,1555);
+            float y=Mathf.Clamp(target.Point.y-VisibleHeight(target)*.83f,201,753);
             var shield=Pic(_effects,"Fx/GuardShield",x,y,size,size);
             shield.name="GuardShield";
             var star=Node(shield,"Glint",size*.77f,size*.22f,16,16);
@@ -106,21 +110,95 @@ namespace PokerDungeon.Presentation.Siege
             if (_majorCue && _majorCue.gameObject.activeSelf) return;
 
             float x=Mathf.Clamp(start.x,378,1306);
-            float y=Mathf.Clamp(source.Point.y-source.Root.sizeDelta.y-50,264,620);
+            float ceiling=(_eliteStrike && _eliteStrike.gameObject.activeSelf || _bossSign && _bossSign.gameObject.activeSelf) ? 264 : 211;
+            float y=Mathf.Clamp(source.Point.y-source.Root.sizeDelta.y-58,ceiling,620);
             // Move above the back row in crowded fights. Do not cover the top boss timer.
             foreach (var other in _actors)
                 if (other.Unit.Hp>0 && Mathf.Abs(other.Point.x-x)<195 && other.Point.y>y-45)
-                    y=Mathf.Max(264,Mathf.Min(y,other.Point.y-other.Root.sizeDelta.y-45));
+                    y=Mathf.Max(ceiling,Mathf.Min(y,other.Point.y-other.Root.sizeDelta.y-47));
             _nextLabel=_clock+.49f;
-            _signatureBadge=_majorCue=Pic(_effects,null,x,y,268,60,"#140F24F5");
-            _signatureBadge.name="Signature";
-            Pic(_signatureBadge,null,134,2,250,3,tint);
-            Pic(_signatureBadge,null,8,30,10,10,tint).localRotation=Quaternion.Euler(0,0,45);
-            Pic(_signatureBadge,null,260,30,10,10,tint).localRotation=Quaternion.Euler(0,0,45);
-            var label=Label(_signatureBadge,SiegeLabels.Special(key),134,31,228,54,32,"#FFF3D6",true);
-            label.name="SignatureName";
+            _signatureBadge=SkillBanner(x,y,SiegeLabels.Special(key),tint,true);
+        }
+
+        private void TeamTag(RectTransform parent,float x,float y,bool ally)
+        {
+            var tag=Node(parent,ally ? "AllyTag" : "EnemyTag",x,y,84,40);
+            tag.gameObject.AddComponent<SiegeCombatTrim>().Team(ally);
+            Label(tag,ally ? "아군" : "적군",42,20,65,38,26,"#1A1026");
+        }
+
+        private RectTransform SkillBanner(float x,float y,string title,string tint,bool signature,Actor enemy=null)
+        {
+            bool ally=enemy==null;
+            _enemyCaster=enemy;
+            bool warning=(_eliteStrike && _eliteStrike.gameObject.activeSelf) ||
+                (_bossSign && _bossSign.gameObject.activeSelf);
+            var banner=Node(_effects,signature ? "Signature" : "MajorSkill",
+                Mathf.Clamp(x,235,1300),Mathf.Max(y,warning ? 260 : 191),360,60);
+            var accent=Ink(tint);
+            banner.gameObject.AddComponent<SiegeCombatTrim>().Plaque(Ink(ally ? "#6CE5C1" : "#FF726D"));
+            TeamTag(banner,ally ? 76 : 284,30,ally);
+            var label=Label(banner,title,ally ? 228 : 132,31,200,54,32,"#FFFFFF",true);
+            if (signature) label.name="SignatureName";
+            Color top=Ink("#FFFADB"),baseColor=Color.Lerp(top,accent,.58f);
+            label.enableVertexGradient=true;
+            label.colorGradient=new TMPro.VertexGradient(top,top,baseColor,baseColor);
+            _majorCue=banner;
             ReserveMajorCue();
-            Float(_signatureBadge,.86f,12);
+            Float(banner,signature ? .86f : .85f,signature ? 12 : 16);
+            return banner;
+        }
+
+        private void ClearEnemyBanner()
+        {
+            if (_enemyCaster==null) return;
+            _enemyCaster=null;
+            if (!_majorCue) return;
+            _majorCue.gameObject.SetActive(false);
+            Destroy(_majorCue.gameObject);
+            _majorCue=null;
+        }
+
+        // Reserve the slot before the shot as numbers can already be rising past it.
+        // The portrait rail moves outwards on wide screens, independently of the field.
+        private bool CrossesEnemyCast(Vector2 at,float width,bool critical)
+        {
+            if (!_invaderRail || at.x+width*.6f<_invaderRail.anchoredPosition.x+CastX-CastWidth) return false;
+            foreach(var group in _invaders)
+            {
+                string key=group.Units[0].Key;
+                if (key!="mage" && key!="bomber") continue;
+                if (key=="mage" ? _shownBolt && !_boltCast : _shownBomb && !_bombCast) continue;
+                var slot=(RectTransform)group.Fade.transform;
+                Vector2 center=_invaderRail.anchoredPosition+slot.anchoredPosition+
+                    new Vector2(CastX-slot.sizeDelta.x/2,slot.sizeDelta.y/2-CastY);
+                var gap=at-center;
+                // Allow for the 17% caption pulse, damage number drift and its rise.
+                float halfHeight=CastHeight*.59f+(critical ? 44 : 32);
+                if (Mathf.Abs(gap.x)<CastWidth*.59f+width*.6f+9 &&
+                    gap.y<halfHeight && gap.y>-halfHeight-(critical ? 52 : 41)) return true;
+            }
+            return false;
+        }
+
+        // Tie the first projectile of each type to its portrait, away from the melee.
+        private void ShowRangedAttack(string key)
+        {
+            bool bolt=key=="mage";
+            if (bolt ? _shownBolt : _shownBomb) return;
+            foreach (var group in _invaders)
+            {
+                if (group.Units[0].Key!=key) continue;
+                if (bolt) _shownBolt=true; else _shownBomb=true;
+                var cue=Pic(group.Fade.transform as RectTransform,null,CastX,CastY,CastWidth,CastHeight,"#300F20F5");
+                if (bolt) _boltCast=cue; else _bombCast=cue;
+                cue.name="EnemyCast";
+                Pic(cue,null,CastWidth/2,2,CastWidth,4,"#FF7D72");
+                Label(cue,SiegeLabels.Special(key),75,27,140,43,26,"#FFDCBC");
+                TeamTag(cue,192,27,false);
+                Float(cue,1.05f,0);
+                break;
+            }
         }
 
         private void ReserveMajorCue()
@@ -145,7 +223,12 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (!_actorById.TryGetValue(cue.ActorId,out var actor) ||
                 !_actorById.TryGetValue(cue.TargetId,out var target)) return;
-            if (cue.Kind=="signature") { ShowSignature(actor,target); return; }
+            if (cue.Kind=="signature")
+            {
+                SignatureAudio(actor.Unit.Key);
+                ShowSignature(actor,target);
+                return;
+            }
             if (cue.Kind=="chain")
             {
                 if (_signatureSource==actor && _signatureImpact!=default)
@@ -157,44 +240,56 @@ namespace PokerDungeon.Presentation.Siege
                 BottleFlash(cue,target);
                 return;
             }
-            SkillAudio(cue.Kind);
             if (_signatureSource==actor && cue.Kind is "area" or "breath" or "bolt")
             {
                 _signatureSource=null;
                 return;
             }
-            if (cue.Kind=="crit") { target.PendingCritical+=cue.Amount; return; }
+            if (cue.Kind=="crit") { SkillAudio(cue.Kind); target.PendingCritical+=cue.Amount; return; }
             if (cue.Kind=="guard") { Guard(target); return; }
             bool major=cue.Kind=="cleave" || cue.Kind=="breath";
-            bool limited=_nextCue.TryGetValue(cue.Kind,out float next) && next>_clock;
+            // Keep the invaders' visuals and their cooldowns distinct from allied projectiles.
+            string effect=actor.Unit.Key switch
+            {
+                "mage" when cue.Kind=="bolt"=>"royalBolt",
+                "bomber" when cue.Kind=="area"=>"royalBomb",
+                _=>cue.Kind
+            };
+            SkillAudio(effect);
+            bool limited=_nextCue.TryGetValue(effect,out float next) && next>_clock;
             if (limited && !major && cue.Kind!="revive") return;
-            _nextCue[cue.Kind]=_clock+(cue.Kind=="bolt" ? .065f : major ? .54f : .34f);
+            _nextCue[effect]=_clock+(cue.Kind=="bolt" ? .065f : major ? .54f : .34f);
 
             var start=SkillPoint(actor);
             var end=SkillPoint(target);
-            var (name,color) = cue.Kind switch
+            var (name,color) = effect switch
             {
                 "cleave" => (SiegeLabels.Special(SiegeLabels.EnemyEntry("king",_run.Wave)),_run.Wave==50 ? "#FF8280" : "#FFE093"),
                 "breath" => ("화염 숨결","#FF9954"),
                 "combo" => ("연타","#FFAD8F"),
                 "revive" => ("부활","#87FFB5"),
                 "area" => ("","#FFD48C"),
+                "royalBolt" => ("","#85BBFF"),
+                "royalBomb" => ("","#FF9C44"),
                 _ => ("","#CF9CFF")
             };
-            Flash(cue.Kind,start,end,color,major ? .36f : .19f);
+            Flash(effect,start,end,color,major ? .36f : effect=="royalBomb" ? .31f : effect=="royalBolt" ? .24f : .19f);
+            if (effect is "royalBolt" or "royalBomb") ShowRangedAttack(actor.Unit.Key);
             if (cue.Kind=="breath" && _signatureBadge && _majorCue==_signatureBadge) return;
             if (name.Length==0 || limited || !major && _nextLabel>_clock) return;
             _nextLabel=_clock+(major ? .49f : .27f);
             if (major)
             {
-                if (_majorCue) Destroy(_majorCue.gameObject);
+                if (_majorCue)
+                {
+                    if (_enemyCaster!=null && actor.Unit.Ally) return;
+                    _majorCue.gameObject.SetActive(false);
+                    Destroy(_majorCue.gameObject);
+                }
                 // Keep signature names over the actor and out of the row of damage numbers.
                 float x=Mathf.Clamp(start.x,164,1436);
-                float y=Mathf.Max(186,start.y-actor.Root.sizeDelta.y*.61f-39);
-                _majorCue=Pic(_effects,null,x,y,260,67,"#190F28");
-                ReserveMajorCue();
-                Label(_majorCue,name,130,33,231,56,35,color,true);
-                Float(_majorCue,.85f,16);
+                float y=Mathf.Max(186,actor.Point.y-Mathf.Max(actor.Root.sizeDelta.y,VisibleHeight(actor))-43);
+                SkillBanner(x,y,name,color,false,actor.Unit.Ally ? null : actor);
                 return;
             }
             // Use the same occupancy check for race skills and damage. A packed melee

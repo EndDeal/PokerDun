@@ -68,8 +68,8 @@ namespace PokerDungeon.Tests.EditMode
         public void DifficultyAndDiscoveryTablesHaveTheApprovedSteps()
         {
             var b = SiegeBalance.Parse(_json);
-            Assert.That(b.DifficultyLife, Is.EqualTo(new[] { 78,92,99,101,103,104,105,106,107,108,109,110,113 }));
-            Assert.That(b.DifficultyPower, Is.EqualTo(new[] { 78,92,99,100,102,103,104,105,106,107,108,109,112 }));
+            Assert.That(b.DifficultyLife, Is.EqualTo(new[] { 78,91,98,101,103,104,105,106,107,108,109,110,113 }));
+            Assert.That(b.DifficultyPower, Is.EqualTo(new[] { 78,91,98,100,102,103,104,105,106,107,108,109,112 }));
             Assert.That(b.DiscoveryRelics, Is.EqualTo(new[] { 48,49,50,51,52,53,54,55,26,28,58,59 }));
             Assert.That(b.UnlockGoals.Skip(8), Is.EqualTo(new[] { 6,10,14,18 }));
             Assert.That(b.Prices.Skip(56), Is.EqualTo(new[] { 50,60,60,50 }));

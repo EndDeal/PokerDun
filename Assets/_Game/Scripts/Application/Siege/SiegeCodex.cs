@@ -13,6 +13,8 @@ namespace PokerDungeon.Application.Siege
         private readonly int[] _traitTotals = new int[4];
 
         public int DiscoveredRelics => _relics.Count;
+        public int DiscoveredMonsters { get; private set; }
+        public int DiscoveredInvaders => _units.Count - DiscoveredMonsters;
         public int HighestDifficulty { get; private set; }
 
         public bool CompleteDifficulty(int difficulty)
@@ -56,7 +58,13 @@ namespace PokerDungeon.Application.Siege
         {
             bool monster = key != null && key.Length == 2 && SiegeHand.Clans.IndexOf(key[0]) >= 0 &&
                 key[1] >= '0' && key[1] <= '9';
-            return (monster || key is "knight" or "guard" or "mage" or "king" or "midboss" or "finalboss" or "raider" or "bastion" or "bomber") && _units.Add(key);
+            if (monster)
+            {
+                if (!_units.Add(key)) return false;
+                DiscoveredMonsters++;
+                return true;
+            }
+            return (key is "knight" or "guard" or "mage" or "king" or "midboss" or "finalboss" or "raider" or "bastion" or "bomber") && _units.Add(key);
         }
 
         public bool DiscoverRelic(int id) => id >= 0 && id < RelicCount && _relics.Add(id);

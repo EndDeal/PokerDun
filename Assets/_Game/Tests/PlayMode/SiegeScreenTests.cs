@@ -99,7 +99,14 @@ namespace PokerDungeon.Tests.PlayMode
                 Click("게임 시작");
                 Click("쉬움");
                 AssertText("시작 유물 선택");
-                Assert.That(FindButton("설정"), Is.Null);
+                // The campaign now opens settings even before a starting relic is chosen.
+                Assert.That(Ready("설정"), Is.True);
+                Click("설정");
+                Assert.That(Ready("닫기"), Is.True);
+                foreach (string name in DisplayNames) Assert.That(Ready(name), Is.False, name);
+                Click("닫기");
+                AssertText("시작 유물 선택");
+                Assert.That(Ready("Relic0"), Is.True);
                 Assert.That(VisibleText(), Does.Not.Contain("유물 효과는 이번 판이 끝날 때까지"));
                 yield break;
             }
@@ -847,6 +854,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(signaled, Is.True, $"Seed {seed} never emitted {kind}");
                 Assert.That(run.Phase, Is.EqualTo("battle"));
                 AssertText(king ? "왕의 일격" : "서리 숨결");
+                AssertText(king ? "적군" : "아군");
                 Assert.That(_canvas.GetComponentsInChildren<SiegeFlash>().Any(f => f.isActiveAndEnabled), Is.True);
                 Capture(king ? "King" : "Breath", "설정", "1배속");
                 if (king) yield return CaptureCrownDrop(run, actor);
@@ -1124,7 +1132,8 @@ namespace PokerDungeon.Tests.PlayMode
             var marker = effects.Find("CriticalDamage");
             Assert.That(marker, Is.Not.Null);
             var value = marker.GetComponent<TMP_Text>();
-            Assert.That(value.text, Is.EqualTo("-9!"));
+            // At normal 91%, the first critical takes the last 8 HP of a 38 HP knight.
+            Assert.That(value.text, Is.EqualTo("-8!"));
             Assert.That(value.fontSize, Is.GreaterThan(30f));
             Assert.That(value.raycastTarget, Is.False);
             Assert.That(VisibleText(), Does.Not.Match(@"(?m)^치명타$"));
@@ -1479,6 +1488,62 @@ namespace PokerDungeon.Tests.PlayMode
             }
             Click("족보");
             for(int r=0;r<10;r++) AssertCardMarks(FindButton("Rank"+r),"Example",used[r],sources[r]);
+        }
+
+        internal static void AssertDealSlots(Canvas canvas, bool practice)
+        {
+            var buttons = canvas.GetComponentsInChildren<SiegeButton>();
+            var table = canvas.GetComponentsInChildren<SiegeInlay>().Single(g => g.name == "TableInlay");
+            Assert.That(table.raycastTarget, Is.False);
+            for (int i = 0; i < 5; i++)
+            {
+                var card = buttons.Single(b => b.name == "Card" + i);
+                Assert.That(card.transform.parent, Is.SameAs(table.transform.parent), card.name);
+                Assert.That(card.transform.GetSiblingIndex(), Is.GreaterThan(table.transform.GetSiblingIndex()), card.name);
+                Assert.That(card.image.color.a, Is.LessThanOrEqualTo(1f / 255f), card.name);
+                Assert.That(card.image.raycastTarget && card.isActiveAndEnabled, Is.True, card.name);
+                Assert.That(card.IsInteractable(), Is.EqualTo(!practice || i == 0), card.name);
+                var back = card.transform.Find("Back").GetComponent<Image>();
+                Assert.That(back.isActiveAndEnabled && !back.raycastTarget, Is.True, card.name);
+                Assert.That(back.sprite, Is.Not.Null, card.name);
+                Assert.That(back.color.a, Is.EqualTo(1f), card.name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DealingCardsCrossTransparentSlotsWithoutLosingInput()
+        {
+            var run = WithOpening(2, 29);
+            run.Choose(29);
+            ShowRun(run);
+            var screen = _host.GetComponent<SiegeScreen>();
+            screen.enabled = false;
+            yield return null;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var start = typeof(SiegeScreen).GetField("_dealStart", flags);
+            var animate = typeof(SiegeScreen).GetMethod("AnimateDeal", flags);
+            var names = Enumerable.Range(0, 5).Select(i => "Card" + i).ToArray();
+            var corners = new Vector3[4];
+            // The lower right corner of each moving back used to disappear under the next empty slot.
+            int index = 0;
+            foreach (int ms in new[] { 149, 218, 290 })
+            {
+                start.SetValue(screen, Time.unscaledTime - ms * .001f);
+                animate.Invoke(screen, null);
+                AssertDealSlots(_canvas, false);
+                var back = (RectTransform)FindButton(names[index]).transform.Find("Back");
+                var next = (RectTransform)FindButton(names[index + 1]).transform;
+                back.GetWorldCorners(corners);
+                Assert.That(corners.Any(p => next.rect.Contains(next.InverseTransformPoint(p))), Is.True, $"Deal {ms} ms");
+                CaptureEffect("Deal" + ms, names);
+                index++;
+            }
+            // Restore the overlay's raycast depth after the last camera capture, keeping the deal frozen.
+            yield return null;
+            var pending = (SiegeButton)FindButton("Card4");
+            TapControl(pending, ((RectTransform)pending.transform).rect.height * .5f, false);
+            Assert.That(run.Cards[4], Is.Not.Null);
+            Assert.That(run.Cards.Count(c => c != null), Is.EqualTo(1));
         }
 
         [UnityTest]
@@ -2840,6 +2905,8 @@ namespace PokerDungeon.Tests.PlayMode
             var label=notice.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="EliteRisk");
             int AtRisk() => run.Units.Count(u=>u.Ally && u.Hp>0 && run.InEliteStrike(u.X,u.Y));
             int initial=AtRisk();
+            int Markers() => notice.GetComponentsInChildren<SiegeCombatTrim>().Count(t=>t.name=="AtRisk");
+            Assert.That(Markers(),Is.EqualTo(initial));
             Assert.That(label.text,Does.Contain($"위험 {initial}마리"));
             if(!freeze) Capture("EliteWarning"+wave,"전투 시작");
 
@@ -2861,6 +2928,7 @@ namespace PokerDungeon.Tests.PlayMode
                 ExecuteEvents.Execute(target,e,ExecuteEvents.beginDragHandler);
                 e.position=Foot(48,14);
                 ExecuteEvents.Execute(target,e,ExecuteEvents.dragHandler);
+                Assert.That(Markers(),Is.EqualTo(initial-1));
                 Assert.That(label.text,Does.Contain($"위험 {initial-1}마리"));
                 ExecuteEvents.Execute(target,e,ExecuteEvents.endDragHandler);
                 yield return null;
@@ -2870,6 +2938,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Click("자동 배치");
                 yield return null;
                 Assert.That(AtRisk(),Is.EqualTo(initial));
+                Assert.That(Markers(),Is.EqualTo(initial));
                 Assert.That(label.text,Does.Contain($"위험 {initial}마리"));
             }
 
@@ -3461,6 +3530,35 @@ namespace PokerDungeon.Tests.PlayMode
             }
         }
 
+        private static void CheckButtonFrames(string scene,Transform area,Transform tray)
+        {
+            int services=0;
+            foreach (var graphic in area.GetComponentsInChildren<SiegeInlay>())
+            {
+                if (graphic.name is not ("ServicePrice" or "ActionFace" or "DifficultyRibbon")) continue;
+                var rect=graphic.rectTransform;
+                Assert.That(graphic.raycastTarget,Is.False,scene+" decorative edge");
+                if (graphic.name=="ActionFace")
+                {
+                    var button=(RectTransform)rect.parent;
+                    Assert.That(rect.rect.size,Is.EqualTo(button.rect.size),scene+" "+button.name);
+                    Assert.That(rect.anchoredPosition,Is.EqualTo(Vector2.zero),scene+" action centre");
+                }
+                if (graphic.name!="ServicePrice" || !tray || !rect.IsChildOf(tray)) continue;
+                services++;
+                var track=(RectTransform)rect.parent.Find("ServiceGauge");
+                Assert.That(track,Is.Not.Null,scene);
+                // Evaluate after FitViewport: the old border remained at 218 while the fill stretched.
+                foreach (int side in new[]{-1,1})
+                {
+                    float gaugeEdge=rect.InverseTransformPoint(track.TransformPoint(Vector3.right*(track.rect.width*.5f*side))).x;
+                    Assert.That(gaugeEdge,Is.EqualTo(rect.rect.width*.5f*side).Within(.1f),scene+" "+rect.parent.name);
+                }
+            }
+            if (tray && (tray.Find("Services") || tray.Find("TouchServices")))
+                Assert.That(services,Is.EqualTo(5),scene+" upgrade and heal faces");
+        }
+
         private string[] Faces()
         {
             return _canvas.GetComponentsInChildren<Image>().Where(img => img.name == "Face").Select(img =>
@@ -3591,6 +3689,14 @@ namespace PokerDungeon.Tests.PlayMode
                     Assert.That(tray.anchoredPosition.y - 450 * tray.localScale.y, Is.EqualTo(-450).Within(.1f), name);
                 }
                 Canvas.ForceUpdateCanvases();
+                foreach (string field in new[]{"_modalDim","_resultDim","_saleConfirm"})
+                {
+                    var cover=(RectTransform)typeof(SiegeScreen).GetField(field,flags).GetValue(screen);
+                    if (!cover || !cover.gameObject.activeInHierarchy) continue;
+                    Assert.That(cover.rect.width*fit,Is.EqualTo((float)width).Within(.2f),name+" "+field+" width");
+                    Assert.That(cover.rect.height*fit,Is.EqualTo((float)height).Within(.2f),name+" "+field+" height");
+                    Assert.That((cover.anchoredPosition*fit+area.anchoredPosition).magnitude,Is.LessThan(.2f),name+" "+field+" centre");
+                }
                 if (TouchLayout)
                 {
                     var court=(RectTransform)area.Find("BattleCourt");
@@ -3604,6 +3710,7 @@ namespace PokerDungeon.Tests.PlayMode
                     }
                 }
                 var panel = area.Find("Arrival/SummonRank/HandResult") as RectTransform;
+                CheckButtonFrames(name,area,tray);
                 if (panel && panel.gameObject.activeInHierarchy && tray)
                 {
                     var edge = TouchLayout ? (RectTransform)tray.Find("Hand") : tray;

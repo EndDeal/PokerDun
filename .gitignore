@@ -42,6 +42,8 @@ Thumbs.db
 !/Assets/_Game/Resources/SiegeArt/PotionRegen.png
 !/Assets/_Game/Resources/SiegeArt/PotionRegen.png.meta
 !/Assets/_Game/Resources/SiegeArt/Relics.meta
+!/Assets/_Game/Resources/SiegeArt/TornCard.png
+!/Assets/_Game/Resources/SiegeArt/TornCard.png.meta
 # The game ships with its soundtrack. Keep the separate audio files local.
 /Assets/_Game/Resources/SiegeAudio/
 /Assets/_Game/Resources/SiegeAudio.meta

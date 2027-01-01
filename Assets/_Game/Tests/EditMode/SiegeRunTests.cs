@@ -350,7 +350,8 @@ namespace PokerDungeon.Tests.EditMode
             };
             FinishBattle(run);
             Assert.That(guards, Is.Positive);
-            Assert.That(criticals, Is.EqualTo(new[] { 9, 18 }), string.Join(",", criticals));
+            // At 91% Normal HP, the two knights start at 38 HP and have 8 and 17 left before the lethal hits.
+            Assert.That(criticals, Is.EqualTo(new[] { 8, 17 }), string.Join(",", criticals));
         }
 
         [Test]
@@ -538,8 +539,9 @@ namespace PokerDungeon.Tests.EditMode
             var events = new List<SiegeRelicCue>();
             var run = PlayFifty(_json, false, false, events);
             Assert.That(run.Survivors, Is.Positive);
-            // Seed 20 earns 4618 mana and pays for 45 heals, 15 upgrades and 10 relics.
-            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 45 * run.HealCost));
+            // Seed 20 starts with 80 and earns 4538. At 91% Normal HP and attack, waves 46 and 47
+            // also trigger healing (158 and 41 missing HP), for 47 heals, 15 upgrades and 10 relics.
+            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 47 * run.HealCost));
             Assert.That(run.Levels, Is.EqualTo(new[] { 1, 0, 0, 14 }));
             Assert.That(run.Levels.Count(level => level > 0), Is.GreaterThan(1));
             Assert.That(run.Relics, Has.No.Member(9));

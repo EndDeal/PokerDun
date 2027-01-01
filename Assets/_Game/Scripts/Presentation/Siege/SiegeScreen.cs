@@ -94,6 +94,7 @@ namespace PokerDungeon.Presentation.Siege
             _practiceDone=!UnityEngine.Application.isBatchMode && PlayerPrefs.GetInt(PracticeKey,0)!=0;
             LoadCodex();
             LoadHistory();
+            InitProgress();
             SetupSound();
             _castle = Layer("Castle");
             _castle.gameObject.AddComponent<RectMask2D>();
@@ -131,6 +132,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OnDestroy()
         {
+            FlushProgress();
             StopDiagnostics();
             ReleaseDamageInk();
             FlushProfile();
@@ -253,26 +255,12 @@ namespace PokerDungeon.Presentation.Siege
         {
             var b = Pic(p,"Button",x,y,w,h);
             Click(b,text.Split('\n')[0],onClick,enabled);
-            if (enabled && (text is "전투 시작" or "넘기기" or "게임 시작" or "다시 도전" or "실전으로"))
+            if (enabled && (text is "전투 시작" or "넘기기" or "게임 시작" or "이어하기" or "다시 도전" or "실전으로" or "한 번에 공개"))
             {
-                // The mobile fight button changes width when the safe area changes.
-                void Fill(float center,float height,string hex)
-                {
-                    var strip=Pic(b,null,w/2,center,w-23,height,hex);
-                    strip.anchorMin=new Vector2(0,.5f);
-                    strip.anchorMax=new Vector2(1,.5f);
-                    strip.sizeDelta=new Vector2(-23,height);
-                }
-                bool skip=text=="넘기기";
-                Fill(h/2,h-23,skip ? "#8044C0" : "#FFB355");
-                Fill(17,9,skip ? "#B180E5" : "#FFE393");
-                Fill(h-18,11,skip ? "#55258F" : "#DA7332");
-                color=skip ? White : "#401C23";
-            }
-            if (text=="한 번에 공개")
-            {
-                Pic(b,null,w/2,h/2,w-23,h-23,"#8044C0");
-                Pic(b,null,w/2,18,w-23,10,"#B180E5");
+                bool violet=text is "넘기기" or "한 번에 공개";
+                SiegeInlay.ActionFace(b,Ink(violet ? "#7341AB" : "#FFB355"),
+                    Ink(violet ? "#B180E5" : "#FFE393"),Ink(violet ? "#55258F" : "#DA7332"));
+                color=violet ? White : "#401C23";
             }
             Label(b,text,w/2,h/2,w-46,h-32,Math.Max(23,size),enabled ? color : "#BBADCA",true);
             return b;
@@ -333,6 +321,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void HideTip()
         {
+            FitDealCaptions(false);
             _touchUntil = 0;
             _getTip = null;
             _inspecting=null;
@@ -375,6 +364,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void Update()
         {
+            if (_progressWrite!=null && _progressWrite.IsCompleted) FinishProgressWrite();
             if (_profileWrite!=null && _profileWrite.IsCompleted) FinishProfileWrite();
             if (_historyWrite!=null && _historyWrite.IsCompleted)
             {
@@ -401,8 +391,14 @@ namespace PokerDungeon.Presentation.Siege
             }
             UpdateDisplay();
             if (_turnSlot>=0) { AdvanceLastCard(); return; }
+            if (_replacePrompt)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CancelReplacement();
+                return;
+            }
             if (_historyOpen || _difficultyOpen)
             {
+                if (_difficultyOpen) AnimateDifficulty();
                 if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseArchive();
                 else if (_difficultyOpen && _desktop && Keyboard.current!=null && Time.unscaledTime>=_protectUntil)
                 {
@@ -454,15 +450,20 @@ namespace PokerDungeon.Presentation.Siege
                 if (Practice && !_practiceDrank) step=Mathf.Min(step,Mathf.Max(0,1.15f-_clock));
                 _clock += step;
                 if (step>0) _run.Tick(step);
+                TrackBattle();
                 if (_run.Phase!="battle") TraceState("battle-ended");
                 CaptureCombatProgress();
                 RefreshPotion();
                 if (_run.Phase != "battle")
                 {
                     if (!Practice && _coach && _run.Phase=="lost") { _coach=false; RememberLesson(true); }
+                    EndHonors();
                     ClearEffects();
                     if (_run.Phase=="prepare" && _run.PhoenixUsed) ReturnWithFeather();
+                    ResetBattleCursor();
+                    SaveProgress();
                     Redraw();
+                    ShowRoundHonors();
                 }
                 else if (_run.Relics.Count != _iconCount) Redraw();
                 else Stats();
@@ -540,6 +541,7 @@ namespace PokerDungeon.Presentation.Siege
                 _tip.anchoredPosition=new Vector2(Mathf.Clamp(p.x,-xLimit,xLimit),Mathf.Clamp(y,half-435,435-half));
             }
             _tip.gameObject.SetActive(true);
+            FitDealCaptions(true);
         }
     }
 }

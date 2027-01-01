@@ -38,6 +38,7 @@ namespace PokerDungeon.Presentation.Siege
         private void SettleHistory()
         {
             if (!_history.Add(_run,DateTime.Now)) return;
+            EndProgress();
             if (_run.Phase=="won" && _codex.CompleteDifficulty(_run.Difficulty))
             {
                 _unlockedDifficulty=true;
@@ -81,6 +82,19 @@ namespace PokerDungeon.Presentation.Siege
         private void StartDifficulty(int level)
         {
             if (!_practiceDone || !_difficultyOpen || _run!=null || level<0 || level>_codex.HighestDifficulty) return;
+            if (HasResume)
+            {
+                _replacePrompt=true;
+                _replaceLevel=level;
+                _protectUntil=Time.unscaledTime+.2f;
+                Redraw();
+                return;
+            }
+            LaunchDifficulty(level);
+        }
+
+        private void LaunchDifficulty(int level)
+        {
             _difficultyOpen=false;
             if (level!=_difficulty) _retryOpening=null;
             _difficulty=level;
@@ -110,15 +124,20 @@ namespace PokerDungeon.Presentation.Siege
             var panel=Pic(_modal,"Panel",800,450,1548,862);
             panel.name="Archive";
             Dialog(panel,.99f);
-            Pic(panel,null,774,431,1492,804,"#1B1529");
-            if (subtitle==null) Label(panel,title,774,86,820,68,42,Gold,true);
+            Pic(panel,null,774,431,1492,804,ArchiveInk);
+            if (subtitle==null)
+            {
+                ArchiveTitle(panel,774,86,934,310);
+                Label(panel,title,774,86,820,68,42,Gold,true);
+            }
             else
             {
+                Pic(panel,null,383,86,2,50,ArchiveBrass);
                 Label(panel,title,213,86,334,64,37,Gold,true);
-                Label(panel,subtitle,818,86,856,60,_report==null ? 26 : 23,Lilac);
+                Label(panel,subtitle,818,86,856,60,_report==null ? 26 : 23,"#E0CDE7");
             }
             ButtonAt(panel,_difficultyOpen ? "뒤로" : _report!=null ? "목록" : "닫기",1380,86,214,79,CloseArchive,true,White,26);
-            Pic(panel,null,774,145,1430,3,"#977556");
+            ArchiveRule(panel,774,145,1428);
             return panel;
         }
 
@@ -133,6 +152,7 @@ namespace PokerDungeon.Presentation.Siege
                 $"본게임   {list.Count} / {SiegeHistory.Capacity}판        최신순");
             if (list.Count==0)
             {
+                ArchiveTitle(panel,774,350,654,208);
                 Pic(panel,"CodexBook",774,350,142,142);
                 Label(panel,"아직 끝낸 판이 없어요",774,496,1250,64,34,Gold,true);
                 Label(panel,"한 판을 마치면 아군이 주고받은 피해를 볼 수 있어요. 연습 전투는 제외해요.",774,569,1350,64,26,Lilac);
@@ -140,19 +160,22 @@ namespace PokerDungeon.Presentation.Siege
             }
             string[] heads={"종료 시각","난이도","결과","라운드","생존 아군","소환 수"};
             int[] xs={243,520,736,923,1130,1322};
-            for (int j=0;j<xs.Length;j++) Label(panel,heads[j],xs[j],194,202,52,24,Lilac);
+            for (int j=0;j<xs.Length;j++) Label(panel,heads[j],xs[j],194,202,52,24,"#DCC7AA");
             for (int row=0;row<ReportRows;row++)
             {
                 int index=_historyPage*ReportRows+row;
                 if (index>=list.Count) break;
                 var item=list[index];
-                var strip=Pic(panel,null,774,275+row*96,1428,88,row%2==0 ? "#382947" : "#2D233F");
+                var strip=Pic(panel,null,774,275+row*96,1428,88,row%2==0 ? "#382944" : "#30233B");
                 Click(strip,"전적 "+(index+1),()=>OpenReport(item));
+                string resultInk=item.Won ? "#8EEAC1" : "#FF9DAB";
+                Pic(strip,null,5,44,4,62,resultInk);
+                Pic(strip,null,358,44,2,54,"#674E62");
                 string[] values={item.Ended.ToString("yyyy.MM.dd  HH:mm"),DifficultyName(item.Difficulty),
                     item.Won ? "승리" : "패배",item.Wave.ToString(),SurvivorsText(item),item.Fighters.Length.ToString()};
                 for (int j=0;j<xs.Length;j++)
                     Label(strip,values[j],xs[j]-60,44,j==0 ? 360 : 189,54,j==0 ? 25 : 28,
-                        j==2 ? (item.Won ? "#8EEAC1" : "#FF9DAB") : White);
+                        j==2 ? resultInk : White);
                 Label(strip,">",1378,44,66,55,31,Gold);
             }
             ReportPager(panel,_historyPage,list.Count,delta=>_historyPage+=delta);
@@ -161,6 +184,7 @@ namespace PokerDungeon.Presentation.Siege
         private void ReportPager(RectTransform panel,int page,int length,Action<int> move)
         {
             int total=Math.Max(1,(length+ReportRows-1)/ReportRows);
+            ArchiveTitle(panel,774,765,264,170);
             ButtonAt(panel,"이전 쪽",500,765,224,86,()=>{move(-1);Redraw();},page>0,White,24);
             Label(panel,$"{page+1} / {total}",774,765,260,68,28,Gold);
             ButtonAt(panel,"다음 쪽",1048,765,224,86,()=>{move(1);Redraw();},page+1<total,White,24);
@@ -197,25 +221,29 @@ namespace PokerDungeon.Presentation.Siege
                 $"{record.Ended:yyyy.MM.dd HH:mm}  {record.Wave}라운드  생존 {SurvivorsText(record)}  물약 피해 {record.PotionDamage:N0}");
             ButtonAt(panel,"공격 1위   "+Champion(_attackOrder,false),413,200,706,87,()=>SortReport(false),true,!_byTank ? Gold : White,26);
             ButtonAt(panel,"탱킹 1위   "+Champion(_tankOrder,true),1135,200,706,87,()=>SortReport(true),true,_byTank ? Gold : White,26);
+            ArchiveRule(panel,_byTank ? 1135 : 413,229,525);
             string[] heads={"몬스터","소환 라운드","준 피해","받은 피해","막은 피해","탱킹 합계","처치"};
             int[] xs={261,538,716,894,1072,1250,1417};
+            int sortedColumn=_byTank ? 5 : 2;
             for (int j=0;j<xs.Length;j++)
-                Label(panel,heads[j],xs[j],278,179,45,24,j==(_byTank ? 5 : 2) ? Gold : Lilac);
+                Label(panel,heads[j],xs[j],278,179,45,24,j==sortedColumn ? Gold : "#DCC7AA");
             var order=_byTank ? _tankOrder : _attackOrder;
             for (int row=0;row<ReportRows;row++)
             {
                 int index=_fighterPage*ReportRows+row;
                 if (index>=order.Length) break;
                 var f=order[index];
-                var strip=Pic(panel,null,774,335+row*58,1428,56,row%2==0 ? "#382947" : "#2D233F");
+                var strip=Pic(panel,null,774,335+row*58,1428,56,row%2==0 ? "#382944" : "#30233B");
                 strip.name="FighterRow";
                 Pic(strip,"Units/"+f.Key,43,28,53,53,"#FFFFFF",0);
+                Pic(strip,null,xs[sortedColumn]-60,28,170,56,"#AA773035");
                 Label(strip,UnitName(f.Key),232,28,325,51,24,GradeColors[UnitGrade(f.Key)]);
                 int[] values={f.Wave,f.Dealt,f.Taken,f.Blocked,f.Taken+f.Blocked,f.Kills};
                 for (int j=1;j<xs.Length;j++)
-                    Label(strip,values[j-1].ToString("N0"),xs[j]-60,28,167,51,25,j==(_byTank ? 5 : 2) ? Gold : White);
+                    Label(strip,values[j-1].ToString("N0"),xs[j]-60,28,167,51,25,j==sortedColumn ? Gold : White);
             }
-            Label(panel,"보유 유물",174,659,212,59,25,Lilac);
+            Pic(panel,null,274,659,2,44,ArchiveBrass);
+            Label(panel,"보유 유물",174,659,212,59,25,"#DCC7AA");
             for (int j=0;j<record.Relics.Length;j++)
             {
                 int id=record.Relics[j];

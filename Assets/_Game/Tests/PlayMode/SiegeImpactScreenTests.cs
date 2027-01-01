@@ -89,6 +89,91 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator WalkingSurvivesPauseAndSwingLeavesTheAnchorFixed()
+        {
+            var run=Bind(1,true);
+            var unit=run.Units.First(u=>!u.Ally);
+            var actors=(IDictionary)typeof(SiegeScreen).GetField("_actorById",Private).GetValue(_screen);
+            Image Body() => (Image)actors[unit.Id].GetType().GetField("Figure").GetValue(actors[unit.Id]);
+            var poses=(Sprite[])actors[unit.Id].GetType().GetField("Frames").GetValue(actors[unit.Id]);
+            var x=typeof(SiegeUnit).GetProperty("PosX",Private);
+            var swing=typeof(SiegeUnit).GetProperty("Swing",Private);
+            float start=unit.X;
+            bool left=false,right=false;
+            for(int step=1;step<=12;step++)
+            {
+                x.SetValue(unit,(double)start-step*2);
+                Set("_clock",step*.05f);
+                Invoke("Animate");
+                left|=Body().sprite==poses[0];
+                right|=Body().sprite==poses[1];
+            }
+            Assert.That(left && right,Is.True);
+            var walking=Body().sprite;
+            var offset=Body().rectTransform.anchoredPosition;
+            Set("_paused",true);
+            Invoke("Redraw");
+            Invoke("Animate");
+            Assert.That(Body().sprite,Is.SameAs(walking));
+            Assert.That(Body().rectTransform.anchoredPosition,Is.EqualTo(offset));
+            Set("_paused",false);
+            Invoke("Redraw");
+            var anchor=Body().rectTransform.parent.position;
+            swing.SetValue(unit,.2d);
+            Invoke("Animate");
+            Assert.That(Body().sprite,Is.SameAs(poses[2]));
+            Assert.That(Body().rectTransform.anchoredPosition.x,Is.GreaterThan(0f));
+            swing.SetValue(unit,.11d);
+            Invoke("Animate");
+            Assert.That(Body().sprite,Is.SameAs(poses[3]));
+            Assert.That(Body().rectTransform.anchoredPosition.x,Is.LessThan(0f));
+            Assert.That(Body().rectTransform.parent.position,Is.EqualTo(anchor));
+            Assert.That(unit.X,Is.EqualTo(start-24).Within(.001f));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator DamageTrailNeverChangesHealthAndStopsAtOneHp()
+        {
+            var run=Bind(1,true);
+            _screen.enabled=false;
+            var unit=run.Units.First(u=>u.Ally);
+            var actors=(IDictionary)typeof(SiegeScreen).GetField("_actorById",Private).GetValue(_screen);
+            var bar=(SiegeLifeBar)actors[unit.Id].GetType().GetField("Bar").GetValue(actors[unit.Id]);
+            Assert.That(bar.raycastTarget,Is.False);
+            using var mesh=new VertexHelper();
+            float Width()
+            {
+                typeof(SiegeLifeBar).GetMethod("OnPopulateMesh",Private,null,new[]{typeof(VertexHelper)},null)
+                    .Invoke(bar,new object[]{mesh});
+                var left=UIVertex.simpleVert;
+                var right=UIVertex.simpleVert;
+                mesh.PopulateUIVertex(ref left,mesh.currentVertCount-4);
+                mesh.PopulateUIVertex(ref right,mesh.currentVertCount-1);
+                return right.position.x-left.position.x;
+            }
+            Set("_fxTime",1f);
+            typeof(SiegeUnit).GetProperty(nameof(SiegeUnit.Hp)).SetValue(unit,1);
+            Invoke("Animate");
+            Assert.That(Width(),Is.EqualTo(Mathf.Max(2f,40f/unit.MaxHp)).Within(.001f));
+            Assert.That(mesh.currentVertCount,Is.EqualTo(12));
+            Set("_fxTime",1.4f);
+            Invoke("Animate");
+            Assert.That(Width(),Is.GreaterThanOrEqualTo(2f));
+            Assert.That(mesh.currentVertCount,Is.EqualTo(8));
+            Assert.That(unit.Hp,Is.EqualTo(1));
+            typeof(SiegeUnit).GetProperty(nameof(SiegeUnit.Hp)).SetValue(unit,2);
+            Invoke("Animate");
+            Width();
+            Assert.That(mesh.currentVertCount,Is.EqualTo(24),"healing cross");
+            Set("_fxTime",1.9f);
+            Invoke("Animate");
+            Width();
+            Assert.That(mesh.currentVertCount,Is.EqualTo(8),"healing cross cleared");
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator RecoilKeepsFeetFixedAndDamageUsesTwoSharedInks()
         {
             var run=Bind(1,true);
@@ -119,6 +204,16 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(critical.text,Is.EqualTo("-1288!"));
             Assert.That(critical.fontSharedMaterial,Is.Not.SameAs(normal[0].fontSharedMaterial));
             Assert.That(critical.preferredWidth,Is.LessThanOrEqualTo(critical.rectTransform.sizeDelta.x));
+            critical.ForceMeshUpdate();
+            var trim=critical.GetComponentInChildren<SiegeCombatTrim>();
+            Assert.That(trim && !trim.raycastTarget,Is.True);
+            Assert.That(critical.isTextOverflowing,Is.False);
+            var digit=critical.textInfo.characterInfo[1];
+            var points=critical.textInfo.meshInfo[digit.materialReferenceIndex].vertices;
+            Assert.That(points[digit.vertexIndex+1].x,Is.GreaterThan(points[digit.vertexIndex].x));
+            Invoke("ClearEffects");
+            Invoke("DamageNumber",targets[1],800f,440f,-8,true);
+            Assert.That(effects.GetComponentInChildren<SiegeCombatTrim>(),Is.SameAs(trim));
             Invoke("ClearEffects");
             Assert.That(mesh.gameObject.activeSelf,Is.False);
             Assert.That(effects.GetComponentsInChildren<TMP_Text>(),Is.Empty);

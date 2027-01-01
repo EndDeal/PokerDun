@@ -1,6 +1,6 @@
 """Prepare Siege audio from the private Sound takes (Python + NumPy + FFmpeg)."""
 from pathlib import Path
-import hashlib, os, subprocess, wave
+import hashlib, os, subprocess, wave, sys
 import numpy as np
 
 root = Path(__file__).resolve().parents[2]
@@ -13,6 +13,10 @@ music = {'Title':('B1',50,.24), 'Table':('A1',60,.12), 'Battle':('A2',60,.14),
          'Merchant':('A3',24,.12), 'Elite':('B4',30,.18), 'Lance':('A5',24,.12),
          'Emperor':('A6',60,.36), 'Won':('A7',9,0), 'Lost':('B8',7.5,0)}
 manifest = []
+skills_only = '--skills-only' in sys.argv
+if skills_only:
+    for path in sorted(assets.glob('*/*.wav')):
+        manifest.append(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(assets).as_posix()}')
 def read(name, rate, channels):
     data = subprocess.check_output([ffmpeg,'-v','error','-i',str(source/(name+'.wav')),
         '-ar',str(rate),'-ac',str(channels),'-f','f32le','-'])
@@ -28,6 +32,8 @@ def write(path,x,rate):
 
 def emit(group,key,x,rate):
     path = assets/group/(key+'.wav')
+    if skills_only:
+        manifest[:] = [line for line in manifest if not line.endswith(f'  {group}/{key}.wav')]
     write(path,x,rate)
     manifest.append(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {group}/{key}.wav')
     # Keep the decoded samples exact, including the transition across the loop.
@@ -64,7 +70,7 @@ AudioImporter:
 # leaving the last sample and the first sample consecutive in the source.
 rate = 32000
 joins = []
-for title,(take,seconds,fade) in music.items():
+for title,(take,seconds,fade) in (() if skills_only else music.items()):
     raw = read(take,rate,2)
     length=int(rate*seconds)
     x = raw[:length].copy()
@@ -83,7 +89,7 @@ for title,(take,seconds,fade) in music.items():
         assert step <= np.max(abs(np.diff(clip,axis=0)))
         print(title,length,'frames, seam',round(float(step),6))
     emit('Music',title,x,rate)
-write(work/'Seams.wav',np.concatenate(joins),rate)
+if joins: write(work/'Seams.wav',np.concatenate(joins),rate)
 
 rate=24000
 def sample(take,a,b):
@@ -116,7 +122,7 @@ def layer(x,speed=1,level=1,delay=0):
 def pulse(hz,duration,sweep=.4):
     t=np.arange(round(rate*duration))/rate
     return np.sin(2*np.pi*hz*t*(1-sweep*t/duration))*np.exp(-5*t/duration)
-def fx(name,*layers):
+def render_fx(name,*layers):
     y=np.zeros(max(map(len,layers)))
     for v in layers: y[:len(v)]+=v
     y-=y.mean()
@@ -126,6 +132,10 @@ def fx(name,*layers):
     rms=np.sqrt(np.mean(y*y))
     y*=min(.68/peak,.105/rms)
     emit('Fx',name,y,rate)
+
+def fx(name,*layers):
+    if not skills_only:
+        render_fx(name,*layers)
 
 for i,speed in enumerate([.9,1.03,1.18]):
     fx('Deal'+str(i),layer(paper,speed),layer(wind,3.7,.13))
@@ -172,11 +182,68 @@ fx('Crown',layer(gem,.8),layer(fire,.8,.32),layer(glass,.9,.64,.14))
 fx('Heal',layer(spark[::-1],1.4),layer(pop,1,.7,.37))
 for i in range(4): fx('Upgrade'+str(i),layer([wolf,clink,stone,fire][i],1.4,.45),layer(gem,1.18,.54,.085))
 for i,v in enumerate([metal,gem,fire,blade,pop,spark],1):
+    if i == 4: continue  # lightning uses a separate electrical discharge below
     fx('Drink'+str(i),layer(pop,1.13),layer(v,.77,.78,.076),layer(glass,1.23,.45))
 for key,a,b,speed in [('Guard',metal,clink,.85),('Crit',blade,snap,1.15),('Combo',snap,blade,1.42),
  ('Revive',wind[::-1],gem,.94),('Breath',fire,rock,.74),('Cleave',blade,wind,.62),('Bolt',spark,wind,1.85),
  ('Area',rock,metal,.9),('Damage',stone,fire,.72),('LanceHit',blade,gem,.82),
  ('WarnSun',metal[::-1],fire,.89),('WarnLance',spark[::-1],blade,1.13)]:
     fx(key,layer(a,speed),layer(b,1.1,.55,.075))
+# First attacks. Keep discrete tails short so the next swing remains legible.
+# Each sliced layer gets its own edge taper before being mixed or reversed.
+def cut(v,a,b):
+    part=v[round(a*rate):round(b*rate)].copy()
+    part[:72]*=np.linspace(0,1,72)
+    part[-360:]*=np.linspace(1,0,360)
+    return part
+
+def body(freq,dur,level,delay=0,sweep=.4):
+    return layer(pulse(freq,dur,sweep),1,level,delay)
+
+def crack(length,decay,seed):
+    t=np.arange(round(length*rate))/rate
+    noise=np.random.default_rng(seed).normal(0,1,len(t))
+    return np.diff(noise,prepend=0)*np.exp(-t*decay)*.11
+
+ice=cut(spark,0,.27)
+chip=cut(stone,0,.18)
+air=cut(wind,0,.36)
+edge=cut(blade,0,.21)
+growl=cut(wolf,.005,.37)
+bell=cut(gem,0,.45)
+render_fx('Fang',layer(growl,1.32,.8),layer(snap,1.3,.75,.062),body(194,.11,.64,.066))
+render_fx('Arc',crack(.16,32,81),layer(ice,1.45,.42),layer(crack(.18,34,82),1,.82,.108),
+          body(660,.116,.47,0,-.58),body(1050,.14,.45,.107))
+render_fx('Roar',layer(growl,.56),layer(fire,1.31,.36,.032),layer(growl,.71,.46,.071),
+          body(118,.40,.42),layer(growl[::-1],.93,.28,.21))
+render_fx('Rime',layer(air,.94,.43),layer(ice,1.33,.56,.03),layer(glass,1.58,.48,.134),
+          layer(bell,1.49,.39,.163))
+render_fx('Siphon',layer(edge,1.35,.75),layer(air[::-1],1.09,.71),layer(pop,.83,.68,.108),
+          body(165,.25,.32,.09,-.4))
+render_fx('Mend',layer(bell[::-1],1.67,.41),layer(pop,1.48,.56,.093),layer(bell,1.16,.56,.178),
+          body(318,.31,.16,.164,-.12))
+render_fx('Quake',layer(rock,1.12,.84),layer(chip,1.03,.55,.059),body(132,.32,.96),body(218,.18,.36,.052))
+render_fx('Lava',layer(fire,1.48,.83),layer(chip,1.45,.62),layer(chip,1.8,.45,.095),
+          layer(rock,1.9,.38,.165),body(172,.16,.44))
+render_fx('Blessing',layer(stone,.93,.51),layer(bell,.91,.62,.065),layer(air[::-1],1.3,.34),
+          body(213,.37,.24,.055,-.05))
+render_fx('Inferno',layer(fire,1.08,.92),layer(air,.81,.53,.022),layer(rock,1.2,.39),body(143,.25,.33,.036),
+          layer(crack(.21,25,71),1,.43,.18),layer(crack(.2,32,72),1,.30,.26))
+render_fx('Rift',layer(air,2.22,.65),layer(edge,1.26,.95,.047),layer(metal,1.48,.49,.046),body(421,.12,.43,.05))
+render_fx('Brand',layer(air[::-1],2.1,.48),layer(metal,.81,.63,.082),layer(stone,1.36,.53,.082),
+          body(153,.35,.67,.082))
+
+# Enemy casts and opening strike. A frozen sword must not sound like a hit.
+render_fx('RoyalBolt',layer(ice[::-1],1.8,.52),layer(edge,1.61,.44,.076),body(648,.14,.39,.06))
+render_fx('RoyalBomb',layer(chip,1.44,.85),layer(fire,1.76,.78,.025),body(174,.23,.87),layer(crack(.15,33,11),1,.35))
+render_fx('Charge',layer(air,2.2,.82),layer(snap,1.6,.47,.048),body(189,.13,.51,.07))
+render_fx('Plate',layer(clink,1.32,.65),layer(chip,1.5,.71),body(246,.16,.32))
+render_fx('FirstSlash',layer(wind,1.29,.9),layer(blade,1.13,.76,.105),
+          layer(clink,.89,.65,.123),body(188,.21,.46,.111))
+render_fx('FrozenSlash',layer(ice,1.31,.59),layer(glass,1.13,.61,.05),layer(ice,1.8,.4,.135),layer(air,1.31,.27))
+render_fx('Drink4',layer(pop,1.13),layer(glass,1.23,.35),layer(crack(.22,26,42),1,.83,.079),
+          body(864,.151,.37,.075),layer(crack(.18,37,43),1,.64,.174),body(523,.09,.26,.17))
+render_fx('Drink7',layer(pop,1.13),layer(growl,1.31,.58,.074),layer(glass,1.37,.36),body(148,.2,.44,.073,-.32))
+render_fx('Drink8',layer(pop,1.13),layer(glass,1.23,.35),layer(ice,1.17,.54,.082),layer(ice,1.44,.47,.241))
 (work/'Manifest.sha256').write_text('\n'.join(manifest)+'\n')
 print('Total',len(manifest))

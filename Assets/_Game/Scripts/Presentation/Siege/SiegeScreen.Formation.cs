@@ -11,6 +11,7 @@ namespace PokerDungeon.Presentation.Siege
         private const int NoPointer=int.MinValue;
         private RectTransform _formationFloor, _resetArmy;
         private Image _dragFigure, _dropShadow;
+        private SiegeHudInlay _landingMark;
         private CanvasGroup _heldActor;
         private int _dragPointer=NoPointer, _picked=-1;
         private bool DraggingArmy => _dragPointer!=NoPointer;
@@ -107,7 +108,8 @@ namespace PokerDungeon.Presentation.Siege
         private void ZoneEdge(Vector2 a,Vector2 b)
         {
             var middle=(a+b)*.5f;
-            var edge=Pic(_formationFloor,null,middle.x,middle.y,(a-b).magnitude,2,"#F2CB83AA");
+            var edge=Node(_formationFloor,"ZoneEdge",middle.x,middle.y,(a-b).magnitude,4);
+            SiegeHudInlay.Attach(edge,SiegeHudInlay.Part.Boundary);
             edge.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(a.y-b.y,b.x-a.x)*Mathf.Rad2Deg);
         }
 
@@ -125,6 +127,8 @@ namespace PokerDungeon.Presentation.Siege
                 ZoneEdge(d,a);
                 _dropShadow=Pic(_formationFloor,null,0,0,56,16).GetComponent<Image>();
                 _dropShadow.sprite=Footprint();
+                _landingMark=SiegeHudInlay.Attach(Node(_dropShadow.rectTransform,"FootMarker",28,8,82,18),
+                    SiegeHudInlay.Part.Landing);
                 _dragFigure=Pic(_formationFloor,null,0,0,1,1).GetComponent<Image>();
                 _dragFigure.name="HeldUnit";
                 _dragFigure.rectTransform.pivot=new Vector2(.5f,0);
@@ -193,6 +197,7 @@ namespace PokerDungeon.Presentation.Siege
             else if (Practice && _practiceWarning && _practiceWarning.gameObject.activeSelf)
                 exposed=PreviewPracticeDrop(valid,world.y);
             _dropShadow.color=!valid || exposed ? Ink("#F65045") : Ink("#FFDC89C4");
+            _landingMark.MarkLanding(!valid || exposed);
             UpdateHeldPose(held);
             _dragFigure.color=valid ? Color.white : Ink("#FF968BCC");
         }
@@ -204,6 +209,7 @@ namespace PokerDungeon.Presentation.Siege
             CloseFormation();
             if (!CanPlace || !DropPoint(FieldPoint(e.position),out var world)) return;
             if (!_run.PlaceUnit(id,world.x,world.y)) return;
+            SaveProgress();
             Fx("Place", .14f);
             SyncUnits();
             _resetArmy.gameObject.SetActive(true);
@@ -212,6 +218,7 @@ namespace PokerDungeon.Presentation.Siege
         private void RestoreFormation()
         {
             if (!CanPlace || DraggingArmy || !_run.ResetFormation()) return;
+            SaveProgress();
             if (Practice) _skipMove=false;
             Fx("Place", .14f);
             SyncUnits();
@@ -220,7 +227,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) InterruptTouches();
+            if (!focused) { InterruptTouches(); SaveProgress(); }
             TraceState(focused ? "focus" : "blur");
         }
     }

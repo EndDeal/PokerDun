@@ -102,8 +102,10 @@ namespace PokerDungeon.Tests.PlayMode
         [UnityTest]
         public IEnumerator LanceAtThirty() => CheckBoss(678, 30, "lance", "심판의 창");
 
+        // At 91% Normal HP and attack, seed 9 loses on wave 41. Seed 14 preserves its previous
+        // wave 50 target (204, 81), radii (38, 38, 52) and six impacts before victory.
         [UnityTest]
-        public IEnumerator ThreeSunHitsAtFifty() => CheckBoss(9, 50, "sun", "태양 삼연참");
+        public IEnumerator ThreeSunHitsAtFifty() => CheckBoss(14, 50, "sun", "태양 삼연참");
 
         [UnityTest]
         public IEnumerator FrostSlotDelaysThirdSunHitWithoutDuplicatingDamage()
@@ -162,6 +164,7 @@ namespace PokerDungeon.Tests.PlayMode
             Refresh();
             Assert.That(CheckWarning(run, skill), Is.EqualTo(width).Within(.1f));
             Assert.That(Read<Image>("_castBar").color, Is.Not.EqualTo(normal));
+            yield return Capture("Sun50-Frozen");
             for (int i = 0; i < 240 && run.FrostSecondsLeft > 0; i++)
             {
                 Step(run);
@@ -308,6 +311,7 @@ namespace PokerDungeon.Tests.PlayMode
                     yield return Capture(kind == "lance" ? "Lance30" : "Sun50");
                     yield return PauseAndResume(run, skill, width);
                 }
+                if (hit == 1) yield return Capture("Sun50-Second");
                 if (hit == 2) yield return Capture("Sun50-Finish");
                 for (int i = 0; i < 240 && impacts.Count == hit; i++) Step(run);
                 Assert.That(impacts, Has.Count.EqualTo(hit + 1), skill);
@@ -387,6 +391,13 @@ namespace PokerDungeon.Tests.PlayMode
             var sign = Sign;
             Assert.That(sign, Is.Not.Null);
             var title = sign.GetComponentsInChildren<TMP_Text>().Single(t => t.text.Contains(skill));
+            Assert.That(sign.Find("EnemyTag").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("적군"));
+            var state = sign.Find("CastState").GetComponent<TMP_Text>();
+            state.ForceMeshUpdate();
+            Assert.That(state.isTextOverflowing || state.isTextTruncated, Is.False, state.text);
+            string expected = run.FrostSecondsLeft > 0 ? "시전 정지" : run.BossTelegraph == "lance" ? "직선 관통" :
+                run.BossHit == 2 ? "범위 확대" : $"{run.BossHit + 1}타";
+            Assert.That(state.text, Is.EqualTo(expected));
             title.ForceMeshUpdate();
             Assert.That(title.isActiveAndEnabled, Is.True);
             Assert.That(title.isTextOverflowing || title.isTextTruncated, Is.False, skill);

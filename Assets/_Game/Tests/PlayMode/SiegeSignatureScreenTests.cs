@@ -125,17 +125,22 @@ namespace PokerDungeon.Tests.PlayMode
                 foreach (var flash in flashes)
                 {
                     Assert.That(flash.raycastTarget,Is.False);
-                    typeof(SiegeFlash).GetField("_time",Private).SetValue(flash,.105f);
-                    flash.SetVerticesDirty();
                     using var mesh=new VertexHelper();
-                    typeof(SiegeFlash).GetMethod("OnPopulateMesh",Private,null,new[]{typeof(VertexHelper)},null)
-                        .Invoke(flash,new object[]{mesh});
-                    Assert.That(mesh.currentVertCount,Is.InRange(12,600),key);
+                    var draw=typeof(SiegeFlash).GetMethod("OnPopulateMesh",Private,null,new[]{typeof(VertexHelper)},null);
+                    foreach(float elapsed in new[]{.016f,.22f,.34f,.105f})
+                    {
+                        typeof(SiegeFlash).GetField("_time",Private).SetValue(flash,elapsed);
+                        draw.Invoke(flash,new object[]{mesh});
+                        Assert.That(mesh.currentVertCount,Is.InRange(12,600),key+" at "+elapsed);
+                    }
+                    flash.SetVerticesDirty();
                 }
                 var tag=_canvas.GetComponentsInChildren<TMP_Text>().Single(label=>label.name=="SignatureName");
                 tag.ForceMeshUpdate();
                 Assert.That(tag.text,Is.EqualTo(names[i]),key);
                 Assert.That(tag.isTextOverflowing,Is.False,key);
+                Assert.That(tag.transform.parent.GetComponent<SiegeCombatTrim>(),Is.Not.Null,key);
+                Assert.That(tag.transform.parent.Find("AllyTag").GetComponentInChildren<TMP_Text>().text,Is.EqualTo("아군"),key);
                 Assert.That(tag.transform.parent.GetComponentsInChildren<Graphic>().All(g=>!g.raycastTarget),Is.True);
                 Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(label=>label.text=="화염 숨결"),Is.False);
                 _screen.enabled=false;
@@ -156,6 +161,43 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(Vector2.Distance(Read<Vector2>(splash,"_b"),Center(first)),Is.LessThan(.1f),key);
                 _screen.enabled=false;
                 yield return null;
+                _screen.enabled=true;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator InvaderProjectilesReadFromTheirActualCasterAndTarget()
+        {
+            foreach (string key in new[]{"mage","bomber"})
+            {
+                var run=Fixture();
+                var ally=Spawn(run,"h8",171,77,3700);
+                var caster=Spawn(run,key,243,78,3500);
+                Invoke("Redraw");
+                Strike(run,caster,ally);
+                Invoke("Animate");
+                var missile=_canvas.GetComponentsInChildren<SiegeFlash>().Single();
+                string kind=key=="mage" ? "royalBolt" : "royalBomb";
+                Assert.That(Read<string>(missile,"_kind"),Is.EqualTo(kind));
+                Assert.That(Vector2.Distance(Read<Vector2>(missile,"_a"),Center(caster)),Is.LessThan(.1f));
+                Assert.That(Vector2.Distance(Read<Vector2>(missile,"_b"),Center(ally)),Is.LessThan(.1f));
+                Assert.That(missile.raycastTarget,Is.False);
+                var cast=_canvas.GetComponentsInChildren<RectTransform>().Single(t=>t.name=="EnemyCast");
+                Assert.That(cast.parent.name,Is.EqualTo("Invader-"+key));
+                Assert.That(cast.Find("EnemyTag").GetComponentInChildren<TMP_Text>().text,Is.EqualTo("적군"));
+                // Reproduce a rising damage number under the first projectile caption.
+                var effects=(RectTransform)typeof(SiegeScreen).GetField("_effects",Private).GetValue(_screen);
+                Vector2 center=effects.InverseTransformPoint(cast.position);
+                bool Blocked(Vector2 pos) => (bool)typeof(SiegeScreen).GetMethod("TextWouldOverlap",Private)
+                    .Invoke(_screen,new object[]{800+pos.x,450-pos.y,86f,false});
+                Assert.That(Blocked(center),Is.True,key);
+                Assert.That(Blocked(center+Vector2.down*85),Is.True,key+" rising number");
+                Assert.That(cast.GetComponentInChildren<TMP_Text>().text,Is.EqualTo(key=="mage" ? "마법탄" : "광역 폭발"));
+                Assert.That(cast.GetComponentsInChildren<Graphic>().All(g=>!g.raycastTarget),Is.True);
+                typeof(SiegeFlash).GetField("_time",Private).SetValue(missile,.08f);
+                missile.SetVerticesDirty();
+                _screen.enabled=false;
+                yield return Capture(kind);
                 _screen.enabled=true;
             }
         }

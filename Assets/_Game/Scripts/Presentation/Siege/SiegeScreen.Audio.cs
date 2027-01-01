@@ -20,6 +20,8 @@ namespace PokerDungeon.Presentation.Siege
         private int _hitIndex, _cardIndex, _accentIndex;
         private SiegeRun _audibleRun;
         private bool _rewardShown;
+        private int _heardEliteStrike;
+        private float _nextSignatureSound;
         private static readonly string[] Deals = { "Deal0", "Deal1", "Deal2" };
         private static readonly string[] Flips = { "Flip0", "Flip1", "Flip2" };
         private static readonly string[] Hits = { "Hit0", "Hit1", "Hit2" };
@@ -93,9 +95,22 @@ namespace PokerDungeon.Presentation.Siege
                 _audibleRun = _run;
                 _warning = null;
                 _rewardShown = false;
+                _heardEliteStrike = 0;
+                _nextSignatureSound = _nextCombatSound = 0;
                 _duckUntil = 0;
             }
             SelectMusic(Track());
+            // Observe the resolved strike once, independently of UI redraws and preview lanes.
+            int strike = _run?.Phase == "battle" ? _run.EliteStrikeState : 0;
+            if (strike != _heardEliteStrike)
+            {
+                _heardEliteStrike = strike;
+                if (strike != 0)
+                {
+                    Fx(strike > 0 ? "FirstSlash" : "FrozenSlash", strike > 0 ? .22f : .16f, true);
+                    Duck(.26f);
+                }
+            }
             if (_run != null)
             {
                 if (_run.EliteReward && !_rewardShown) Fx("Reward", .18f);
@@ -173,7 +188,11 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (!priority) gain = Mathf.Min(gain, .49f - used);
             if (gain < .025f) return;
-            if (priority) _nextCombatSound = Time.unscaledTime + .18f;
+            if (priority)
+            {
+                _nextCombatSound = Time.unscaledTime + .18f;
+                _nextSignatureSound = Mathf.Max(_nextSignatureSound, _nextCombatSound);
+            }
             var voice = _voices[free];
             _gain[free] = voice.volume = gain;
             voice.clip = clip;
@@ -209,6 +228,25 @@ namespace PokerDungeon.Presentation.Siege
                 CombatSound(Hits[_hitIndex++ % Hits.Length], .068f);
         }
 
+        private void SignatureAudio(string key)
+        {
+            // One distinctive first attack can rise above ordinary hits. Simultaneous
+            // signatures share a cooldown and cannot take a reserved boss voice.
+            if (!_sound || Time.unscaledTime < _nextSignatureSound) return;
+            string effect = key switch
+            {
+                "h7" => "Fang", "h8" => "Arc", "h9" => "Roar",
+                "c7" => "Rime", "c8" => "Siphon", "c9" => "Mend",
+                "d7" => "Quake", "d8" => "Lava", "d9" => "Blessing",
+                "s7" => "Inferno", "s8" => "Rift", "s9" => "Brand",
+                _ => null
+            };
+            if (effect == null) return;
+            _nextSignatureSound = Time.unscaledTime + .28f;
+            _nextCombatSound = Time.unscaledTime + .19f;
+            Fx(effect, key is "c7" or "s8" ? .104f : .14f);
+        }
+
         private void SkillAudio(string kind)
         {
             if (Time.unscaledTime < _nextCombatSound) return;
@@ -216,10 +254,18 @@ namespace PokerDungeon.Presentation.Siege
             {
                 "crit" => _accentIndex++ % 2 == 0 ? "Crit" : "CritAlt",
                 "combo" => "Combo", "revive" => "Revive", "breath" => "Breath",
+                "royalBolt" => "RoyalBolt", "royalBomb" => "RoyalBomb",
+                "charge" => "Charge", "plate" => "Plate",
                 "cleave" => "Cleave", "bolt" => "Bolt", "area" => "Area", _ => null
             };
             if (effect == null) return;
-            CombatSound(effect, kind is "bolt" or "area" ? .055f : .12f);
+            float gain = kind switch
+            {
+                "bolt" or "area" or "royalBolt" => .055f,
+                "royalBomb" or "charge" or "plate" => .074f,
+                _ => .12f
+            };
+            CombatSound(effect, gain);
         }
 
         private void SummonAudio(Actor actor)

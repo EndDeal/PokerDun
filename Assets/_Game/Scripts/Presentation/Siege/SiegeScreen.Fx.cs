@@ -17,6 +17,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (_wired==null) return;
             _wired.Cue-=ShowCue;
+            _wired.RelicTriggered-=CountHonorRelic;
             _wired.RelicTriggered-=QueueRelic;
         }
 

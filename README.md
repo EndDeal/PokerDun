@@ -1,24 +1,69 @@
 <p align="center">
-  <img src="Assets/_Game/Brand/PokerDun.png" width="112" alt="찢어진 포커 카드 사이로 보이는 마왕의 눈">
-</p>
-<h1 align="center">POKER DUNGEON</h1>
-<p align="center">다섯 장을 펼쳐 군단을 소환하고, 마왕성의 마지막 밤까지 버티세요.</p>
-<p align="center"><b>Unity 6000.6.11f1　 /　 URP 2D　 /　 C#　 /　 50라운드</b></p>
-
-<p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v18/PokerDun-Android-v18.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/android-v18/Docs/Brand/Download-Android.svg" width="324" alt="Android APK 다운로드"></a>
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Windows-v17.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/d392f0d6a8601d984fbe45667dc26131a519f56c/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP 다운로드"></a>
+  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Siege.svg" width="100%" alt="포커던전 · POKER DUNGEON">
 </p>
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v18/PokerDun-Android-v18.apk">v18 APK 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/android-v17/PokerDun-Windows-v17.zip">v17 Windows ZIP 직접 받기</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/android-v18">v18 업데이트 안내</a>
+  <b>포커로 군단을 소환하는 50라운드 디펜스</b>
 </p>
 
-- **Android**　Android 8.0 이상, ARM64, OpenGL ES 3.1 이상을 지원하는 기기에서 APK를 열어 설치하세요. 도감과 전적을 유지하려면 기존 앱을 지우지 않고 업데이트하세요.
-- **Windows 64비트**　ZIP 파일을 모두 압축 해제한 뒤 폴더 안에서 `PokerDun.exe`를 실행하세요. `PokerDun_Data` 폴더와 함께 두세요.
+<p align="center">
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Android-v21.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Download-Android.svg" width="324" alt="Android APK 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Windows-v21.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP 다운로드"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Android-v21.apk">Android v21</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Windows-v21.zip">Windows v21</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/v21">업데이트 내역</a>
+</p>
 
-**모바일 v18**　족보를 확인한 뒤 **넘기기**를 누르면 정비할 수 있습니다. 배치를 마치면 같은 자리에 나타난 **전투 시작**을 누르세요. Windows는 v17 그대로입니다.
+## “K 한 장만 더. 아, 5도 된다.”
 
-## 한 판의 흐름
+![두 번째 라운드에 K 스페이드, 5 클로버, 5 하트, K 클로버가 나왔다. 마지막 한 장은 아직 뒷면이다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/LastCard.png)
+
+지금은 투페어. 이대로면 흡혈박쥐 한 마리와 해골 창병 한 마리가 나와요. 마지막 한 장이 K나 5면 풀하우스인데…
+
+<details>
+<summary><b>마지막 카드 뒤집기</b></summary>
+
+![마지막 한 장은 하트 K. 킹 세 장과 5 두 장으로 완성한 풀하우스](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/FullHouse.svg)
+
+### K♥　풀하우스!
+
+흡혈박쥐와 해골 창병 대신 **마장군과 리치**가 나왔어요. K 세 장 중 맨 왼쪽은 ♠라서 악마, 5 두 장 중 맨 왼쪽은 ♣라서 언데드예요. 같은 풀하우스라도 문양이 바뀌면 다른 녀석들이 나와요.
+
+</details>
+
+## “돈은 되는데 하나만 판다고?”
+
+![5라운드 보부상. 밤의 날개 33, 고독한 가면 45, 영혼의 촛불 40마력.](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Market.png)
+
+가진 마력은 140. 셋 다 사고도 22가 남는데, 고양이 보부상은 만날 때마다 유물을 딱 하나만 팔아요.
+
+- **밤의 날개**를 사면 검은 카드가 세 장 이상 나올 때 흡혈박쥐가 한 마리 더 와요. 이번엔 45마력짜리를 33에 살 수 있어요.
+- **고독한 가면**을 쓰면 패에 빠진 문양 하나당 아군 공격력이 20%씩 올라요. 플러시가 뜨면 공격력도 60% 오르는 셈이죠.
+- **영혼의 촛불**은 아군이 두 마리씩 쓰러질 때마다 남은 아군의 체력을 25%씩 채워 줘요.
+
+셋 다 영 안 당기면 20마력을 내고 한 번 더 뽑을 수도 있어요.
+
+## “거기 서 있으면 다 맞아!”
+
+![40라운드 성왕 아르덴의 선제 검기. 붉은 십자가 한가운데에 아군이 몰려 있다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Cross.png)
+
+10라운드에선 가운데 한 줄만 비우면 됐어요. 40라운드에 다시 만난 성왕은 앞줄까지 십자로 그어 버려요. 그동안 모은 아군은 벌써 39마리. **전투 시작**을 누르기 전에 빨간 띠 위에 선 아군부터 빈자리로 옮겨 주세요.
+
+살아남은 아군은 다음 라운드에도 함께 싸워요. **체력이 1 남은 해골 기사는 다음 라운드에도 체력이 1이에요.** 마력 30을 써서 다 같이 치료할지, 다음 상점까지 한 번 더 버틸지도 정해야 해요.
+
+![성벽 위 난전에서 유물 효과가 발동한 모습](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Battle.png)
+
+아군이 전멸하면 거기까지예요. 50라운드의 태양 황제를 쓰러뜨리면 다음 난이도가 열려요.
+
+## 첫 판을 시작하려면
+
+- **Android**　APK를 열어 설치하세요. 이미 플레이했다면 기존 앱을 지우지 말고 업데이트해야 도감과 전적이 남아요. Android 8.0 이상, ARM64, OpenGL ES 3.1 이상이 필요합니다.
+- **Windows 64비트**　ZIP을 전부 풀고 폴더 안에서 `PokerDun.exe`를 실행하세요. `PokerDun_Data`와 나머지 파일도 같은 폴더에 두세요.
+
+처음엔 고양이 보부상이 카드 뽑는 법부터 유물 사는 법까지 알려 줘요. 족보를 몰라도 괜찮아요. 카드를 뒤집을 때마다 누가 나올지 바로 보여 주거든요.
+
+**나중에 이어서 하려면** 설정에서 **저장하고 타이틀로**를 누르세요. 전투 도중에 나갔다면 다음에 **이어하기**를 눌렀을 때 잠시 멈춘 채로 기다려요.
+
+## 조작법과 게임 규칙
 
 **연습 전투**　처음에는 스페이드 다섯 장으로 로열 플러시를 완성합니다. 심연의 군주를 강화하고 붉은 띠를 피해 배치하세요. 수호 물약을 예약하고 성왕을 쓰러뜨리면 고양이 보부상이 유물 구매와 물약 거래를 안내합니다. 연습은 타이틀에서 다시 할 수 있습니다.
 
@@ -30,7 +75,7 @@
 
 **아군이 전멸하면 패배합니다.** 흑철 닻은 전투마다 한 번, 처음 쓰러질 아군을 체력 1로 살립니다. 불사조 깃털이 있으면 한 판에 한 번 전멸한 라운드의 정비로 돌아갑니다. 배치와 물약을 바꿔 다시 싸우세요.
 
-**한 판을 마치면**　50라운드에서 승리하면 다음 난이도가 열립니다. 타이틀의 전적에서 최근 50판의 결과와 몬스터별로 주고받은 피해, 막은 피해를 확인하세요. 연습은 기록에 포함되지 않습니다.
+**결산**　가장 큰 피해를 준 아군, 가장 많이 맞고 막은 아군과 자주 발동한 유물을 보여 줍니다. 도감에는 업적 12개와 다음 유물의 해금 조건이 남습니다. 타이틀의 전적에서 최근 50판의 결과와 몬스터별로 주고받은 피해, 막은 피해를 확인하세요. 연습은 기록에 포함되지 않습니다.
 
 | 라운드 | 침입자 | 주의할 기술 |
 | --- | --- | --- |

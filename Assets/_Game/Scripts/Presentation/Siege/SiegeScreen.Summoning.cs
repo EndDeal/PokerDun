@@ -200,8 +200,9 @@ namespace PokerDungeon.Presentation.Siege
                 float x=center+(i-(groups.Length-1)*.5f)*202;
                 int grade=UnitGrade(key);
                 string color=GradeColors[grade];
-                Halo(roster,x,68,188,114,color+"80");
-                float side=Mathf.Clamp(FrameSize(key)*1.18f,86,110);
+                Halo(roster,x,65,182,105,color+"70");
+                SiegeInlay.Place(roster,SiegeInlay.Motif.Summon,x,102,158,74,Ink(color));
+                float side=Mathf.Clamp(FrameSize(key)*1.32f,92,121);
                 var portrait=Pic(roster,null,x,105-side/2,side,side).GetComponent<Image>();
                 portrait.name="Preview_"+key;
                 var idle=Strip("Idle/"+key);

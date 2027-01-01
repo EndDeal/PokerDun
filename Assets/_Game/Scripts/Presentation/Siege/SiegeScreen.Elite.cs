@@ -18,7 +18,9 @@ namespace PokerDungeon.Presentation.Siege
         private CanvasGroup _eliteFade, _impactFade;
         private readonly SiegeEliteLane[] _eliteSlashes=new SiegeEliteLane[2];
         private int _eliteCount=-1, _elitePlayed;
-        private readonly System.Collections.Generic.List<RectTransform> _riskMarkers=new();
+        private const float RiskFootOffset=18;
+        private float RiskGripSpan => _warningIsVolley ? FormationGrabLift+RiskFootOffset : 0;
+        private readonly System.Collections.Generic.List<SiegeCombatTrim> _riskMarkers=new();
         private float _eliteStart;
         private RectTransform _eliteSpeech;
         private TextMeshProUGUI _eliteTaunt;
@@ -213,6 +215,8 @@ namespace PokerDungeon.Presentation.Siege
             if (_warningIsVolley!=_run.VolleyActive)
             {
                 _warningIsVolley=_run.VolleyActive;
+                // Refit the pooled marks once per attack type, never on each drag sample.
+                foreach (var marker in _riskMarkers) marker.RiskMarker(RiskGripSpan);
                 _eliteCount=-1;
                 _eliteShielded=null;
             }
@@ -268,14 +272,15 @@ namespace PokerDungeon.Presentation.Siege
                 if (count==_riskMarkers.Count)
                 {
                     var marker=Node(_eliteNotice,"AtRisk",800,450,54,28);
-                    marker.gameObject.AddComponent<SiegeCombatTrim>().RiskMarker();
+                    var trim=marker.gameObject.AddComponent<SiegeCombatTrim>();
+                    trim.RiskMarker(RiskGripSpan);
                     marker.SetAsFirstSibling();
-                    _riskMarkers.Add(marker);
+                    _riskMarkers.Add(trim);
                 }
-                var pointer=_riskMarkers[count++];
+                var pointer=_riskMarkers[count++].rectTransform;
                 var feet=unit.Id==moving ? _dropShadow.rectTransform.anchoredPosition :
                     CanvasPoint(PreparationPoint(unit.X,unit.Y));
-                pointer.anchoredPosition=feet+Vector2.down*18;
+                pointer.anchoredPosition=feet+Vector2.up*(RiskGripSpan-RiskFootOffset);
                 if (!pointer.gameObject.activeSelf) pointer.gameObject.SetActive(true);
             }
             for (int i=count;i<_riskMarkers.Count;i++)

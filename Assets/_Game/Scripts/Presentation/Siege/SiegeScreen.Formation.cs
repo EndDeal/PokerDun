@@ -9,6 +9,7 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private const int NoPointer=int.MinValue;
+        private const float FormationGrabLift=20;
         private RectTransform _formationFloor, _resetArmy;
         private Image _dragFigure, _dropShadow;
         private SiegeHudInlay _landingMark;
@@ -100,6 +101,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             float size=a.Root.sizeDelta.x;
             var mark=Pic(a.Root,null,size*.5f-25,size+5,11,11,"#25142D");
+            a.Placement=mark;
             mark.name="Placed"+a.Unit.Id;
             mark.localRotation=Quaternion.Euler(0,0,45);
             Pic(mark,null,5.5f,5.5f,7,7,Gold);
@@ -162,7 +164,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (!CanPlace || DraggingArmy || ShowingHand || !_actorById.TryGetValue(id,out var actor)) return;
             // A tall neighbour can cover a shorter ally. Prefer the nearest lower body in a crowd.
-            var point=FieldPoint(e.pressPosition)+Vector2.up*20;
+            var point=FieldPoint(e.pressPosition)+Vector2.up*FormationGrabLift;
             float best=26*26;
             foreach (var candidate in _actors)
             {
@@ -229,7 +231,12 @@ namespace PokerDungeon.Presentation.Siege
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) { InterruptTouches(); SaveProgress(); }
+            if (focused) _savedOnPause=false;
+            else
+            {
+                InterruptTouches();
+                if (!_savedOnPause) SaveProgress();
+            }
             TraceState(focused ? "focus" : "blur");
         }
     }

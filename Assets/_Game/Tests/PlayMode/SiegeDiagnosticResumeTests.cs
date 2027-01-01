@@ -54,6 +54,46 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [Test]
+        public void PauseThenBlurKeepsThePreviousBackupAndFocusLossAloneStillSaves()
+        {
+            Call("FinishProgressWrite");
+            string path=Path.Combine(_folder,"checkpoint.dat");
+            byte[] previous=File.ReadAllBytes(path);
+            Set("_speed",2);
+            Call("OnApplicationPause",true);
+            byte[] current=File.ReadAllBytes(path);
+            Assert.That(current,Is.Not.EqualTo(previous));
+            Call("OnApplicationFocus",false);
+            Assert.That(Field("_progressWrite").GetValue(_screen),Is.Null);
+            Assert.That(File.ReadAllBytes(path+".bak"),Is.EqualTo(previous));
+            Call("OnApplicationPause",false);
+            Set("_speed",1);
+            Call("OnApplicationFocus",false);
+            Assert.That(Field("_progressWrite").GetValue(_screen),Is.Not.Null);
+            Call("FinishProgressWrite");
+            Assert.That(File.ReadAllBytes(path),Is.EqualTo(previous));
+            Assert.That(File.ReadAllBytes(path+".bak"),Is.EqualTo(current));
+        }
+
+        [Test]
+        public void FailedPauseRetriesOnBlur()
+        {
+            Call("FinishProgressWrite");
+            string temp=Path.Combine(_folder,"checkpoint.dat.tmp");
+            Directory.CreateDirectory(temp);
+            try
+            {
+                Call("OnApplicationPause",true);
+                Assert.That(Field("_progressFailed").GetValue(_screen),Is.True);
+            }
+            finally { Directory.Delete(temp); }
+            Call("OnApplicationFocus",false);
+            Assert.That(Field("_progressWrite").GetValue(_screen),Is.Not.Null);
+            Call("FinishProgressWrite");
+            Assert.That(Field("_progressFailed").GetValue(_screen),Is.False);
+        }
+
+        [Test]
         public void InputSaveAndResumeAreDistinctEvents()
         {
             var card = _host.GetComponentsInChildren<Button>().Single(b => b.name == "Relic0");

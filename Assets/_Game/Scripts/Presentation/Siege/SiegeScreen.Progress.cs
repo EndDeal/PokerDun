@@ -64,6 +64,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void SaveProgress(bool newGame = false)
         {
+            _savedOnPause=false;
             if (!CanSuspend) return;
             try
             {
@@ -72,6 +73,8 @@ namespace PokerDungeon.Presentation.Siege
             }
             catch (Exception error)
             {
+                // A previous successful write cannot acknowledge a failed new capture.
+                FinishProgressWrite();
                 _progressFailed = true;
                 TraceState("continue-capture " + error.GetType().Name);
                 Debug.LogWarning("[Siege] 진행 기록을 만들 수 없습니다. " + error.GetType().Name, this);

@@ -22,7 +22,7 @@ namespace PokerDungeon.Presentation.Siege
         private sealed class Actor
         {
             public SiegeUnit Unit;
-            public RectTransform Root, Track, Aura;
+            public RectTransform Root, Track, Aura, Placement;
             public SiegeLifeBar Bar;
             public float HitUntil, HitStrength;
             public Vector2 Point, BarPoint, GroundPoint;
@@ -334,11 +334,47 @@ namespace PokerDungeon.Presentation.Siege
             return aura;
         }
 
+        // The prepare -> fight transition normally keeps the same roster. Only take
+        // this path once, and fall back to a full rebuild on any change or redraw retry.
+        private bool _startingBattle;
+        private bool ReusePreparedArmy()
+        {
+            if (_run.Phase!="battle" || _formationWave!=_run.Wave || !_tracks ||
+                _actors.Count==0 || _actors.Count!=_run.Units.Count || _flashes.Count!=0) return false;
+            foreach (var u in _run.Units)
+                if (u.Hp<=0 || !_actorById.TryGetValue(u.Id,out var a) || a.Unit!=u ||
+                    !a.Root || !a.Track || !a.HitArea || !a.Bar) return false;
+            foreach (var a in _actors)
+            {
+                if (a.HitArea.TryGetComponent<SiegeFormationInput>(out var drag))
+                {
+                    drag.enabled=false;
+                    Destroy(drag);
+                }
+                if (a.Placement)
+                {
+                    a.Placement.gameObject.SetActive(false);
+                    Destroy(a.Placement.gameObject);
+                    a.Placement=null;
+                }
+                a.Health=a.Unit.Hp;
+                a.TrackFade.alpha=1;
+            }
+            _formationDirty=true;
+            Animate();
+            return true;
+        }
+
         private void SyncUnits()
         {
             // A formation reset can replace the field while a hand is still arriving.
             // Release the references before Clear schedules their destruction.
             EndSummon();
+            if (_startingBattle)
+            {
+                _startingBattle=false;
+                if (ReusePreparedArmy()) return;
+            }
             // A pause or a settings overlay rebuilds the canvas, but must not restart a stride.
             if (_run.Phase=="battle")
                 foreach (var actor in _actors) _redrawActors[actor.Unit]=actor;
@@ -505,68 +541,110 @@ namespace PokerDungeon.Presentation.Siege
                 $"<size=94%>{rarity}{special}</size>{detail}";
         }
 
-        // Separate overlapping sprites in screen space only. Combat still uses each unit's original X and Y.
+        // Compact, actor-ordered working set. Resolve pushes immediately in the original
+        // order, including when one push moves a unit into the next pair's footprint.
+        private struct FootPoint
+        {
+            public float X, Y;
+            public bool Ally;
+        }
+        private FootPoint[] _feet = new FootPoint[128];
+        private int[] _trackNext = new int[128];
+        // Horizontal bands are a broad phase only. The exact 44 by 9 overlap check
+        // and alternating vertical search still choose the first valid position.
+        private readonly int[] _trackHeads = new int[38];
+
         private void ProjectFormation()
         {
+            if (_actors.Count > _feet.Length)
+            {
+                int capacity=Mathf.NextPowerOfTwo(_actors.Count);
+                _feet=new FootPoint[capacity];
+                _trackNext=new int[capacity];
+            }
+            System.Array.Clear(_trackHeads,0,_trackHeads.Length);
+            int count=0;
+            var points=_feet;
             foreach(var a in _actors)
-                a.Point=a.GroundPoint=PreparationPoint(a.Unit.X,a.Unit.Y);
-            // At battle start, keep even a tightly packed formation on its exact marks.
-            // Ease in visual separation only as simulation time advances, never on a redraw.
+            {
+                var u=a.Unit;
+                var p=PreparationPoint(u.X,u.Y);
+                a.Point=a.GroundPoint=p;
+                if (u.Hp>0) points[count++]=new FootPoint { X=p.x,Y=p.y,Ally=u.Ally };
+            }
             if (_run.Phase!="battle") return;
             float spread=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.06f,.42f,_clock-_formationClock));
             if (spread<=0) return;
             for(int pass=0;pass<5;pass++)
             {
                 bool moved=false;
-                for(int i=0;i<_actors.Count;i++)
+                for(int i=1;i<count;i++)
                 {
-                    var a=_actors[i];
-                    if(a.Unit.Hp<=0) continue;
+                    ref var a=ref points[i];
                     for(int j=0;j<i;j++)
                     {
-                        var b=_actors[j];
-                        if(b.Unit.Hp<=0) continue;
-                        // Opponents can close for melee without sharing the same footprint.
-                        bool sameSide=a.Unit.Ally==b.Unit.Ally;
-                        Vector2 delta=a.Point-b.Point;
-                        float dx=(sameSide ? 63 : 42)-Mathf.Abs(delta.x);
-                        float dy=(sameSide ? 64 : 50)-Mathf.Abs(delta.y);
-                        if(dx<=0 || dy<=0) continue;
-                        Vector2 push=dx<dy ? Vector2.right*(Mathf.Sign(delta.x)*dx*.5f) :
-                            Vector2.up*(Mathf.Sign(delta.y)*dy*.5f);
+                        ref var b=ref points[j];
+                        float x=a.X-b.X;
+                        if(x<=-63 || x>=63) continue;
+                        bool sameSide=a.Ally==b.Ally;
+                        float dx=(sameSide ? 63f : 42f)-Mathf.Abs(x);
+                        if(dx<=0) continue;
+                        float y=a.Y-b.Y;
+                        float dy=(sameSide ? 64f : 50f)-Mathf.Abs(y);
+                        if(dy<=0) continue;
                         moved=true;
-                        a.Point+=push;
-                        b.Point-=push;
+                        if(dx<dy)
+                        {
+                            float push=Mathf.Sign(x)*dx*.5f;
+                            a.X+=push;
+                            b.X-=push;
+                        }
+                        else
+                        {
+                            float push=Mathf.Sign(y)*dy*.5f;
+                            a.Y+=push;
+                            b.Y-=push;
+                        }
                     }
                 }
                 if (!moved) break;
             }
+            int active=0;
             foreach(var a in _actors)
             {
+                if(a.Unit.Hp>0)
+                {
+                    ref var p=ref points[active++];
+                    a.Point=new Vector2(p.X,p.Y);
+                }
                 a.Point.x=Mathf.Clamp(a.Point.x,160,1510);
                 a.Point.y=Mathf.Clamp(a.Point.y,PreparationTop-a.Point.x*.064f,755-CourtLift-a.Point.x*.073f);
                 if (spread<1) a.Point=Vector2.LerpUnclamped(a.GroundPoint,a.Point,spread);
             }
         }
 
+        private bool TrackBlocked(int column,Vector2 anchor)
+        {
+            for(int bin=column-1;bin<=column+1;bin++)
+                for(int entry=_trackHeads[bin];entry!=0;entry=_trackNext[entry-1])
+                {
+                    var other=_actors[entry-1].BarPoint;
+                    if(Mathf.Abs(other.x-anchor.x)<44 && Mathf.Abs(other.y-anchor.y)<9) return true;
+                }
+            return false;
+        }
+
         private Vector2 PlaceTrack(int order,Vector2 anchor)
         {
-            // Recheck earlier neighbours after each move. A single pass can push a bar onto a third unit.
+            // 48 exceeds the bar width, so only this column and its neighbours can touch.
+            int column=Mathf.Clamp((int)((anchor.x+800)/48f)+1,1,_trackHeads.Length-2);
             float original=anchor.y;
-            for(int attempt=0;attempt<order;attempt++)
-            {
-                bool clear=true;
-                for(int j=0;j<order;j++)
-                {
-                    var other=_actors[j];
-                    if(other.Unit.Hp<=0) continue;
-                    Vector2 gap=other.BarPoint-anchor;
-                    if(Mathf.Abs(gap.x)>=44 || Mathf.Abs(gap.y)>=9) continue;
-                    clear=false;
-                    break;
-                }
-                if(clear) break;
+            for(int attempt=0;attempt<order && TrackBlocked(column,anchor);attempt++)
                 anchor.y=original+(attempt%2==0 ? -10 : 10)*(1+attempt/2);
+            if (_actors[order].Unit.Hp>0)
+            {
+                _trackNext[order]=_trackHeads[column];
+                _trackHeads[column]=order+1;
             }
             return anchor;
         }

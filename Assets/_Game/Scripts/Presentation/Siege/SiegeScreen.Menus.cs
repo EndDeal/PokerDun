@@ -103,7 +103,9 @@ namespace PokerDungeon.Presentation.Siege
             {
                 try
                 {
+                    double started=Time.realtimeSinceStartupAsDouble;
                     DrawAndLayout();
+                    TraceSlowOperation("redraw",started);
                     Presented();
                     return;
                 }

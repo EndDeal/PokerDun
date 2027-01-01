@@ -1,5 +1,9 @@
 # PokerDun · 찢어진 카드
 
+## v24 후열 사격
+
+[배치 전](Volley45.png)과 [배치 후](Volley45Clear.png)는 같은 45라운드의 Android 시험판 화면입니다. 아군 96마리와 마력 19는 유지한 채 후열 사격 위험을 19마리에서 0마리로 줄였습니다.
+
 ## v23 게임 소개
 
 [후열 사격](FirstShot.png), [마지막 전투](LastBattle.png), [업적 보상](AchievementWardrobe.png)은 마왕성 디펜스의 PC 플레이 화면입니다. 전투 시작 전의 예고와 다른 판의 전적은 서로 다른 장면입니다.

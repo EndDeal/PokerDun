@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [string]$EditorPath,
-    [string]$UnityCli = (Join-Path $env:LOCALAPPDATA 'Unity/bin/unity.exe')
+    [string]$UnityCli = (Join-Path $env:LOCALAPPDATA 'Unity/bin/unity.exe'),
+    [string]$UpdateFromApk
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,11 +47,33 @@ New-Item -ItemType File -Path (Join-Path $stage 'PokerDun.Android.preview') | Ou
 New-Item -ItemType Directory -Path (Join-Path $stage 'Output') | Out-Null
 $log = Join-Path $logDir 'Build.log'
 Write-Output "Unity $version / $stage / $log"
-& $UnityCli run $stage --editor-path $EditorPath --log-file $log --no-tail --non-interactive -- -nographics -buildTarget Android -executeMethod PokerDungeon.Editor.SiegeAndroid.Build
-if ($LASTEXITCODE -ne 0) { throw "Build failed. See $log" }
+# Keep this project's disposable QA profile out of Unity's debug signing path.
+$originalAndroidHome = $env:ANDROID_USER_HOME
+$qaProfile = Join-Path $root 'Builds/AndroidQA-1701/profile'
+$usingQaProfile = $originalAndroidHome -and
+    [IO.Path]::GetFullPath($originalAndroidHome).TrimEnd('\','/') -eq [IO.Path]::GetFullPath($qaProfile)
+try {
+    if ($usingQaProfile) { $env:ANDROID_USER_HOME = $null }
+    & $UnityCli run $stage --editor-path $EditorPath --log-file $log --no-tail --non-interactive -- -nographics -buildTarget Android -executeMethod PokerDungeon.Editor.SiegeAndroid.Build
+    if ($LASTEXITCODE -ne 0) { throw "Build failed. See $log" }
+}
+finally {
+    if ($usingQaProfile) { $env:ANDROID_USER_HOME = $originalAndroidHome }
+}
 $compiled = Join-Path $stage 'Output/PokerDun.apk'
 & $java -jar $signer verify --verbose --print-certs $compiled | Tee-Object (Join-Path $logDir 'Signature.txt')
 if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
+# For upgrades, check the prior signed APK before copying a candidate to Builds.
+if ($UpdateFromApk) {
+    $previousSignature = & $java -jar $signer verify --print-certs $UpdateFromApk
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify the previous APK' }
+    $pattern = '^Signer #\d+ certificate SHA-256 digest: '
+    $previousCerts = @($previousSignature | Where-Object { $_ -match $pattern })
+    $currentCerts = @(Get-Content -LiteralPath (Join-Path $logDir 'Signature.txt') | Where-Object { $_ -match $pattern })
+    if (!$previousCerts.Count -or !$currentCerts.Count -or (Compare-Object $previousCerts $currentCerts)) {
+        throw "APK signing certificate differs from the previous APK. Check the Unity signing profile. See $logDir"
+    }
+}
 $info = & $aapt dump badging $compiled
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read APK manifest' }
 $info | Set-Content -Encoding utf8 (Join-Path $logDir 'Badging.txt')

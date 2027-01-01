@@ -14,7 +14,8 @@ namespace PokerDungeon.Presentation.Siege
         private int _battleStart;
         private TextMeshProUGUI _income, _stage;
         private TextMeshProUGUI _survivorCount;
-        private int _shownSurvivors;
+        private int _shownSurvivors, _shownMana, _shownGain;
+        private bool _shownPause, _shownCrown;
         private readonly RectTransform[] _bars = new RectTransform[5];
         private readonly int[] _current = new int[5], _maximum = new int[5];
         private float _refreshAt;
@@ -225,6 +226,9 @@ namespace PokerDungeon.Presentation.Siege
             _survivorCount=Label(bar,"",126,35,216,48,26,"#A4F3D0");
             _survivorCount.name="Survivors";
             _shownSurvivors=-1;
+            _shownMana=_run.Mana;
+            _shownGain=0;
+            _shownPause=_shownCrown=false;
             Label(bar,Practice ? "연습 전투" : $"라운드  {_run.Wave:00} / {_data.Layouts.Length}",673,28,227,46,24,Gold,true);
             Label(bar,Practice ? "엘리트   성왕" : (_run.Wave%10==0 ? BossRole(_run.Wave)+"  " : "")+Waves[_run.Wave-1],935,28,276,44,24);
             WaveTarget(bar,800,28,516,_run.Wave);
@@ -291,7 +295,11 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (_refreshAt>Time.unscaledTime) return;
             _refreshAt=Time.unscaledTime+.08f;
-            _mana.text=_run.Mana.ToString();
+            if (_shownMana!=_run.Mana)
+            {
+                _shownMana=_run.Mana;
+                _mana.text=_shownMana.ToString();
+            }
             int living=_run.Survivors;
             if (_shownSurvivors!=living)
             {
@@ -301,8 +309,18 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Phase=="battle")
             {
                 UpdateInvaders();
-                _stage.text=_paused ? "일시 정지" : _run.CrownActive ? $"왕관    공격력 ×{_data.CrownAttack:0.#}" : "";
-                _income.text=_run.Mana>_battleStart ? $"+{_run.Mana-_battleStart}" : "";
+                if (_shownPause!=_paused || _shownCrown!=_run.CrownActive)
+                {
+                    _shownPause=_paused;
+                    _shownCrown=_run.CrownActive;
+                    _stage.text=_paused ? "일시 정지" : _shownCrown ? $"왕관    공격력 ×{_data.CrownAttack:0.#}" : "";
+                }
+                int gain=_run.Mana-_battleStart;
+                if (_shownGain!=gain)
+                {
+                    _shownGain=gain;
+                    _income.text=gain>0 ? $"+{gain}" : "";
+                }
                 return;
             }
             if (_run.Phase!="prepare") return;

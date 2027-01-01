@@ -57,9 +57,12 @@ namespace PokerDungeon.Presentation.Siege
         }
 
         private bool _returnPaused;
+        // Android can deliver a focus loss after the pause has already saved this state.
+        private bool _savedOnPause;
 
         private void OnApplicationPause(bool paused)
         {
+            _savedOnPause=false;
             TraceState(paused ? "pause" : "resume");
             if (!paused)
             {
@@ -74,9 +77,12 @@ namespace PokerDungeon.Presentation.Siege
                 _returnPaused = true;
             }
             InterruptTouches();
+            double started=Time.realtimeSinceStartupAsDouble;
             FlushProgress();
             FlushProfile();
+            _savedOnPause=CanSuspend && !_progressFailed;
             TraceState("pause-flushed");
+            TraceSlowOperation("pause-save",started);
         }
 
         private void InterruptTouches()

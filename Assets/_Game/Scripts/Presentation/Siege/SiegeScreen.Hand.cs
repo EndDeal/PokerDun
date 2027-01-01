@@ -181,7 +181,9 @@ namespace PokerDungeon.Presentation.Siege
                 ShowDrink(_slotEffects[slot],slot,.26f/consumed);
             }
             RecordDiscoveries();
-            Redraw();
+            _startingBattle=true;
+            try { Redraw(); }
+            finally { _startingBattle=false; }
         }
 
         private RectTransform TouchPanel(RectTransform tray)

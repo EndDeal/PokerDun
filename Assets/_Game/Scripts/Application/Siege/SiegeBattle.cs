@@ -246,8 +246,11 @@ namespace PokerDungeon.Application.Siege
         private static double StrikeRange(SiegeUnit unit, SiegeUnit target) =>
             Math.Max(unit.Stats.Range + (unit.Ally ? 10 : 3), 18 + (unit.Stats.Height + target.Stats.Height) * .205);
 
+        private const double MaxFriendlySpacing = 31;
+        private const double MaxSeparation = 23;
+
         private static double Spacing(SiegeUnit a, SiegeUnit b) =>
-            Math.Min(31, 18 + (a.Stats.Height + b.Stats.Height) * .16);
+            Math.Min(MaxFriendlySpacing, 18 + (a.Stats.Height + b.Stats.Height) * .16);
 
         private bool AllyInPath(SiegeUnit unit, SiegeUnit target)
         {
@@ -271,13 +274,16 @@ namespace PokerDungeon.Application.Siege
             bool meleeReady = unit.Front && unit.Stats.Range <= 40 && unit.Cooldown <= 0;
             double reachableScore = double.MaxValue, reachableDistance = 0;
             double distance = double.MaxValue, score = double.MaxValue, dx = 0, dy = 0;
-            foreach (var other in _units)
+            bool ally = unit.Ally;
+            double originX = unit.PosX, originY = unit.PosY;
+            for (int i = 0; i < _units.Count; i++)
             {
+                var other = _units[i];
                 if (other == unit || other.Hp <= 0 || other.SpawnDelay > 0) continue;
-                double x = other.PosX - unit.PosX, y = other.PosY - unit.PosY;
-                if (unit.Ally != other.Ally)
+                double x = other.PosX - originX, y = other.PosY - originY;
+                if (ally != other.Ally)
                 {
-                    if (guarding && !unit.Ally && !other.Front) continue;
+                    if (guarding && !ally && !other.Front) continue;
                     double d = Math.Sqrt(x * x + y * y * .7744);
                     double priority = d + Math.Abs(y) * .61 + Math.Min(4, other.Assigned) * 13
                         - (d <= unit.Stats.Range ? 12 : 0);
@@ -294,10 +300,12 @@ namespace PokerDungeon.Application.Siege
                 }
                 else
                 {
-                    if (Math.Abs(x) >= 32 || Math.Abs(y) >= 32) continue;
-                    double d = Math.Sqrt(x * x + y * y);
-                    if (d >= 32) continue;
+                    // Friendly repulsion is zero outside the pair's spacing.
+                    double squared = x * x + y * y;
+                    if (squared >= MaxFriendlySpacing * MaxFriendlySpacing) continue;
                     double space = Spacing(unit, other);
+                    if (squared > space * space) continue;
+                    double d = Math.Sqrt(squared);
                     double force = Math.Max(0, space - d) * 3.2 / (d == 0 ? 1 : d);
                     dx -= x * force;
                     dy -= y * force;
@@ -367,14 +375,15 @@ namespace PokerDungeon.Application.Siege
             for (int i = 0; i < _units.Count; i++)
             {
                 var u = _units[i];
+                double ux = u.PosX, uy = u.PosY;
                 for (int j = i + 1; j < _units.Count; j++)
                 {
                     var v = _units[j];
-                    double x = v.PosX - u.PosX, y = v.PosY - u.PosY;
-                    // The separation radius is capped at 23 for every pair.
-                    if (Math.Abs(x) >= 23 || Math.Abs(y) >= 23) continue;
-                    double d = Math.Sqrt(x * x + y * y);
-                    double space = Math.Min(23, 9 + (v.Stats.Height + u.Stats.Height) * .19);
+                    double x = v.PosX - ux, y = v.PosY - uy;
+                    double squared = x * x + y * y;
+                    if (squared >= MaxSeparation * MaxSeparation) continue;
+                    double d = Math.Sqrt(squared);
+                    double space = Math.Min(MaxSeparation, 9 + (v.Stats.Height + u.Stats.Height) * .19);
                     if (d >= space) continue;
                     double shift = (space - d) * .34 / (d == 0 ? 1 : d);
                     double a = x * shift, b = (d > 0 ? y : 1) * shift;
@@ -392,11 +401,13 @@ namespace PokerDungeon.Application.Siege
                         if (x > 0 && v.LastAttack >= 0 && AwaitingFirstStrike(u)) share = 0;
                         else if (x < 0 && u.LastAttack >= 0 && AwaitingFirstStrike(v)) share = 2;
                     }
-                    u.PosX = Clamp(u.PosX - a * share, 42, 460);
-                    u.PosY = Clamp(u.PosY - b * share, 10, 126);
+                    ux = Clamp(ux - a * share, 42, 460);
+                    uy = Clamp(uy - b * share, 10, 126);
                     v.PosX = Clamp(v.PosX + a * (2 - share), 42, 460);
                     v.PosY = Clamp(v.PosY + b * (2 - share), 10, 126);
                 }
+                u.PosX = ux;
+                u.PosY = uy;
             }
         }
     }

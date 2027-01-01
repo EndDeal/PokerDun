@@ -136,6 +136,14 @@ namespace PokerDungeon.Presentation.Siege
             return $"{source}/{_savedRun.Wave}/{phase}";
         }
 
+        // Measure synchronous work separately from the gap between foreground frames.
+        private void TraceSlowOperation(string operation,double started)
+        {
+            if (_diagnostics?.Available!=true) return;
+            double elapsed=Time.realtimeSinceStartupAsDouble-started;
+            if (elapsed>=.1) TraceState($"slow-{operation} ms={elapsed*1000:0}");
+        }
+
         private void TraceState(string action)
         {
             if (_diagnostics?.Available != true) return;

@@ -3027,6 +3027,132 @@ namespace PokerDungeon.Tests.PlayMode
             Capture("Wave28Repositioned", "일시정지");
         }
 
+        // Use a real checkpoint when collecting a late-wave profile, otherwise use the
+        // same reproducible 58-ally population as FormationCanSelectAllFiftyEightAllies.
+        [UnityTest]
+        public IEnumerator LateBattleProjectionAndTracks()
+        {
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            var type=typeof(SiegeScreen);
+            var args=System.Environment.GetCommandLineArgs();
+            int option=System.Array.IndexOf(args,"-siegeLateProfile");
+            SiegeRun run;
+            if(option>=0)
+            {
+                string json=Resources.Load<TextAsset>("SiegeBalance").text;
+                Assert.IsTrue(SiegeRun.TryRestoreProgress(json,File.ReadAllBytes(args[option+1]),out run));
+                Assert.AreEqual("prepare",run.Phase);
+            }
+            else
+            {
+                run=DenseFormation(1723935696,45,legacyEasy:83);
+                run.Reveal(-1);
+                Assert.AreEqual(58,run.Units.Count(u=>u.Ally));
+            }
+            var screen=CreateScreen("Late battle");
+            screen.enabled=false;
+            type.GetField("_coach",flags).SetValue(screen,false);
+            BindRun(screen,run);
+            System.Action Call(string method) => (System.Action)System.Delegate.CreateDelegate(
+                typeof(System.Action),screen,type.GetMethod(method,flags));
+            var project=Call("ProjectFormation");
+            var animate=Call("Animate");
+            var stats=Call("Stats");
+            var effects=Call("AdvanceEffects");
+            var begin=Call("BeginBattle");
+            var clock=type.GetField("_clock",flags);
+            // Some Unity Mono versions expose a byte counter but always return zero.
+            // Calibrate with a known allocation and count profiler events instead.
+            using var gc=new Unity.Profiling.ProfilerRecorder(Unity.Profiling.ProfilerCategory.Memory,
+                "GC.Alloc",4096,Unity.Profiling.ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+            gc.Start();
+            var probe=new byte[16384];
+            gc.Stop();
+            bool measured=gc.Count>0;
+            System.GC.KeepAlive(probe);
+            yield return null;
+            int wave=run.Wave;
+            var beforeFight=((IList)type.GetField("_actors",flags).GetValue(screen)).Cast<object>().ToArray();
+            if(option>=0) Capture("Late"+wave+"Ready","전투 시작");
+            var timer=new System.Diagnostics.Stopwatch();
+            timer.Start();
+            begin();
+            timer.Stop();
+            double start=timer.Elapsed.TotalMilliseconds;
+            yield return null;
+            Assert.AreEqual("battle",run.Phase);
+            var actors=(IList)type.GetField("_actors",flags).GetValue(screen);
+            if(run.Units.All(u=>u.Hp>0) && beforeFight.Length==actors.Count)
+            {
+                CollectionAssert.AreEquivalent(beforeFight,actors.Cast<object>().ToArray(),"Army unnecessarily rebuilt");
+                Assert.AreEqual(0,_canvas.GetComponentsInChildren<SiegeFormationInput>().Count(
+                    input=>input.enabled && input.name=="UnitInfo"));
+            }
+            var aType=actors[0].GetType();
+            var roots=actors.Cast<object>().Select(a=>(RectTransform)aType.GetField("Root").GetValue(a)).ToArray();
+            var tracks=actors.Cast<object>().Select(a=>(RectTransform)aType.GetField("Track").GetValue(a)).ToArray();
+            const int n=240;
+            var ticks=new double[n];
+            var ui=new double[n];
+            var spacing=new double[n];
+            var alloc=new long[n];
+            long projectionAllocations=0;
+            int samples=0;
+            uint hash=2166136261u;
+            void Sample(RectTransform rect)
+            {
+                Vector2 p=rect.anchoredPosition;
+                hash=unchecked((hash^(uint)p.x.GetHashCode())*16777619u);
+                hash=unchecked((hash^(uint)p.y.GetHashCode())*16777619u);
+            }
+            for(int i=0;i<n && run.Phase=="battle";i++)
+            {
+                clock.SetValue(screen,(i+1)/60f);
+                screen.enabled=true;
+                try
+                {
+                    timer.Restart();
+                    run.Tick(1f/60);
+                    timer.Stop();
+                    ticks[i]=timer.Elapsed.TotalMilliseconds;
+                    if(run.Phase!="battle") break;
+                    gc.Reset();
+                    gc.Start();
+                    timer.Restart();
+                    animate();
+                    stats();
+                    effects();
+                    timer.Stop();
+                    gc.Stop();
+                    alloc[i]=gc.Count;
+                    ui[i]=timer.Elapsed.TotalMilliseconds;
+                    for(int j=0;j<roots.Length;j++) { Sample(roots[j]); Sample(tracks[j]); }
+                    gc.Reset();
+                    gc.Start();
+                    timer.Restart();
+                    project();
+                    timer.Stop();
+                    gc.Stop();
+                    if(i>25) projectionAllocations+=gc.Count;
+                    spacing[i]=timer.Elapsed.TotalMilliseconds;
+                    samples++;
+                }
+                finally { screen.enabled=false; }
+                if(option>=0 && i==122) CaptureEffect("Late"+wave+"Fight","설정","1배속");
+                yield return null;
+            }
+            Assert.Greater(samples,60);
+            string Cost(double[] series)
+            {
+                var m=series.Skip(26).Take(samples-26).OrderBy(v=>v).ToArray();
+                return $"{m[m.Length/2]:F4}/{m[(95*m.Length-1)/100]:F4}/{m[(99*m.Length-1)/100]:F4}";
+            }
+            Debug.Log($"[LateProfile] R{wave} actors={roots.Length} frames={samples} xy={hash:X8} start={start:F3}ms " +
+                $"p50/95/99 simulation={Cost(ticks)} display={Cost(ui)} projection={Cost(spacing)} " +
+                $"allocationEvents={measured} displayAvg={(measured?alloc.Skip(26).Take(samples-26).Average():-1):F1} projectionTotal={(measured?projectionAllocations:-1)}");
+            if(measured) Assert.Zero(projectionAllocations,"Projection allocated after warm-up");
+        }
+
         // Keep both wave-24 stress populations using seeded Easy runs with the full merchant pool.
         // Timings cover the main-thread methods, excluding GPU and editor idle time.
         [UnityTest]

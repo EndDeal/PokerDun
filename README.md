@@ -1,67 +1,79 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Siege.svg" width="100%" alt="포커던전 · POKER DUNGEON">
+  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/Siege.svg" width="100%" alt="포커던전 POKER DUNGEON">
 </p>
 <p align="center">
-  <b>포커로 군단을 소환하는 50라운드 디펜스</b>
+  <b>다섯 장의 카드로 몬스터를 소환하고, 50라운드까지 마왕성을 지켜요.</b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Android-v21.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Download-Android.svg" width="324" alt="Android APK 다운로드"></a>
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Windows-v21.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Android-v23.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/Download-Android.svg" width="324" alt="Android APK v23 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Windows-v23.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP v23 다운로드"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Android-v21.apk">Android v21</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v21/PokerDun-Windows-v21.zip">Windows v21</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/v21">업데이트 내역</a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Android-v23.apk">Android v23</a>　·　<a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Windows-v23.zip">Windows v23</a>　·　<a href="https://github.com/EndDeal/PokerDun/releases/tag/v23">업데이트 내역</a>
 </p>
 
-## “K 한 장만 더. 아, 5도 된다.”
+## 첫 발은 누가 맞을까요?
 
-![두 번째 라운드에 K 스페이드, 5 클로버, 5 하트, K 클로버가 나왔다. 마지막 한 장은 아직 뒷면이다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/LastCard.png)
+![15라운드 새벽의 전위대. 아군 열두 마리 중 하나가 사수의 첫 발이 지나갈 붉은 띠 위에 있다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/FirstShot.png)
 
-지금은 투페어. 이대로면 흡혈박쥐 한 마리와 해골 창병 한 마리가 나와요. 마지막 한 장이 K나 5면 풀하우스인데…
+오른쪽 아래, 방패 뒤에 선 녀석 보이죠? 첫 발은 앞줄을 건너뛰고 우리 뒷줄로 날아와요. 붉은 띠에 여러 마리가 걸쳐 보이는데, 위에는 **위험 1마리**라고 떠요.
+
+<details>
+<summary><b>딱 한 마리만 옮긴다면?</b></summary>
+
+### 왼쪽 아래, 금색 표식이 뜬 박쥐예요.
+
+날개 끝까지 살필 필요는 없어요. **발밑**만 붉은 띠 밖으로 빼 주세요. 시작하자마자 한 번만 쏘니까 빈자리에 쏘게 만들면 돼요. 15, 25, 35, 45라운드에 이 조합이 나와요.
+
+</details>
+
+## 킹 한 장만 더. 잠깐, 5도 되네?
+
+![스페이드 K, 클로버 5, 하트 5, 클로버 K가 펼쳐지고 한 장이 남은 패](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/LastCard.png)
+
+지금은 투페어. 이대로면 흡혈박쥐와 해골 창병이 한 마리씩 나와요. 마지막 장이 K나 5면 풀하우스인데…
 
 <details>
 <summary><b>마지막 카드 뒤집기</b></summary>
 
-![마지막 한 장은 하트 K. 킹 세 장과 5 두 장으로 완성한 풀하우스](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/FullHouse.svg)
+![하트 K가 나와 킹 세 장과 5 두 장으로 풀하우스가 완성됐다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/FullHouse.svg)
 
 ### K♥　풀하우스!
 
-흡혈박쥐와 해골 창병 대신 **마장군과 리치**가 나왔어요. K 세 장 중 맨 왼쪽은 ♠라서 악마, 5 두 장 중 맨 왼쪽은 ♣라서 언데드예요. 같은 풀하우스라도 문양이 바뀌면 다른 녀석들이 나와요.
+**마장군과 리치**가 합류했어요. 킹 세 장 중 맨 왼쪽은 ♠라서 악마, 5 두 장 중 맨 왼쪽은 ♣라서 언데드예요. 똑같은 풀하우스여도 카드 순서와 문양에 따라 다른 녀석들이 나와요.
 
 </details>
 
-## “돈은 되는데 하나만 판다고?”
+살아남은 아군은 다음 전투에도 따라와요. 체력이 1 남은 해골 기사는 다음 라운드에도 체력이 딱 1이에요. 지금 마력 30을 써서 다 같이 치료할까요? 한 번만 더 버티면 고양이 보부상이 오는데요.
 
-![5라운드 보부상. 밤의 날개 33, 고독한 가면 45, 영혼의 촛불 40마력.](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Market.png)
+## 물약 한 병이 남았네
 
-가진 마력은 140. 셋 다 사고도 22가 남는데, 고양이 보부상은 만날 때마다 유물을 딱 하나만 팔아요.
+![다른 판의 15라운드 전적. 불꽃 임프가 왕국 검사에게 먼저 쓰러졌고 물약은 한 병 남았다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/LastBattle.png)
 
-- **밤의 날개**를 사면 검은 카드가 세 장 이상 나올 때 흡혈박쥐가 한 마리 더 와요. 이번엔 45마력짜리를 33에 살 수 있어요.
-- **고독한 가면**을 쓰면 패에 빠진 문양 하나당 아군 공격력이 20%씩 올라요. 플러시가 뜨면 공격력도 60% 오르는 셈이죠.
-- **영혼의 촛불**은 아군이 두 마리씩 쓰러질 때마다 남은 아군의 체력을 25%씩 채워 줘요.
+다른 판에선 불꽃 임프가 제일 먼저 쓰러졌어요. 사수한테 한 마리가 맞긴 했는데, 임프를 쓰러뜨린 건 **왕국 검사**였네요. 물약도 한 병 그대로 남았고요.
 
-셋 다 영 안 당기면 20마력을 내고 한 번 더 뽑을 수도 있어요.
+**전적 → 지난 판 → 마지막 전투**에서 그때의 배치를 열어 보세요. 아군을 짚으면 싸우기 전 체력도 보여요. 다음 판에는 임프를 조금 더 뒤로 빼거나 정비할 때 미리 물약을 골라 둘 수 있어요.
 
-## “거기 서 있으면 다 맞아!”
+<details>
+<summary><b>도감에서 칭호와 카드 뒷면 고르기</b></summary>
 
-![40라운드 성왕 아르덴의 선제 검기. 붉은 십자가 한가운데에 아군이 몰려 있다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Cross.png)
+![도감의 업적에서 칭호와 카드 뒷면을 따로 장착하는 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/AchievementWardrobe.png)
 
-10라운드에선 가운데 한 줄만 비우면 됐어요. 40라운드에 다시 만난 성왕은 앞줄까지 십자로 그어 버려요. 그동안 모은 아군은 벌써 39마리. **전투 시작**을 누르기 전에 빨간 띠 위에 선 아군부터 빈자리로 옮겨 주세요.
+**도감 → 업적**에서 달성한 업적을 눌러 보세요. 먼저 얻은 칭호에 방금 연 카드 뒷면을 조합해도 돼요. 예전에 달성한 업적도 그대로 인정돼요.
 
-살아남은 아군은 다음 라운드에도 함께 싸워요. **체력이 1 남은 해골 기사는 다음 라운드에도 체력이 1이에요.** 마력 30을 써서 다 같이 치료할지, 다음 상점까지 한 번 더 버틸지도 정해야 해요.
-
-![성벽 위 난전에서 유물 효과가 발동한 모습](https://raw.githubusercontent.com/EndDeal/PokerDun/v21/Docs/Brand/Battle.png)
-
-아군이 전멸하면 거기까지예요. 50라운드의 태양 황제를 쓰러뜨리면 다음 난이도가 열려요.
+</details>
 
 ## 첫 판을 시작하려면
 
-- **Android**　APK를 열어 설치하세요. 이미 플레이했다면 기존 앱을 지우지 말고 업데이트해야 도감과 전적이 남아요. Android 8.0 이상, ARM64, OpenGL ES 3.1 이상이 필요합니다.
-- **Windows 64비트**　ZIP을 전부 풀고 폴더 안에서 `PokerDun.exe`를 실행하세요. `PokerDun_Data`와 나머지 파일도 같은 폴더에 두세요.
+- **Android**　APK를 열어 설치하세요. 기존 앱을 지우면 기기에 저장한 판과 도감, 전적이 사라질 수 있어요. 이미 설치했다면 그대로 업데이트해 주세요. Android 8.0 이상, ARM64, OpenGL ES 3.1 이상이 필요해요.
+- **Windows 64비트**　ZIP을 모두 풀고 폴더 안에서 `PokerDun.exe`를 실행하세요. `PokerDun_Data`와 나머지 파일도 같은 폴더에 두세요.
 
-처음엔 고양이 보부상이 카드 뽑는 법부터 유물 사는 법까지 알려 줘요. 족보를 몰라도 괜찮아요. 카드를 뒤집을 때마다 누가 나올지 바로 보여 주거든요.
+첫 게임은 고양이 보부상과 함께 연습해요. 족보를 몰라도 괜찮아요. 패를 펼치면 어떤 녀석이 나올지 먼저 보여 줘요. 50라운드에서 태양 황제를 쓰러뜨리면 다음 난이도가 열려요.
 
-**나중에 이어서 하려면** 설정에서 **저장하고 타이틀로**를 누르세요. 전투 도중에 나갔다면 다음에 **이어하기**를 눌렀을 때 잠시 멈춘 채로 기다려요.
+중간에 쉬고 싶을 땐 **설정 → 저장하고 타이틀로**를 누르세요. 전투 중에 나갔다면 **이어하기**를 눌러도 **계속**을 누를 때까지 기다려요. 이전 버전에서 시작한 판은 끝날 때까지 원래 규칙을 따라요.
+
+**Android 시험판**에서는 광고 없이 무료 보상 버튼을 시험할 수 있어요. 아군이 전멸하면 한 판에 한 번 같은 패로 다시 정비할 수 있어요. Windows에서는 불사조 깃털을 얻으면 한 번 다시 싸울 수 있어요.
 
 [조작법과 게임 규칙](https://github.com/EndDeal/PokerDun/tree/codex/siege-formation#조작법과-게임-규칙) · [이전 버전](https://github.com/EndDeal/PokerDun/releases)
 

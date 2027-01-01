@@ -119,10 +119,13 @@ namespace PokerDungeon.Presentation.Siege
                 _touchGuide=ButtonAt(tray,"족보",1348,664,130,89,ShowGuide,true,White,27);
                 _touchBase=Pic(tray,null,800,809,1600/HandScale,182,"#181224");
                 AttachServices(tray,wounded);
-                _touchFight=ButtonAt(tray,"전투 시작",1418,814,272,143,BeginBattle,!Practice || _practiced,Gold,30);
+                _touchFight=TouchAction("전투 시작",BeginBattle,!Practice || _practiced);
                 if (Practice && _practiced) _practiceFight=_touchFight;
             }
         }
+
+        private RectTransform TouchAction(string label,Action action,bool enabled=true) =>
+            ButtonAt(_tray,label,1418,814,272,143,action,enabled,White,30);
 
         private int _phoenixWave;
 

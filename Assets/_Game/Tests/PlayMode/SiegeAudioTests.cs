@@ -16,6 +16,14 @@ namespace PokerDungeon.Tests.PlayMode
 {
     public sealed class SiegeAudioTests
     {
+        // Background PlayMode runs should never put game audio on the user's speakers.
+        // This assembly is excluded from public builds and does not change PlayerPrefs.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void SilenceBatchPlayback()
+        {
+            if (UnityEngine.Application.isBatchMode) AudioListener.volume = 0f;
+        }
+
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         private SiegeScreen _screen;
         private GameObject _host;
@@ -27,6 +35,7 @@ namespace PokerDungeon.Tests.PlayMode
         public void Setup()
         {
             if (!UnityEngine.Application.isBatchMode) Assert.Ignore("Protect the player's profile.");
+            Assert.That(AudioListener.volume, Is.Zero, "Batch output should stay silent.");
             _host = new GameObject("Siege mix test");
             if (!Object.FindAnyObjectByType<AudioListener>()) _host.AddComponent<AudioListener>();
             _screen = _host.AddComponent<SiegeScreen>();
@@ -162,6 +171,8 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(AudioRenderer.Start(), Is.True);
             try
             {
+                // The offline renderer now owns the output. Restore the mix only in its buffer.
+                AudioListener.volume = 1f;
                 // Advance the mix offline by a second per frame without changing the source pitch.
                 Time.captureFramerate = 1;
                 foreach (var source in tracks.Values)
@@ -196,6 +207,7 @@ namespace PokerDungeon.Tests.PlayMode
             }
             finally
             {
+                AudioListener.volume = 0f;
                 Time.captureFramerate = fps;
                 AudioRenderer.Stop();
             }
@@ -214,6 +226,7 @@ namespace PokerDungeon.Tests.PlayMode
             var heard = new HashSet<string>();
             try
             {
+                AudioListener.volume = 1f;
                 Time.captureFramerate = 30;
                 using var writer = new BinaryWriter(File.Create(path));
                 // AudioRenderer advances by capture frames. The hand and battle use unscaled
@@ -257,6 +270,7 @@ namespace PokerDungeon.Tests.PlayMode
             }
             finally
             {
+                AudioListener.volume = 0f;
                 Time.captureFramerate = fps;
                 AudioRenderer.Stop();
             }

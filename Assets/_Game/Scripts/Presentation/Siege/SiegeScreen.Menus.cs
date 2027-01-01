@@ -160,7 +160,7 @@ namespace PokerDungeon.Presentation.Siege
             _pendingServices=null;
             _builtServices=0;
             _battleKeycap=null;
-            _touchFight=_titleArt=_modalDim=null;
+            _touchSkip=_touchFight=_titleArt=_modalDim=null;
             Clear(_controls);
             Clear(_modal);
             if (_run==null) { Title(); return; }

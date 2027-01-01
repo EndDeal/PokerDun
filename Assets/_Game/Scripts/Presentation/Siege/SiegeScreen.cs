@@ -225,7 +225,7 @@ namespace PokerDungeon.Presentation.Siege
             image.raycastTarget = true;
             var button = rect.gameObject.AddComponent<SiegeButton>();
             button.EarliestPress = _protectUntil;
-            if(name=="전투 시작") button.EarliestPress=Mathf.Max(_protectUntil,_readySince+.2f);
+            if(name is "전투 시작" or "넘기기") button.EarliestPress=Mathf.Max(_protectUntil,_readySince+.2f);
             button.targetGraphic = image;
             button.interactable = enabled;
             var colors = button.colors;
@@ -253,7 +253,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             var b = Pic(p,"Button",x,y,w,h);
             Click(b,text.Split('\n')[0],onClick,enabled);
-            if (enabled && (text=="전투 시작" || text=="게임 시작" || text=="다시 도전" || text=="실전으로"))
+            if (enabled && (text is "전투 시작" or "넘기기" or "게임 시작" or "다시 도전" or "실전으로"))
             {
                 // The mobile fight button changes width when the safe area changes.
                 void Fill(float center,float height,string hex)
@@ -263,10 +263,11 @@ namespace PokerDungeon.Presentation.Siege
                     strip.anchorMax=new Vector2(1,.5f);
                     strip.sizeDelta=new Vector2(-23,height);
                 }
-                Fill(h/2,h-23,"#FFB355");
-                Fill(17,9,"#FFE393");
-                Fill(h-18,11,"#DA7332");
-                color="#401C23";
+                bool skip=text=="넘기기";
+                Fill(h/2,h-23,skip ? "#8044C0" : "#FFB355");
+                Fill(17,9,skip ? "#B180E5" : "#FFE393");
+                Fill(h-18,11,skip ? "#55258F" : "#DA7332");
+                color=skip ? White : "#401C23";
             }
             if (text=="한 번에 공개")
             {

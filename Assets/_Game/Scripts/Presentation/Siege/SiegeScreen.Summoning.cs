@@ -41,7 +41,15 @@ namespace PokerDungeon.Presentation.Siege
         {
             _arrivalStart=Time.unscaledTime;
             _summonAt=_arrivalStart+PreviewSeconds;
-            ShowBattleKey(false);
+            if (!_desktop)
+            {
+                // Separate buttons keep a held finger on the result from starting combat.
+                _touchSkip=TouchAction("넘기기",DismissResult);
+                _touchSkip.anchoredPosition=_touchFight.anchoredPosition;
+                _touchSkip.sizeDelta=_touchFight.sizeDelta;
+                _touchFight.gameObject.SetActive(false);
+            }
+            else ShowBattleKey(false);
             _summaryFade.alpha=0;
             _summaryFade.blocksRaycasts=false;
             _lastBeat=-1;
@@ -297,6 +305,17 @@ namespace PokerDungeon.Presentation.Siege
             AdvanceSummon();
         }
 
+        private void RestoreBattleAction()
+        {
+            if (_desktop) ShowBattleKey(true);
+            if (!_touchSkip || !_touchFight) return;
+            _touchSkip.gameObject.SetActive(false);
+            _touchSkip=null;
+            var fight=_touchFight.GetComponent<SiegeButton>();
+            fight.EarliestPress=Mathf.Max(fight.EarliestPress,Time.unscaledTime+.25f);
+            _touchFight.gameObject.SetActive(true);
+        }
+
         private void AdvanceSummon()
         {
             if (!_announcement) return;
@@ -347,7 +366,7 @@ namespace PokerDungeon.Presentation.Siege
             else if (_announcement.gameObject.activeSelf)
             {
                 _announcement.gameObject.SetActive(false);
-                ShowBattleKey(true);
+                RestoreBattleAction();
             }
             for (int i=0;i<5;i++)
             {
@@ -419,7 +438,7 @@ namespace PokerDungeon.Presentation.Siege
         private void EndSummon()
         {
             if (!_announcement && _arrivals.Count==0) return;
-            ShowBattleKey(true);
+            RestoreBattleAction();
             for (int i=0;i<5;i++)
                 if (_playedCards[i]) _playedCards[i].anchoredPosition=_cardPositions[i];
             foreach (var a in _arrivals)

@@ -366,6 +366,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(actual.Cards, Is.EqualTo(reference.Cards));
             Assert.That(actual.Summons, Is.EqualTo(reference.Summons));
             Assert.That(actual.Mana, Is.EqualTo(reference.Mana));
+            if (_touch) yield return Press("넘기기");
             // Run both battles on the same clock. Leave the real button callback wired.
             _screen.enabled = false;
             yield return Press("전투 시작");

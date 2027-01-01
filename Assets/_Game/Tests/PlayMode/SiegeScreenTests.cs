@@ -23,6 +23,7 @@ namespace PokerDungeon.Tests.PlayMode
 
         private static bool TouchLayout => UnityEngine.Application.isMobilePlatform ||
             System.Environment.GetCommandLineArgs().Contains("-siegeTouchQA");
+        private static string HandResultAction => TouchLayout ? "넘기기" : "전투 시작";
 
         private SiegeScreen CreateScreen(string name)
         {
@@ -260,7 +261,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(initial, Is.LessThan(army.Length));
             Assert.That(army.Any(img => img.color.a == 0f), Is.True);
             yield return null;
-            yield return UntilReady("전투 시작");
+            yield return UntilReady(HandResultAction);
             AssertText("투페어");
             var cards = Faces();
             Assert.That(cards.Length, Is.EqualTo(5));
@@ -584,7 +585,11 @@ namespace PokerDungeon.Tests.PlayMode
                         run.Reveal(-1);
                         redraw.Invoke(screen, null);
                     }
-                    else Click("한 번에 공개");
+                    else
+                    {
+                        Click("한 번에 공개");
+                        if (TouchLayout) Click("넘기기");
+                    }
                     Assert.That(run.Phase, Is.EqualTo("prepare"));
                     Assert.That(VisibleLabel("Survivors"),Is.EqualTo($"아군 {run.Units.Count(u=>u.Ally && u.Hp>0)}마리"));
                     if (victory && (wave%5!=4 || run.Mana >= run.UpgradeCost(3)+70))
@@ -920,7 +925,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(result.GetComponentsInChildren<Image>().Count(i=>i.name=="SummoningSuit"),Is.EqualTo(2));
             Assert.That(_canvas.transform.Find("SafeArea/Arrival/Conjure"),Is.Null);
             Assert.That(_canvas.GetComponentsInChildren<Transform>().Count(t=>t.name=="GradeAura"),Is.Zero);
-            Capture("HandCards","족보","전투 시작");
+            Capture("HandCards","족보",HandResultAction);
             while (Time.unscaledTime - started < 1.54f) yield return null;
             Assert.That(roster.GetComponent<CanvasGroup>().alpha, Is.GreaterThan(.95f));
             Assert.That(roster.GetComponentsInChildren<Image>().Where(i=>i.name.StartsWith("Preview_"))
@@ -934,7 +939,7 @@ namespace PokerDungeon.Tests.PlayMode
             var quantities = roster.GetComponentsInChildren<TMP_Text>().Select(t => Regex.Match(t.text, "×([0-9]+)"))
                 .Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value));
             Assert.That(quantities, Is.EquivalentTo(basic.GroupBy(key=>key).Select(g=>g.Count())));
-            Capture("HandResult", "족보", "전투 시작");
+            Capture("HandResult", "족보", HandResultAction);
             while (Time.unscaledTime - started < 3.05f) yield return null;
             Assert.That(army.Count(IsVisible), Is.Zero);
             while (Time.unscaledTime - started < 3.78f) yield return null;
@@ -1189,6 +1194,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(run.Phase,Is.EqualTo("draw"));
                 Click("한 번에 공개");
                 yield return new WaitForSecondsRealtime(.25f);
+                if (TouchLayout) Click("넘기기");
                 if(run.Mana>=run.UpgradeCost(3)+(wave==9?70:0)) Click("♠ 악마");
                 yield return new WaitForSecondsRealtime(.25f);
                 if(wave==10) Capture("TenthReady","전투 시작","족보");
@@ -1287,6 +1293,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
             Click("한 번에 공개");
             yield return new WaitForSecondsRealtime(.25f);
+            if (TouchLayout) Click("넘기기");
             if(run.Mana>=run.UpgradeCost(3)+70) Click("♠ 악마");
             yield return new WaitForSecondsRealtime(.25f);
             Click("전투 시작");
@@ -1467,7 +1474,7 @@ namespace PokerDungeon.Tests.PlayMode
                 if(r==4)
                 {
                     yield return new WaitForSecondsRealtime(.95f);
-                    Capture("StraightFive","전투 시작","족보");
+                    Capture("StraightFive",HandResultAction,"족보");
                 }
             }
             Click("족보");
@@ -1788,7 +1795,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.SummonSources.Count(id=>id==29),Is.EqualTo(1));
             var target = _canvas.GetComponentsInChildren<CanvasGroup>().Single(group=>group.name=="RelicEffect_29");
             Assert.That(target.alpha, Is.Zero);
-            Capture("HornResult", "족보", "전투 시작");
+            Capture("HornResult", "족보", HandResultAction);
             while (Time.unscaledTime-start < 5.35f && target && target.alpha==0) yield return null;
             Assert.That(target && target.alpha>0, Is.True, "The horn mark should accompany its unit.");
             Assert.That(roster.gameObject.activeInHierarchy, Is.False);
@@ -2217,13 +2224,21 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(pulses.Select(t => t.name), Is.EqualTo(new[] { "RelicPulse_43" }));
             Assert.That(pulses[0].parent.name, Is.EqualTo("Relics/Suit3"));
             Assert.That(pulses[0].parent, Is.EqualTo(InventoryIcon(43).transform));
-            var fight = (SiegeButton)FindButton("전투 시작");
-            Assert.That(PressTime(fight) - revealed, Is.EqualTo(.2f).Within(.01f));
-            yield return UntilSpendReady(fight);
+            var action = (SiegeButton)FindButton(HandResultAction);
+            Assert.That(PressTime(action) - revealed, Is.EqualTo(.2f).Within(.01f));
+            yield return UntilSpendReady(action);
             Assert.That(RelicPulses(), Is.Not.Empty);
-            CaptureEffect("RelicProc", "족보", "전투 시작");
+            CaptureEffect("RelicProc", "족보", HandResultAction);
             Assert.That(SummonCircles(), Is.Not.Empty);
-            TapControl(fight, ((RectTransform)fight.transform).rect.height / 2f, false);
+            if (TouchLayout)
+            {
+                TapControl(action, ((RectTransform)action.transform).rect.height / 2f, false);
+                Assert.That(run.Phase, Is.EqualTo("prepare"));
+                action = (SiegeButton)FindButton("전투 시작");
+                Assert.That(PressTime(action) - Time.unscaledTime, Is.EqualTo(.25f).Within(.01f));
+                yield return UntilSpendReady(action);
+            }
+            TapControl(action, ((RectTransform)action.transform).rect.height / 2f, false);
             Assert.That(run.Phase, Is.EqualTo("battle"));
             Assert.That(SummonCircles(), Is.Empty);
             Assert.That(RelicPulses(), Is.Empty, "The suit pulse carried into battle");
@@ -2373,7 +2388,7 @@ namespace PokerDungeon.Tests.PlayMode
             var roster = _canvas.transform.Find("SafeArea/Arrival/SummonRank/HandResult/SummonRoster");
             Assert.That(roster.GetComponentsInChildren<TMP_Text>().Any(t => t.text.Contains("불사의 군주")), Is.True);
             AssertText($"족보 소환 {run.SummonSources.Count(id=>id<0)}마리");
-            Capture("RoyalResult", "족보", "전투 시작");
+            Capture("RoyalResult", "족보", HandResultAction);
             while (Time.unscaledTime - started < 4.02f) yield return null;
             AssertText("로열 플러시");
             Assert.That(IsVisible(_canvas.transform.Find("SafeArea/Arrival/FeaturedMonster").GetComponent<Image>()), Is.True);
@@ -2905,7 +2920,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(roster.Find("Preview_" + run.Summons[0]), Is.Not.Null);
             Assert.That(stage.Find("RelicSummons"), Is.Null, "A promotion must not count as an extra unit.");
             Assert.That(VisibleText(), Does.Not.Contain("기본 소환 없음"));
-            Capture("LensPromotion", "전투 시작");
+            Capture("LensPromotion", HandResultAction);
             yield return new WaitForSecondsRealtime(2.7f);
             Assert.That(VisibleText(), Does.Contain("무지개 렌즈 승급").And.Contain("→"));
             Capture("LensSummary", "전투 시작");
@@ -3480,7 +3495,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(tray.localScale.x, Is.EqualTo(tray.localScale.y));
                 if (TouchLayout) Assert.That(tray.localScale.y, Is.EqualTo(.88f).Within(.001f), stage);
                 else Assert.That(tray.localScale.y, Is.InRange(.799f,1.001f), stage);
-                if (FindButton("전투 시작") != null)
+                if (FindButton("전투 시작") != null || FindButton("넘기기") != null)
                     Assert.That(tray.Find("Services") != null, Is.EqualTo(!TouchLayout), stage);
                 Assert.That(tray.anchoredPosition.y - 450 * tray.localScale.y, Is.EqualTo(-450).Within(.1f));
             }
@@ -3581,7 +3596,7 @@ namespace PokerDungeon.Tests.PlayMode
                     var court=(RectTransform)area.Find("BattleCourt");
                     Assert.That(court.rect.width*fit,Is.EqualTo((float)width).Within(.2f),name+" field width");
                     Assert.That(court.anchoredPosition.x*fit+area.anchoredPosition.x,Is.EqualTo(0).Within(.2f),name+" field centre");
-                    if (FindButton("전투 시작") && tray)
+                    if ((FindButton("전투 시작") || FindButton("넘기기")) && tray)
                     {
                         var bands=tray.GetComponentsInChildren<Image>().Where(i=>i.name=="Shade"
                             && i.rectTransform.rect.width*fit*.88f>=width-.1f).ToArray();

@@ -141,6 +141,64 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TouchResultRequiresASeparateBattleTapInTheSameSlot()
+        {
+            var run = Route(1);
+            Bind(run);
+            Find("한 번에 공개").onClick.Invoke();
+            yield return new WaitForSecondsRealtime(.55f);
+            var skip = Find("넘기기");
+            Assert.That(_canvas.GetComponentsInChildren<SiegeButton>().Any(b => b.name == "전투 시작"), Is.False);
+            var army = run.Units.Where(u => u.Ally).Select(u => u.Id).ToArray();
+            var cards = run.Cards.ToArray();
+            int mana = run.Mana;
+            var bounds = new Vector3[4];
+            ((RectTransform)skip.transform).GetWorldCorners(bounds);
+            Release(skip, Down(skip, 710));
+            Assert.That(skip.gameObject.activeSelf, Is.False);
+            Assert.That(Read<RectTransform>("_announcement").gameObject.activeSelf, Is.False);
+            Assert.That(run.Phase, Is.EqualTo("prepare"));
+            Assert.That(run.Units.Where(u => u.Ally).Select(u => u.Id), Is.EqualTo(army));
+            Assert.That(run.Cards, Is.EqualTo(cards));
+            Assert.That(run.Mana, Is.EqualTo(mana));
+            var fight = Find("전투 시작");
+            // Let the canvas register the newly enabled target before raycasting the next tap.
+            yield return null;
+            var second = Down(fight, 711);
+            var now = new Vector3[4];
+            ((RectTransform)fight.transform).GetWorldCorners(now);
+            Assert.That(now, Is.EqualTo(bounds));
+            // A second finger landing during the guard must not start a fight on release.
+            yield return new WaitForSecondsRealtime(.30f);
+            Release(fight, second);
+            Assert.That(run.Phase, Is.EqualTo("prepare"));
+            Release(fight, Down(fight, 712));
+            Assert.That(run.Phase, Is.EqualTo("battle"));
+        }
+
+        [UnityTest]
+        public IEnumerator TouchHeldAcrossResultTimeoutCannotStartBattle()
+        {
+            var run = Route(1);
+            Bind(run);
+            Find("한 번에 공개").onClick.Invoke();
+            yield return new WaitForSecondsRealtime(.3f);
+            var skip = Find("넘기기");
+            var held = Down(skip, 741);
+            Set("_summonAt", Time.unscaledTime);
+            Invoke("AdvanceSummon");
+            Assert.That(skip.gameObject.activeSelf, Is.False);
+            var fight = Find("전투 시작");
+            Release(fight, held);
+            yield return null;
+            Release(fight, Down(fight, 742));
+            Assert.That(run.Phase, Is.EqualTo("prepare"));
+            yield return new WaitForSecondsRealtime(.30f);
+            Release(fight, Down(fight, 743));
+            Assert.That(run.Phase, Is.EqualTo("battle"));
+        }
+
+        [UnityTest]
         public IEnumerator RecoveryCanSkipShopWithNewTouchWhenOldTouchNeverEnded()
         {
             var run = Route(10);

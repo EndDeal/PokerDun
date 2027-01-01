@@ -45,7 +45,7 @@ namespace PokerDungeon.Presentation.Siege
     public sealed partial class SiegeScreen
     {
         private RectTransform _ground, _sky, _night, _brick, _titleArt, _modalDim, _resultDim;
-        private RectTransform _touchBar, _touchRule, _touchBase, _touchFight, _touchGuide, _touchCards;
+        private RectTransform _touchBar, _touchRule, _touchBase, _touchFight, _touchSkip, _touchGuide, _touchCards;
         private readonly RectTransform[] _touchTiles=new RectTransform[5];
         private readonly RectTransform[] _touchPrices=new RectTransform[5];
         private readonly RectTransform[] _touchInspect=new RectTransform[5];
@@ -114,7 +114,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void LayoutTouchTray()
         {
-            if (!_touchFight || !_touchFight.gameObject.activeInHierarchy) return;
+            if (!_touchFight || !_touchFight.parent.gameObject.activeInHierarchy) return;
             float inset=BottomInset/HandScale;
             WideBand(_touchBar,0,110,HandScale);
             WideBand(_touchRule,54,2,HandScale);
@@ -133,6 +133,7 @@ namespace PokerDungeon.Presentation.Siege
                 _bars[i].parent.localScale=new Vector3(1+add/201,1,1);
             }
             SetSpan(_touchFight,618+add*2.5f,272+add);
+            if (_touchSkip) SetSpan(_touchSkip,618+add*2.5f,272+add);
             SetSpan(_touchGuide,548+add*2.25f,130+add*.5f);
             SetSpan(_resetArmy,688+add*2.75f,130+add*.5f);
             _touchCards.anchoredPosition=Vector2.left*(add*3);

@@ -187,7 +187,7 @@ namespace PokerDungeon.Presentation.Siege
             {
                 "설정" or "정지" or "일시정지" => "Pause",
                 "족보" or "도감" => "Page",
-                "닫기" or "지나가기" or "취소" => "Dismiss",
+                "닫기" or "넘기기" or "지나가기" or "취소" => "Dismiss",
                 "1배속" or "2배속" => "Speed",
                 "전투 시작" => "Start",
                 _ => "Click"

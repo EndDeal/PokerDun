@@ -496,6 +496,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(_canvas.GetComponentsInChildren<Image>().Count(i=>i.name=="Face" &&
                 i.rectTransform.rect.width>=148),Is.EqualTo(5));
             Assert.That(Find("전투 시작"),Is.Null);
+            Assert.That(Find("넘기기"),Is.Null);
             Assert.That(_canvas.transform.Find("SafeArea/Arrival/SummonRank"),Is.Null);
             Assert.That(_canvas.GetComponentsInChildren<Image>().Any(i => i.name == "PracticeMerchant"), Is.False);
             yield return Capture("FullHand");
@@ -504,10 +505,21 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Time.unscaledTimeAsDouble-visible,Is.GreaterThanOrEqualTo(1d));
             Assert.That(run.Cards, Is.EqualTo(new[] { "Ts", "Js", "Qs", "Ks", "As" }));
             Assert.That(run.Summons, Is.EqualTo(new[] { "s9" }));
-            CheckButton("전투 시작", false);
+            if (Touch)
+            {
+                CheckButton("넘기기");
+                Assert.That(Find("전투 시작"), Is.Null);
+            }
+            else CheckButton("전투 시작", false);
             foreach (string name in new[] { "♥ 야수", "♣ 언데드", "♦ 골렘", "전체 회복" }) CheckButton(name, false);
             yield return new WaitForSecondsRealtime(1.5f);
             yield return Capture("Royal");
+            if (Touch)
+            {
+                yield return Press("넘기기");
+                Assert.That(Find("넘기기"), Is.Null);
+                CheckButton("전투 시작", false);
+            }
             yield return Press("전투 시작", false);
             Assert.That(run.Phase, Is.EqualTo("prepare"));
             yield return Until(() => Read<RectTransform>("_coachLine").gameObject.activeInHierarchy, 8, "Upgrade prompt");

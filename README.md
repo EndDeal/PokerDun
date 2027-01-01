@@ -1,43 +1,45 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/Siege.svg" width="100%" alt="포커던전 POKER DUNGEON">
+  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/Siege.svg" width="100%" alt="포커던전 POKER DUNGEON">
 </p>
 <p align="center">
   <b>다섯 장의 카드로 몬스터를 소환하고, 50라운드까지 마왕성을 지켜요.</b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Android-v23.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/Download-Android.svg" width="324" alt="Android APK v23 다운로드"></a>
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Windows-v23.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP v23 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v24/PokerDun-Android-v24.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/Download-Android.svg" width="324" alt="Android APK v24 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v24/PokerDun-Windows-v24.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/Download-Windows.svg" width="324" alt="Windows ZIP v24 다운로드"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Android-v23.apk">Android v23</a>　·　<a href="https://github.com/EndDeal/PokerDun/releases/download/v23/PokerDun-Windows-v23.zip">Windows v23</a>　·　<a href="https://github.com/EndDeal/PokerDun/releases/tag/v23">업데이트 내역</a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v24/PokerDun-Android-v24.apk">Android</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v24/PokerDun-Windows-v24.zip">Windows</a> · <a href="https://github.com/EndDeal/PokerDun/releases/tag/v24">v24 소식</a>
 </p>
 
-## 첫 발은 누가 맞을까요?
+## 첫 발에 19마리가?
 
-![15라운드 새벽의 전위대. 아군 열두 마리 중 하나가 사수의 첫 발이 지나갈 붉은 띠 위에 있다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/FirstShot.png)
+![45라운드 정비 화면. 아군 96마리 중 19마리가 후열 사격을 예고하는 붉은 띠에 서 있다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/Volley45.png)
 
-오른쪽 아래, 방패 뒤에 선 녀석 보이죠? 첫 발은 앞줄을 건너뛰고 우리 뒷줄로 날아와요. 붉은 띠에 여러 마리가 걸쳐 보이는데, 위에는 **위험 1마리**라고 떠요.
+45라운드까지 모은 아군이 96마리예요. 마력이 11 모자라서 전체 회복은 못 써요. 다행히 방패 뒤에 숨은 사수가 **어디로 쏠지** 미리 알려 주네요.
 
 <details>
-<summary><b>딱 한 마리만 옮긴다면?</b></summary>
+<summary><b>마력 아끼고 첫 발 피하기</b></summary>
 
-### 왼쪽 아래, 금색 표식이 뜬 박쥐예요.
+![같은 라운드에서 아군을 옮긴 뒤. 붉은 띠가 비고 위험 0마리로 바뀌었다. 마력은 그대로 19다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/Volley45Clear.png)
 
-날개 끝까지 살필 필요는 없어요. **발밑**만 붉은 띠 밖으로 빼 주세요. 시작하자마자 한 번만 쏘니까 빈자리에 쏘게 만들면 돼요. 15, 25, 35, 45라운드에 이 조합이 나와요.
+**위험 0마리.** 불꽃 임프도, 박쥐도 다 빠져나왔어요. 이제 사수의 첫 발은 빈자리를 지나가요.
+
+15·25·35·45라운드에 사수가 나타나요. 몸통 양옆에 금색 표시가 뜬 아군을 짚고, 발밑이 붉은 띠를 벗어나도록 끌어 주세요. 너무 앞으로 보내면 뒤이어 오는 검사랑 바로 마주칠 수도 있어요.
 
 </details>
 
 ## 킹 한 장만 더. 잠깐, 5도 되네?
 
-![스페이드 K, 클로버 5, 하트 5, 클로버 K가 펼쳐지고 한 장이 남은 패](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/LastCard.png)
+![스페이드 K, 클로버 5, 하트 5, 클로버 K가 펼쳐지고 한 장이 남은 패](https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/LastCard.png)
 
 지금은 투페어. 이대로면 흡혈박쥐와 해골 창병이 한 마리씩 나와요. 마지막 장이 K나 5면 풀하우스인데…
 
 <details>
 <summary><b>마지막 카드 뒤집기</b></summary>
 
-![하트 K가 나와 킹 세 장과 5 두 장으로 풀하우스가 완성됐다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/FullHouse.svg)
+![하트 K가 나와 킹 세 장과 5 두 장으로 풀하우스가 완성됐다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/FullHouse.svg)
 
 ### K♥　풀하우스!
 
@@ -49,7 +51,7 @@
 
 ## 물약 한 병이 남았네
 
-![다른 판의 15라운드 전적. 불꽃 임프가 왕국 검사에게 먼저 쓰러졌고 물약은 한 병 남았다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/LastBattle.png)
+![다른 판의 15라운드 전적. 불꽃 임프가 왕국 검사에게 먼저 쓰러졌고 물약은 한 병 남았다.](https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/LastBattle.png)
 
 다른 판에선 불꽃 임프가 제일 먼저 쓰러졌어요. 사수한테 한 마리가 맞긴 했는데, 임프를 쓰러뜨린 건 **왕국 검사**였네요. 물약도 한 병 그대로 남았고요.
 
@@ -58,7 +60,7 @@
 <details>
 <summary><b>도감에서 칭호와 카드 뒷면 고르기</b></summary>
 
-![도감의 업적에서 칭호와 카드 뒷면을 따로 장착하는 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v23/Docs/Brand/AchievementWardrobe.png)
+![도감의 업적에서 칭호와 카드 뒷면을 따로 장착하는 화면](https://raw.githubusercontent.com/EndDeal/PokerDun/v24/Docs/Brand/AchievementWardrobe.png)
 
 **도감 → 업적**에서 달성한 업적을 눌러 보세요. 먼저 얻은 칭호에 방금 연 카드 뒷면을 조합해도 돼요. 예전에 달성한 업적도 그대로 인정돼요.
 

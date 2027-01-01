@@ -94,6 +94,54 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PlacementPlateClearsFingerPinAndLandingNearBothRails(bool desktop)
+        {
+            var layout=typeof(SiegeScreen).GetMethod("PlacementHintPoint",BindingFlags.NonPublic|BindingFlags.Static);
+            const float size=144;
+            void Check(Vector2 foot,Vector2 pin,Vector2 landing)
+            {
+                var point=(Vector2)layout.Invoke(null,new object[]{foot,pin,size,landing,true,desktop,Vector2.zero});
+                Assert.That(point.x,Is.InRange(320f,1312f));
+                Assert.That(point.y,Is.InRange(234f,desktop ? 668f : 596f));
+                Assert.That(Mathf.Abs(point.x-foot.x)>=196 || point.y<=foot.y-186,Is.True,"Finger or held unit");
+                Assert.That(Mathf.Abs(point.x-pin.x)>=150 || Mathf.Abs(point.y-pin.y)>=76,Is.True,"Original pin");
+                Assert.That(Mathf.Abs(point.x-landing.x)>=196 || point.y<=landing.y-186 ||
+                    point.y>=landing.y+52,Is.True,"Landing silhouette");
+            }
+            Check(new Vector2(246,252),new Vector2(444,252),new Vector2(1120,240));
+            Check(new Vector2(992,206),new Vector2(790,234),new Vector2(1188,250));
+            Check(new Vector2(545,548),new Vector2(545,362),new Vector2(780,470));
+            Check(new Vector2(1570,98),new Vector2(960,252),new Vector2(1300,306));
+            Check(new Vector2(40,870),new Vector2(322,610),new Vector2(1050,510));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void GuardianPlateClearsProjectedShieldRim(bool desktop)
+        {
+            Set("_desktop",desktop);
+            var layout=typeof(SiegeScreen).GetMethod("PlacementHintPoint",BindingFlags.NonPublic|BindingFlags.Static);
+            var data=Read<object>("_data");
+            float radius=(int)data.GetType().GetProperty("GuardRadius").GetValue(data);
+            foreach (float x in new[]{52f,144f,199f,236f})
+            foreach (float y in new[]{16f,66f,119f})
+            {
+                var foot=(Vector2)Call("PreparationPoint",x,y);
+                var ward=(Vector2)Call("WardHintExtent",x,radius);
+                var point=(Vector2)layout.Invoke(null,new object[]{foot,foot,96f,null,y<30,desktop,ward});
+                // Include both the plate and the diamonds on the projected circumference.
+                for (int i=0;i<48;i++)
+                {
+                    float angle=i*Mathf.PI/24;
+                    var rim=(Vector2)Call("PreparationPoint",x+radius*Mathf.Cos(angle),y+radius*Mathf.Sin(angle));
+                    Assert.That(Mathf.Abs(point.x-rim.x)>=124 || Mathf.Abs(point.y-rim.y)>=42,
+                        Is.True,$"Ward at ({x}, {y}), rim vertex {i}");
+                }
+            }
+        }
+
         [UnityTest]
         public IEnumerator TwoMatchingImpsKeepDistinctOriginsAndThreeLandingStates()
         {
@@ -129,7 +177,20 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(Vector2.Distance(original,origin.anchoredPosition),Is.LessThan(.1f));
                 var gap=hint.anchoredPosition-original;
                 Assert.That(Mathf.Abs(gap.x)>=139 || Mathf.Abs(gap.y)>=70,Is.True,"Origin under landing label");
-                Assert.That(hint.Find("LandingState").GetComponent<TMP_Text>().text,Is.EqualTo(word));
+                var figure=Read<Image>("_dragFigure").rectTransform;
+                Assert.That(origin.GetSiblingIndex(),Is.LessThan(figure.GetSiblingIndex()));
+                var delta=hint.anchoredPosition-Read<Image>("_dropShadow").rectTransform.anchoredPosition;
+                float height=figure.sizeDelta.y*Mathf.Abs(figure.localScale.y);
+                Assert.That(Mathf.Abs(delta.x)>=Mathf.Max(_touch ? 207 : 185,123+height*.5f) ||
+                    delta.y>=Mathf.Max(_touch ? 147 : 119,height+41),Is.True,"Finger under landing label");
+                var label=hint.Find("LandingState").GetComponent<TMP_Text>();
+                Assert.That(label.text,Is.EqualTo(word));
+                var sign=hint.Find("LandingSign").GetComponent<SiegePlacementMark>();
+                var icon=typeof(SiegePlacementMark).GetField("_shape",Private).GetValue(sign);
+                Assert.That(icon.ToString(),Is.EqualTo(word=="배치 불가" ? "Blocked" :
+                    word=="피격 위험" ? "Warning" : "Check"));
+                Assert.That(sign.color,Is.EqualTo(label.color));
+                Assert.That(hint.GetComponent<SiegePlacementMark>().color,Is.EqualTo(label.color));
                 Assert.That(hint.GetComponentsInChildren<Graphic>().Any(g=>g.raycastTarget),Is.False);
                 Assert.That(origin.GetComponent<Graphic>().raycastTarget,Is.False);
                 Assert.That(450-hint.anchoredPosition.y,Is.InRange(230f,_touch ? 596f : 668f));
@@ -161,6 +222,7 @@ namespace PokerDungeon.Tests.PlayMode
             // Upper-left corner clamps a side label back towards the starting foot.
             Begin(35,"s3");
             Preview(45,11,"첫 사격 회피",19);
+            yield return Capture("Corner");
             Call("CloseFormation");
             Assert.That(run.HasPlacements,Is.False);
         }

@@ -122,6 +122,11 @@ namespace PokerDungeon.Presentation.Siege
             float t=Mathf.Clamp01(_time/_duration);
             Color tint=color;
             tint.a=1-t*t;
+            if (_kind is "leap" or "charge" or "protect")
+            {
+                TacticTrail(mesh,t,tint);
+                return;
+            }
             if (IsSignature)
             {
                 float radius=78+60*t;

@@ -1,8 +1,12 @@
 # PokerDun · 찢어진 카드
 
+## v30 첫 기술과 배치
+
+[가운데 줄의 지옥 사냥개](Leap.png), [아래 줄로 이동](LowerLane.png), [실제 착지](FirstBite.png)는 Android 가상 기기에 v30을 설치해 같은 2라운드에서 촬영했다. [산맥 거인의 수호](Ward.png)와 [화염룡의 불길](Flame.png)은 서로 다른 아군을 같은 자리로 끄는 Unity 터치 모의 장면이다. 두 다운로드 버튼은 v30으로 연결된다.
+
 ## v29 소환부터 성문 앞까지
 
-[불사의 군주 등장](RoyalArrival.png)과 [두 시너지 완성 예고](DoubleSynergy.png), [전투 기여도](Contributions.png), [태양 황제 격파](LastStrike50.png), [승리한 아군 18마리](Victory50.png)는 Unity 터치 모의에서 촬영했다. 소환 패와 상점, 처치 직전의 체력과 생존자 수를 지정해 연출과 배치를 검증한 별도 장면이다. 한 판의 연속 장면으로 통계를 낸 자료는 아니다. 두 다운로드 버튼은 v29로 연결된다.
+[불사의 군주 등장](RoyalArrival.png)과 [두 시너지 완성 예고](DoubleSynergy.png), [전투 기여도](Contributions.png), [태양 황제 격파](LastStrike50.png), [승리한 아군 18마리](Victory50.png)는 Unity 터치 모의에서 촬영했다. 소환 패와 상점, 처치 직전의 체력과 생존자 수를 지정해 연출과 배치를 검증한 별도 장면이다. 한 판의 연속 장면으로 통계를 낸 자료는 아니다. 당시 내려받기 버전은 v29다.
 
 ## v28 후열 기습과 생존자
 

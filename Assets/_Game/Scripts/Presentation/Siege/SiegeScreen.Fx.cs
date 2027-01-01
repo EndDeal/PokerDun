@@ -30,7 +30,7 @@ namespace PokerDungeon.Presentation.Siege
             _lastKingWave=0;
             _paradeRun=null;
             _fxTime=0;
-            _nextCrowdShield=0;
+            _nextCrowdShield=_nextWardLink=0;
             _castleTier=0;
             ClearRelics();
         }

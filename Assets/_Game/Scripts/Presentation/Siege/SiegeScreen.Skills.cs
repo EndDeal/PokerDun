@@ -57,6 +57,8 @@ namespace PokerDungeon.Presentation.Siege
             _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense,final);
         }
 
+        private float _nextWardLink;
+
         private void Guard(Actor target)
         {
             if (Time.unscaledTime < target.GuardUntil) return;
@@ -131,6 +133,9 @@ namespace PokerDungeon.Presentation.Siege
             if (_majorCue && _majorCue.gameObject.activeSelf) return;
 
             float x=Mathf.Clamp(start.x,378,1306);
+            // Leave the jump and landing clear even when the label would sit at its apex.
+            if (_run.TacticsEnabled && key is "h7" or "c8")
+                x=Mathf.Clamp(Mathf.Min(start.x,800+source.Motion.Departure.x)-236,335,1240);
             float ceiling=(_eliteStrike && _eliteStrike.gameObject.activeSelf || _bossSign && _bossSign.gameObject.activeSelf) ? 264 : 211;
             float y=Mathf.Clamp(source.Point.y-source.Root.sizeDelta.y-58,ceiling,620);
             // Move above the back row in crowded fights. Do not cover the top boss timer.
@@ -265,6 +270,35 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (!_actorById.TryGetValue(cue.ActorId,out var actor) ||
                 !_actorById.TryGetValue(cue.TargetId,out var target)) return;
+            if (cue.Kind is "leap" or "charge")
+            {
+                bool leap=cue.Kind=="leap";
+                var departure=actor.Point;
+                var landing=PreparationPoint(cue.TargetX,cue.TargetY);
+                actor.Motion.Departure=CanvasPoint(departure);
+                actor.Motion.ArrivalTime=_fxTime+SiegeFlash.TravelSeconds(leap);
+                var lift=Vector2.up*(actor.Root.sizeDelta.y*.3f);
+                Flash(cue.Kind,departure-lift,landing-lift,SignatureTint(actor.Unit.Key),SiegeFlash.TravelSeconds(leap)+.08f);
+                actor.Point=landing;
+                return;
+            }
+            if (cue.Kind=="protect")
+            {
+                // A ward belongs to the ally actually struck, never a random frontliner.
+                // A golem may have just shown its own armour for this same hit.
+                // Share that shield, but keep the link to the giant independent.
+                Guard(target);
+                if (_denseFight && _fxTime<_nextWardLink) return;
+                _nextWardLink=_fxTime+.12f;
+                Flash("protect",SkillPoint(actor),SkillPoint(target),"#65DCFF",.36f);
+                if (!_majorCue && _clock>=_nextLabel)
+                {
+                    _nextLabel=_clock+.49f;
+                    _signatureBadge=SkillBanner(actor.Point.x,actor.Point.y-actor.Root.sizeDelta.y-58,
+                        SiegeLabels.TacticName("d7"),"#78E5FF",true);
+                }
+                return;
+            }
             if (cue.Kind=="signature")
             {
                 SignatureAudio(actor.Unit.Key);

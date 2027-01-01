@@ -15,6 +15,8 @@ namespace PokerDungeon.Presentation.Siege
             public bool Flying, Heavy, Bounding, Ranged, Charging;
             public float BraceUntil, BraceReady;
             public Sprite BracePose;
+            public float ArrivalTime;
+            public Vector2 Departure;
         }
 
         private BodyMotion StartMotion(SiegeUnit unit)
@@ -176,6 +178,17 @@ namespace PokerDungeon.Presentation.Siege
                 }
                 tint=Color.Lerp(tint,new Color32(255,145,123,255),Mathf.Max(0,1-t*2));
                 if (braced) tint=new Color32(255,205,144,255);
+            }
+            if (inBattle && m.ArrivalTime>_fxTime)
+            {
+                // The simulation has already dealt the strike. Draw the travel on the
+                // FX clock so the leap is still legible at 4x and freezes on pause.
+                bool leap=unit.Key=="h7";
+                float progress=1-((m.ArrivalTime-_fxTime)/SiegeFlash.TravelSeconds(leap));
+                Vector2 at=CanvasPoint(actor.Point);
+                var path=SiegeFlash.Transit(m.Departure,at,Mathf.Clamp01(progress),leap);
+                offset=path-at+offset*progress;
+                if (progress<.8f) pose=actor.Frames[2];
             }
             // Only move the body. The shadow, health bar, pointer target and placement mark stay put.
             offset.x=Mathf.Round(offset.x);

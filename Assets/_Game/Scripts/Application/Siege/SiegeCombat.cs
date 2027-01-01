@@ -51,7 +51,7 @@ namespace PokerDungeon.Application.Siege
         }
 
         // Only the initial target list participates. Death effects cannot replace a victim mid-strike.
-        private int BeginSignature(SiegeUnit actor, int count)
+        private int BeginSignature(SiegeUnit actor, int count, SiegeTactic plan)
         {
             int selected = 0;
             var beneficiary = _targets[0];
@@ -76,17 +76,17 @@ namespace PokerDungeon.Application.Siege
                     beneficiary = actor;
                     break;
                 case "c9":
-                    beneficiary = actor;
-                    foreach (var ally in _units)
-                    {
-                        if (!ally.Ally || ally.Hp <= 0 || ally.SpawnDelay > 0) continue;
-                        if ((long)ally.Hp * beneficiary.MaxHp < (long)beneficiary.Hp * ally.MaxHp)
-                            beneficiary = ally;
-                    }
+                    beneficiary = MostWounded(actor, plan);
                     beneficiary.Heal(actor.Stats.FirstHealPercent / 100.0);
                     break;
                 case "d9":
                     beneficiary = actor;
+                    if (plan != null)
+                    {
+                        for (int i = 0; i < plan.Count; i++)
+                            if (AvailableTarget(plan.Target(i))) plan.Target(i).Heal(actor.Stats.FirstHealPercent / 100.0);
+                        break;
+                    }
                     foreach (var ally in _units)
                         if (ally.Ally && ally.SpawnDelay <= 0) ally.Heal(actor.Stats.FirstHealPercent / 100.0);
                     break;
@@ -117,7 +117,9 @@ namespace PokerDungeon.Application.Siege
         private void Strike(SiegeUnit attacker, SiegeUnit target)
         {
             // Retain clears the attack clock only at a new wave. Revival keeps it.
-            bool signature = attacker.LastAttack < 0 && attacker.Stats.HasSignature;
+            var plan = Opener(attacker);
+            bool signature = attacker.LastAttack < 0 && attacker.Stats.HasSignature &&
+                !(plan != null && attacker.Key == "d7");
             if (attacker.Clan == 0)
             {
                 attacker.Streak = _elapsed - attacker.LastAttack > _balance.StreakWindow
@@ -138,7 +140,12 @@ namespace PokerDungeon.Application.Siege
             bool normalAlly = attacker.Ally && !strong && !signature;
             _targets[0] = target;
             int count = 1;
-            if (attacker.Key == "king" || attacker.Stats.Area)
+            if (plan?.Primary != null && !plan.Primary.Ally)
+            {
+                count = MarkedVictims(plan, target);
+                target = _targets[0];
+            }
+            else if (attacker.Key == "king" || attacker.Stats.Area)
             {
                 int radius = normalAlly ? _balance.AllySplashRadius : strong ? 32 : 18;
                 foreach (var other in _units)
@@ -152,7 +159,7 @@ namespace PokerDungeon.Application.Siege
                 }
             }
 
-            int selected = signature ? BeginSignature(attacker, count) : 0;
+            int selected = signature ? BeginSignature(attacker, count, plan) : 0;
             NotifyStrike(attacker, target);
             if (attacker.Ally && RelicTriggered != null)
             {
@@ -176,6 +183,12 @@ namespace PokerDungeon.Application.Siege
             for (int i = 0; i < count; i++)
             {
                 var victim = _targets[i];
+                // A giant may already have fallen or revived while taking another ally's share.
+                if (_protectors != null && !AvailableTarget(victim))
+                {
+                    _targets[i] = null;
+                    continue;
+                }
                 double raw = attacker.Damage * factor;
                 if (crit) raw *= Has(35) ? _balance.EyeDamage : _balance.CritDamage;
                 if (attacker.Stats.Back) raw *= _balance.BackAttack;
@@ -209,8 +222,7 @@ namespace PokerDungeon.Application.Siege
                     }
                 }
                 int hpBefore = victim.Hp;
-                if (victim.Front) ApplyHit(victim, raw, incoming);
-                else Receive(victim, raw);
+                ResolveHit(victim, raw, victim.Front ? incoming : raw, attacker);
                 if (attacker.Ally)
                 {
                     int dealt = hpBefore - Math.Max(0, victim.Hp);
@@ -289,8 +301,22 @@ namespace PokerDungeon.Application.Siege
 
         private void Receive(SiegeUnit victim, double raw) => ApplyHit(victim, raw, raw);
 
-        private void ApplyHit(SiegeUnit victim, double raw, double incoming)
+        private void ApplyHit(SiegeUnit victim, double raw, double incoming) =>
+            ResolveHit(victim, raw, incoming, null);
+
+        private bool ShieldLethalHit(SiegeUnit victim, int damage)
         {
+            if (!victim.Ally || damage < victim.Hp || !Has(4) || _shieldUsed) return false;
+            _shieldUsed = true;
+            victim.ShieldUntil = _elapsed + _balance.ShieldSeconds;
+            Trigger(4, victim);
+            return true;
+        }
+
+        private void ResolveHit(SiegeUnit victim, double raw, double incoming, SiegeUnit attacker)
+        {
+            // A giant revived by an earlier transfer has already left this opening blast.
+            if (_protectors != null && _elapsed == 0 && victim.SpawnDelay > 0) return;
             // Cap both sides at the HP actually at risk. A shield can prevent all
             // of it, and a revive must not erase the lethal hit from the ledger.
             if (victim.Ally) victim.Blocked += Math.Min(victim.Hp, Math.Max(1, Round(incoming)));
@@ -299,18 +325,26 @@ namespace PokerDungeon.Application.Siege
             double beforeGuard = raw;
             if (victim.Clan == 2) raw *= Has(36) ? _balance.ArmorDamage : _balance.GolemDamage;
             int damage = Math.Max(1, Round(raw));
-            if (victim.Ally && damage >= victim.Hp && Has(4) && !_shieldUsed)
-            {
-                _shieldUsed = true;
-                victim.ShieldUntil = _elapsed + _balance.ShieldSeconds;
-                Trigger(4, victim);
-                return;
-            }
+            if (ShieldLethalHit(victim, damage)) return;
             if (victim.Clan == 2 && damage < Round(beforeGuard))
             {
                 _traitCounts[2]++;
                 Cue?.Invoke(new SiegeCue("guard", victim, victim, Round(beforeGuard) - damage));
             }
+            int afterArmor = damage;
+            var fallenGuard = victim.Ally && _protectors != null
+                ? ShareHit(victim, ref damage, Math.Max(1, Round(incoming))) : null;
+            CommitDamage(victim, damage, beforeGuard, false, afterArmor - damage);
+            // Finish both halves before death effects such as the candle can heal either side.
+            if (fallenGuard != null)
+            {
+                attacker ??= _boss ?? _volleyShooter ?? _units.Find(u => u.Key == "king");
+                Fallen(attacker, fallenGuard);
+            }
+        }
+
+        private void CommitDamage(SiegeUnit victim, int damage, double beforeGuard, bool redirected, int share = 0)
+        {
             if (victim.Ally)
             {
                 // Existing invulnerability wins first. The anchor saves the first ally
@@ -323,14 +357,14 @@ namespace PokerDungeon.Application.Siege
                 }
                 int lost = Math.Min(victim.Hp, damage);
                 // Both opening attacks resolve at time zero, before ordinary strikes.
-                if (lost > 0 && _elapsed == 0 && (EliteStrikeState == 1 || VolleyState == 1))
+                if (!redirected && lost > 0 && _elapsed == 0 && (EliteStrikeState == 1 || VolleyState == 1))
                     LastBattle?.RecordDangerHit();
                 victim.Taken += lost;
                 victim.Blocked -= lost;
             }
             victim.Hp -= damage;
-            if (victim.Clan == 2 && RelicTriggered != null && Has(36) &&
-                damage < Math.Max(1, Round(beforeGuard * _balance.GolemDamage)))
+            if (!redirected && victim.Clan == 2 && RelicTriggered != null && Has(36) &&
+                damage + share < Math.Max(1, Round(beforeGuard * _balance.GolemDamage)))
                 Trigger(36, victim);
 
             if (victim.Clan != 1 || victim.Hp > 0 || victim.Revived) return;

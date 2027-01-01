@@ -14,6 +14,9 @@ namespace PokerDungeon.Presentation.Siege
         private Image _dragFigure, _dropShadow;
         private SiegeHudInlay _landingMark;
         private CanvasGroup _heldActor;
+        private readonly SiegeTactic _heldTactic=new();
+        private int _tacticPointer=NoPointer;
+        private bool PreviewingTactic => _tacticPointer!=NoPointer;
         private int _dragPointer=NoPointer, _picked=-1;
         private bool DraggingArmy => _dragPointer!=NoPointer;
         private bool CanPlace => _run?.Phase=="prepare" && !_guide && !_settings && !_paused && !_codexOpen;
@@ -87,6 +90,8 @@ namespace PokerDungeon.Presentation.Siege
         private void HookFormation(RectTransform target,int unitId)
         {
             var input=target.gameObject.AddComponent<SiegeFormationInput>();
+            input.Press=e=>PressTactic(e,unitId);
+            input.Release=ReleaseTactic;
             input.Begin=e=>StartPlacement(e,unitId);
             input.Move=PreviewPlacement;
             input.End=DropPlacement;
@@ -154,6 +159,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void CloseFormation()
         {
+            EndTacticPreview();
             HidePlacementHint();
             if (_heldActor) _heldActor.alpha=1;
             if (_practiceDrop) _practiceDrop.transform.parent.gameObject.SetActive(false);
@@ -165,9 +171,10 @@ namespace PokerDungeon.Presentation.Siege
             if (_formationFloor) _formationFloor.gameObject.SetActive(false);
         }
 
-        private void StartPlacement(PointerEventData e,int id)
+        private Actor GrabActor(PointerEventData e,int id)
         {
-            if (!CanStartPlacement || !_actorById.TryGetValue(id,out var actor)) return;
+            if (!CanStartPlacement || (PreviewingTactic && _tacticPointer!=e.pointerId) ||
+                !_actorById.TryGetValue(id,out var actor)) return null;
             // A tall neighbour can cover a shorter ally. Prefer the nearest lower body in a crowd.
             var point=FieldPoint(e.pressPosition)+Vector2.up*FormationGrabLift;
             float best=26*26;
@@ -179,7 +186,35 @@ namespace PokerDungeon.Presentation.Siege
                 best=distance;
                 actor=candidate;
             }
-            if (actor.Unit.Hp<=0 || !actor.Unit.Ally) return;
+            return actor.Unit.Hp>0 && actor.Unit.Ally ? actor : null;
+        }
+
+        private void PressTactic(PointerEventData e,int id)
+        {
+            if (_run?.TacticsEnabled!=true) return;
+            var unit=GrabActor(e,id)?.Unit;
+            if (unit==null || !_run.PreviewTactic(unit,unit.X,unit.Y,_heldTactic)) return;
+            HideTip();
+            _tacticPointer=e.pointerId;
+            ShowTacticArt(_heldTactic);
+        }
+
+        private void ReleaseTactic(PointerEventData e)
+        {
+            // Unity sends pointer up before end drag. Keep the plan until the drop.
+            if (!DraggingArmy && _tacticPointer==e.pointerId) EndTacticPreview();
+        }
+
+        private void EndTacticPreview()
+        {
+            HideTacticArt();
+            _tacticPointer=NoPointer;
+        }
+
+        private void StartPlacement(PointerEventData e,int id)
+        {
+            var actor=GrabActor(e,id);
+            if (actor==null) return;
             EndSummon();
             HideTip();
             _dragPointer=e.pointerId;
@@ -210,6 +245,10 @@ namespace PokerDungeon.Presentation.Siege
             _dropShadow.color=!valid ? new Color32(246,80,69,255) :
                 exposed ? new Color32(255,160,69,255) : new Color32(255,220,137,196);
             _landingMark.MarkLanding(valid,exposed);
+            if (valid && _run.PreviewTactic(held.Unit,world.x,world.y,_heldTactic,
+                    _movingGroup ? _selectedAllies : null))
+                ShowTacticArt(_heldTactic);
+            else HideTacticArt();
             if (!_movingGroup) ShowPlacementHint(p,held,valid,exposed);
             UpdateHeldPose(held);
             _dragFigure.color=valid ? Color.white : new Color32(255,150,139,204);

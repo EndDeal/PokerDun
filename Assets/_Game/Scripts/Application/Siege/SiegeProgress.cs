@@ -18,6 +18,7 @@ namespace PokerDungeon.Application.Siege
         private const int ProgressVersion = 0x03524450; // Explicit rules and optional failed-attempt review
         private const int AdventureVersion = 0x04524450; // original deal, special edit and event decisions
         private const int VeteranVersion = 0x05524450; // v28 boss rules, confirmed hands and survivor records
+        private const int TacticVersion = 0x06524450; // v30, first targets from the preparation layout
         private const string Faces = "23456789TJQKA";
         private static readonly string[] EnemyKeys =
             { "knight", "guard", "mage", "king", "raider", "bastion", "bomber", "midboss", "finalboss" };
@@ -39,7 +40,7 @@ namespace PokerDungeon.Application.Siege
             using var w = new BinaryWriter(stream);
             // An older campaign keeps its combat rules even if a retry now carries review data.
             bool extended = Adventures || _volleyRules || HasRetryReview;
-            w.Write(Veterans ? VeteranVersion : Adventures ? AdventureVersion : extended ? ProgressVersion : RewardProgressVersion);
+            w.Write(TacticsEnabled ? TacticVersion : Veterans ? VeteranVersion : Adventures ? AdventureVersion : extended ? ProgressVersion : RewardProgressVersion);
             w.Write(_seed);
             w.Write(Difficulty);
             w.Write(Wave);
@@ -172,15 +173,19 @@ namespace PokerDungeon.Application.Siege
             // or instantiating any fighters. BinaryWriter always uses little endian.
             if (data == null || data.Length < 8 || data.Length > MaxProgressBytes) return false;
             int version = BinaryPrimitives.ReadInt32LittleEndian(data);
-            if (version is not (VeteranVersion or AdventureVersion or ProgressVersion or RewardProgressVersion or LegacyProgressVersion) ||
+            if (version is not (TacticVersion or VeteranVersion or AdventureVersion or ProgressVersion or RewardProgressVersion or LegacyProgressVersion) ||
                 BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(data.Length - 4)) != Checksum(data, data.Length - 4))
                 return false;
             try
             {
                 using var stream = new MemoryStream(data, 4, data.Length - 8, false);
                 using var r = new BinaryReader(stream);
-                bool adventures = version is AdventureVersion or VeteranVersion;
-                var restored = new SiegeRun(SiegeBalance.Parse(json), r, adventures, version == VeteranVersion);
+                bool veterans = version is VeteranVersion or TacticVersion;
+                bool adventures = version == AdventureVersion || veterans;
+                var restored = new SiegeRun(SiegeBalance.Parse(json), r, adventures, veterans)
+                {
+                    TacticsEnabled = version == TacticVersion
+                };
                 if (version != LegacyProgressVersion) restored.ReadRewardUsage(r);
                 bool extended = version == ProgressVersion || adventures;
                 restored._volleyRules = extended && Flag(r);

@@ -84,6 +84,30 @@ namespace PokerDungeon.Presentation.Siege
             _ when key.Length==2 && "36".Contains(key[1]) => "광역 공격",
             _ when key[0]=='h' => "연타", _ when key[0]=='s' => "치명타", _ => "단일 공격"
         };
+        internal static string TacticName(string key) => key == "d7" ? "바위 방패" : Special(key);
+
+        internal static string TacticDetail(Domain.Siege.SiegeStats unit, int share)
+        {
+            int hit=unit.FirstHitPercent, heal=unit.FirstHealPercent;
+            string delay=$"{unit.FirstDelayMs/1000.0:0.##}초";
+            return unit.Key switch
+            {
+                "h7" => $"같은 줄 후열의 적 뒤로 도약\n공격력의 {hit}% 추가 피해",
+                "h8" => $"가까운 적까지 최대 둘에게 번개\n각각 공격력의 {hit}% 추가 피해",
+                "h9" => $"전방 최대 셋에게 공격력의 {hit}% 추가 피해\n다음 공격을 {delay} 늦춤",
+                "c7" => $"일직선으로 최대 넷에게 서리 발사\n다음 공격을 {delay} 늦춤",
+                "c8" => $"맨 앞의 적에게 돌진해 준 피해만큼 회복\n최대 체력의 {heal}%까지",
+                "c9" => $"남은 체력 비율이 가장 낮은 아군 한 명\n최대 체력의 {heal}% 회복",
+                "d7" => $"주변 아군이 처음 맞을 때\n피해의 {share}%를 대신 받음",
+                "d8" => $"용암이 터져 주변 적 최대 둘에게\n공격력의 {hit}% 추가 피해",
+                "d9" => $"아군 모두 최대 체력의 {heal}% 회복",
+                "s7" => $"부채꼴로 최대 넷에게 불길 발사\n각각 공격력의 {hit}% 추가 피해",
+                "s8" => $"같은 줄에서 남은 체력 비율이 가장 높은 적\n공격력의 {hit}% 추가 피해",
+                "s9" => $"같은 줄에서 남은 체력 비율이 가장 낮은 적\n공격력의 {hit}% 추가 피해",
+                _ => ""
+            };
+        }
+
         internal static string SkillDetail(Domain.Siege.SiegeStats unit)
         {
             int hit=unit.FirstHitPercent, heal=unit.FirstHealPercent;

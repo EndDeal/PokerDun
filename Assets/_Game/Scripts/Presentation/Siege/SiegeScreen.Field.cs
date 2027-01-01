@@ -576,8 +576,11 @@ namespace PokerDungeon.Presentation.Siege
             string race = u.Ally ? Symbols[u.Clan]+" "+Tribes[u.Clan] : "인간";
             string key=EnemyEntry(u.Key,_run.Wave);
             var stats=_data[u.Key];
-            string special=stats.HasSignature ? "첫 공격  "+Special(key) : Special(key);
-            string detail=stats.HasSignature ? $"\n<size=82%>{SkillDetail(stats)}</size>" : "";
+            bool tactics=stats.HasSignature && _run.TacticsEnabled;
+            string special=tactics && key=="d7" ? "수호  "+TacticName(key) :
+                stats.HasSignature ? "첫 공격  "+Special(key) : Special(key);
+            string detail=stats.HasSignature ?
+                $"\n<size=82%>{(tactics ? TacticDetail(stats,_data.GuardSharePercent) : SkillDetail(stats))}</size>" : "";
             if (u.Key=="king") race=BossRole(_run.Wave);
             if (u.Id==_run.VolleyShooterId)
             {

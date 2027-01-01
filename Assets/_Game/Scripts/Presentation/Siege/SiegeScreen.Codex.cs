@@ -338,8 +338,11 @@ namespace PokerDungeon.Presentation.Siege
                 Label(_detail,$"HP  {stats.Hp}      공격력  {stats.Attack}",270,316,480,40,26);
                 if (stats.HasSignature)
                 {
-                    Label(_detail,"첫 공격  ·  "+Special(key),270,357,480,38,25,Lilac);
-                    Label(_detail,SkillDetail(stats),270,406,492,59,22).lineSpacing=4;
+                    bool tactics=_run==null || _run.TacticsEnabled || _run.IsPractice;
+                    var title=tactics && key=="d7" ? "수호  ·  "+TacticName(key) : "첫 공격  ·  "+Special(key);
+                    Label(_detail,title,270,357,480,38,25,Lilac);
+                    var detail=tactics ? TacticDetail(stats,_data.GuardSharePercent) : SkillDetail(stats);
+                    Label(_detail,detail,270,406,492,59,22).lineSpacing=4;
                 }
                 else Label(_detail,Special(key),270,386,480,52,25,Lilac);
                 Pic(_detail,null,270,445,409,2,ArchiveBrass);

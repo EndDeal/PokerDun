@@ -156,7 +156,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void Fit()
         {
-            if (_safe != Screen.safeArea && DraggingArmy) CloseFormation();
+            if (_safe != Screen.safeArea && (DraggingArmy || PreviewingTactic)) CloseFormation();
             _safe = Screen.safeArea;
             FitViewport(_safe, new Vector2(Screen.width,Screen.height));
         }
@@ -341,7 +341,7 @@ namespace PokerDungeon.Presentation.Siege
                 SetFocus(focus);
             }
             pointer.Enter = (pos,pressed) => {
-                if (DraggingArmy || (ShowingHand && focus<0)) return false;
+                if (DraggingArmy || PreviewingTactic || (ShowingHand && focus<0)) return false;
                 if (action && action.ActionArea && (action.InAction(pos) || kind==TipKind.OfferSet))
                     return true;
                 // The reveal button can turn into the heal tile under a stationary pointer.
@@ -439,6 +439,8 @@ namespace PokerDungeon.Presentation.Siege
             CheckProgress();
             if (_screenRecovery) return;
             if (Screen.safeArea != _safe) Fit();
+            if (PreviewingTactic && !CanPlace) EndTacticPreview();
+            AdvanceTacticArt();
             if (AdvanceVictoryParade()) return;
             if (_contributionPanel)
             {

@@ -96,6 +96,7 @@ namespace PokerDungeon.Application.Siege
 
         private void StartBattle()
         {
+            LockTactics();
             LastBattle = IsPractice ? null : new SiegeBattleReview(this);
             BattleSteps = 0;
             _accumulator = _elapsed = _endDelay = 0;
@@ -271,6 +272,8 @@ namespace PokerDungeon.Application.Siege
         private void Act(SiegeUnit unit, bool guarding)
         {
             if (unit == _boss && AdvanceBoss()) return;
+            var plan = Opener(unit);
+            var marked = PlannedEnemy(plan);
             SiegeUnit enemy = null, reachable = null;
             bool meleeReady = unit.Front && unit.Stats.Range <= 40 && unit.Cooldown <= 0;
             double reachableScore = double.MaxValue, reachableDistance = 0;
@@ -284,6 +287,7 @@ namespace PokerDungeon.Application.Siege
                 double x = other.PosX - originX, y = other.PosY - originY;
                 if (ally != other.Ally)
                 {
+                    if (marked != null && other != marked) continue;
                     if (guarding && !ally && !other.Front) continue;
                     double d = Math.Sqrt(x * x + y * y * .7744);
                     double priority = d + Math.Abs(y) * .61 + Math.Min(4, other.Assigned) * 13
@@ -313,6 +317,11 @@ namespace PokerDungeon.Application.Siege
                 }
             }
 
+            if (plan != null && plan.Moves && enemy != null && unit.Cooldown <= 0)
+            {
+                LandOpener(unit, enemy, plan);
+                return;
+            }
             double range = enemy == null ? 0 : StrikeRange(unit, enemy);
             // A brief approach keeps normal formation. Intervene only during a continuous missed opportunity.
             if (meleeReady && enemy != null && distance > range)

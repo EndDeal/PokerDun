@@ -102,7 +102,7 @@ namespace PokerDungeon.Presentation.Siege
         private void InterruptTouches()
         {
             if (!_root) return;
-            if (DraggingArmy || _selectedAllies.Count>0) CloseFormation();
+            if (DraggingArmy || PreviewingTactic || _selectedAllies.Count>0) CloseFormation();
             if (_tip && _getTip!=null) HideTip();
             foreach (var button in _root.GetComponentsInChildren<SiegeButton>())
                 if (button.CancelPress()) TraceState("cancel "+button.name);

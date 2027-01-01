@@ -164,6 +164,17 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public double[] SunDamage { get; private set; }
         [DataMember(IsRequired = true)] public double StrongSplash { get; private set; }
         [DataMember(IsRequired = true)] public double Splash { get; private set; }
+        [DataMember(IsRequired = true)] public int GuardSharePercent { get; private set; }
+        [DataMember(IsRequired = true)] public int GuardRadius { get; private set; }
+        [DataMember(IsRequired = true)] public int ChainRadius { get; private set; }
+        [DataMember(IsRequired = true)] public int EruptionRadius { get; private set; }
+        [DataMember(IsRequired = true)] public int FrostHalfWidth { get; private set; }
+        [DataMember(IsRequired = true)] public int RoarReach { get; private set; }
+        [DataMember(IsRequired = true)] public int RoarSpread { get; private set; }
+        [DataMember(IsRequired = true)] public int FlameReach { get; private set; }
+        [DataMember(IsRequired = true)] public int FlameSpread { get; private set; }
+        [DataMember(IsRequired = true)] public int PounceGap { get; private set; }
+        [DataMember(IsRequired = true)] public int ChargeGap { get; private set; }
         [DataMember(IsRequired = true)] public int AllySplashRadius { get; private set; }
         [DataMember(IsRequired = true)] public double AllySplash { get; private set; }
         [DataMember(IsRequired = true)] public double RewindInterval { get; private set; }
@@ -293,6 +304,12 @@ namespace PokerDungeon.Domain.Siege
 
         private void Validate()
         {
+            if (GuardSharePercent is < 1 or > 100 || GuardRadius is < 8 or > 200 ||
+                ChainRadius is < 1 or > 250 || EruptionRadius is < 1 or > 250 ||
+                FrostHalfWidth is < 1 or > 60 || RoarReach is < 100 or > 450 ||
+                FlameReach is < 100 or > 450 || RoarSpread is < 1 or > 150 ||
+                FlameSpread is < 1 or > 150 || PounceGap is < 8 or > 40 || ChargeGap is < 8 or > 40)
+                throw new InvalidDataException("Invalid opening skill range, landing distance or guard share");
             if (AllySplashRadius < 1 || AllySplashRadius > 32)
                 throw new InvalidDataException("Invalid AllySplashRadius");
             if (!(AllySplash > 0 && AllySplash <= 1))

@@ -77,7 +77,7 @@ namespace PokerDungeon.Presentation.Siege
             _coach=practice || !_learned;
             _run=practice ? SiegeRun.CreatePractice(_json) :
                 SiegeRun.CreateForProfile(Environment.TickCount,_json,_retryOpening,_codex,difficulty:_difficulty);
-            _run.EnableAdventures().EnableVeterans();
+            _run.EnableAdventures().EnableVeterans().EnableTactics();
             ClearEventDisplay();
             _retryOpening=null;
             _speed=1;

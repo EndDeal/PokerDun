@@ -245,6 +245,19 @@ namespace PokerDungeon.Presentation.Siege
         private void ShowCue(SiegeCue cue)
         {
             if (!isActiveAndEnabled || _run.Phase!="battle") return;
+            if (cue.Kind=="kingDown")
+            {
+                if (Practice) return;
+                // This callback runs inside Fallen. A broken decorative asset must never
+                // interrupt the remaining death rewards, boss cleanup or wave settlement.
+                try { ShowKingFinish(cue); }
+                catch (System.Exception error)
+                {
+                    ClearKingFinish();
+                    Debug.LogWarning("[Siege] King finish art unavailable "+error.Message,this);
+                }
+                return;
+            }
             if (cue.Kind is "lance" or "sun")
             {
                 ShowPatternImpact(cue);
@@ -266,6 +279,12 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (cue.Kind is "potionFrost" or "potionHeal" or "potionFire" or "potionAcid" or "potionLightning")
             {
+                if (target.Unit.Key=="king" && target.Unit.Hp<=0)
+                    _lastKingPotion=cue.Kind switch
+                    {
+                        "potionFire"=>SiegePotion.Fire, "potionAcid"=>SiegePotion.Acid,
+                        "potionLightning"=>SiegePotion.Lightning, _=>SiegePotion.None
+                    };
                 BottleFlash(cue,target);
                 return;
             }
@@ -305,7 +324,7 @@ namespace PokerDungeon.Presentation.Siege
             Flash(effect,start,end,color,major ? .36f : effect=="royalBomb" ? .31f : effect=="royalBolt" ? .24f : .19f);
             if (effect is "royalBolt" or "royalBomb") ShowRangedAttack(actor.Unit.Key);
             if (cue.Kind=="breath" && _signatureBadge && _majorCue==_signatureBadge) return;
-            if (name.Length==0 || limited || !major && (_nextLabel>_clock || _denseFight && cue.Kind=="combo")) return;
+            if (_kingFinish || name.Length==0 || limited || !major && (_nextLabel>_clock || _denseFight && cue.Kind=="combo")) return;
             _nextLabel=_clock+(major ? .49f : .27f);
             if (major)
             {

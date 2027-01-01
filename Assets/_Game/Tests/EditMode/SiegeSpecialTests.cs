@@ -365,10 +365,10 @@ namespace PokerDungeon.Tests.EditMode
             for (int i = 0; i < 3; i++)
             {
                 Assert.That(SiegeRun.IsSpecial(old.ShopPotionAt(i)), Is.False);
-                Assert.That(old.StockBasePrice(i), Is.EqualTo(30));
+                Assert.That(old.StockBasePrice(i), Is.EqualTo(25));
                 if (i == 2) continue;
                 Assert.That(run.ShopPotionAt(i), Is.EqualTo(old.ShopPotionAt(i)));
-                Assert.That(run.StockBasePrice(i), Is.EqualTo(30));
+                Assert.That(run.StockBasePrice(i), Is.EqualTo(25));
                 Assert.That(run.PotionPriceAt(i), Is.EqualTo(old.PotionPriceAt(i)));
             }
             var special = run.ShopPotionAt(2);
@@ -388,7 +388,8 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.Potions, Is.EqualTo(3));
             Assert.That(run.BottleCount, Is.EqualTo(2));
             Assert.That(run.CanBuyPotionAt(1), Is.False);
-            Assert.That(run.PotionSellPriceAt(0), Is.EqualTo(15));
+            Assert.That(run.PotionSellPriceAt(0), Is.EqualTo(12));
+            Assert.That(run.PotionSellPriceAt(2), Is.EqualTo(12));
             int refund = run.StockBasePrice(2) / 2;
             Assert.That(run.PotionSellPriceAt(1), Is.EqualTo(refund));
             Assert.That(run.SellPotion(1), Is.True);
@@ -437,9 +438,9 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.SellPotion(1), Is.False);
         }
 
-        [TestCase(-20, 44, 33, 24)]
-        [TestCase(0, 55, 41, 30)]
-        [TestCase(20, 66, 49, 36)]
+        [TestCase(-20, 44, 33, 20)]
+        [TestCase(0, 55, 41, 25)]
+        [TestCase(20, 66, 49, 30)]
         public void VisitAdjustmentPrecedesSlotSaleAndNeitherChangesResale(int modifier, int visit, int cost, int bottle)
         {
             var run = SiegeRun.Create(26, _json).EnableAdventures();
@@ -455,7 +456,7 @@ namespace PokerDungeon.Tests.EditMode
             int before = run.Mana;
             Assert.That(run.BuyPotion(2), Is.True);
             Assert.That(run.Mana, Is.EqualTo(before - cost));
-            Assert.That(run.PotionSellPriceAt(0), Is.EqualTo(15));
+            Assert.That(run.PotionSellPriceAt(0), Is.EqualTo(12));
             Assert.That(run.PotionSellPriceAt(1), Is.EqualTo(27));
             Assert.That(run.SellPotion(1), Is.True);
             Assert.That(run.Mana, Is.EqualTo(before - cost + 27));

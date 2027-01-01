@@ -16,6 +16,7 @@ namespace PokerDungeon.Application.Siege
         public float AttackTime => (float)Math.Max(0, Swing);
         public int Clan { get; }
         public bool Ally => Clan >= 0;
+        public int SummonWave => SummonedAt;
         public int DamageDealt => Dealt;
         public int DamageTaken => Taken;
         public int DamageBlocked => Blocked;

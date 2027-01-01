@@ -706,7 +706,7 @@ namespace PokerDungeon.Tests.PlayMode
             AssertGuide("판매 확정");
             yield return Press("판매 확정");
             Assert.That(run.Potions, Is.Zero);
-            Assert.That(run.Mana, Is.EqualTo(mana - price + 15));
+            Assert.That(run.Mana, Is.EqualTo(mana - price + 12));
             CheckPurchasedRelic();
             Assert.That(Read<TMP_Text>("_practiceText").text, Is.EqualTo("이제 실전으로 가 보자!"));
             AssertGuide("실전으로");

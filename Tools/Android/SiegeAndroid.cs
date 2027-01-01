@@ -28,7 +28,7 @@ namespace PokerDungeon.Editor
             // The generated manifest requires GLES 3.1. Use a matching device or host GPU for QA.
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3, GraphicsDeviceType.Vulkan });
-            PlayerSettings.Android.bundleVersionCode = 28;
+            PlayerSettings.Android.bundleVersionCode = 29;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.useCustomKeystore = false;
             PlayerSettings.Android.splitApplicationBinary = false;

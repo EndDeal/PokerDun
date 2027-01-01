@@ -485,11 +485,13 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(traded.Wave, Is.EqualTo(wave));
                 if (wave == 5)
                 {
-                    // Sell the guard, buy a full-price bottle, then sell it. Net mana is zero.
+                    // Two sales pay 24 for a 25-mana bottle. Match the control budget before comparing combat.
                     Assert.That(traded.SellPotion(0), Is.True);
-                    Assert.That(traded.PotionPriceAt(2), Is.EqualTo(30));
+                    Assert.That(traded.PotionPriceAt(2), Is.EqualTo(25));
                     Assert.That(traded.BuyPotion(2), Is.True);
                     Assert.That(traded.SellPotion(0), Is.True);
+                    Assert.That(traded.Mana, Is.EqualTo(baseline.Mana - 1));
+                    typeof(SiegeRun).GetProperty("Mana").SetValue(baseline, baseline.Mana - 1);
                     Assert.That(traded.Potions, Is.Zero);
                     Assert.That(baseline.Potions, Is.EqualTo(1));
                 }

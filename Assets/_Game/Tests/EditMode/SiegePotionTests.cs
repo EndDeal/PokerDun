@@ -91,8 +91,8 @@ namespace PokerDungeon.Tests.EditMode
             var balance = SiegeBalance.Parse(_json);
             Assert.That(balance.SaleChance, Is.EqualTo(30));
             Assert.That(balance.SalePercent, Is.EqualTo(25));
-            Assert.That(balance.PotionPrice, Is.EqualTo(30));
-            Assert.That(balance.PotionSellPrice, Is.EqualTo(15));
+            Assert.That(balance.PotionPrice, Is.EqualTo(25));
+            Assert.That(balance.PotionSellPrice, Is.EqualTo(12));
             Assert.That(SiegeRun.ShopPotionCount, Is.EqualTo(3));
             int[] firstOffer = null;
             foreach (bool potionFirst in new[] { false, true })
@@ -107,7 +107,7 @@ namespace PokerDungeon.Tests.EditMode
                 var prices = offer.Select((id, i) =>
                     i == slot ? balance.Prices[id] * 75 / 100 : balance.Prices[id]).ToArray();
                 var potions = Enumerable.Range(0, 3).Select(_run.ShopPotionAt).ToArray();
-                var costs = Enumerable.Range(0, 3).Select(i => slot == 3 + i ? 22 : 30).ToArray();
+                var costs = Enumerable.Range(0, 3).Select(i => slot == 3 + i ? 18 : 25).ToArray();
                 int potion = slot >= 3 ? slot - 3 : 0;
 
                 void CheckPrices()
@@ -149,7 +149,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(_run.BuyPotion(), Is.False);
             ShopAt(5, 0);
             int price = _run.CurrentPotionPrice;
-            Assert.That(price == 30 || price == 22, Is.True);
+            Assert.That(price == 25 || price == 18, Is.True);
             typeof(SiegeRun).GetProperty("Mana").SetValue(_run, price - 1);
             Assert.That(_run.CanBuyPotion, Is.False);
             Assert.That(_run.BuyPotion(), Is.False);

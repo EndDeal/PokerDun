@@ -33,6 +33,7 @@ namespace PokerDungeon.Presentation.Siege
         private Flipbook _heroSeal, _spawn;
         private RectTransform _stageSeal, _conjureFloor, _announcement;
         private RectTransform _arrivalCrest;
+        private SiegeAscension _ascension;
         private RectTransform _previewPanel;
         private CanvasGroup _captionFade, _rosterFade, _sealFade, _floorFade;
         private float _featuredSize, _arrivalStart, _summonAt;
@@ -99,6 +100,12 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Rank==9 && rank==9) RoyalSealTitle(tint);
             var floor=Node(_conjureFloor,"SealLight",_source.x,_source.y,0,0);
             _floorFade=floor.gameObject.AddComponent<CanvasGroup>();
+            if (_run.Rank>=8 && rank>=8)
+            {
+                var wings=Node(floor,"Ascension"+_featured.Unit.Key,0,0,620,560);
+                _ascension=wings.gameObject.AddComponent<SiegeAscension>();
+                _ascension.Prepare(_featured.Unit.Clan,_run.Rank==9);
+            }
             Halo(floor,0,-49,width*1.48f,width*1.05f,tint+"8A");
             Halo(floor,0,-6,width*1.27f,width*.45f,"#FFF3B5CF");
             _heroSeal=ClipAt(floor,"Portal",0,-width*.048f,width);
@@ -474,6 +481,7 @@ namespace PokerDungeon.Presentation.Siege
                 _arrivalCrest.anchoredPosition=Vector2.up*(_featuredSize-16+rise*28);
                 _arrivalCrest.localScale=Vector3.one*(.72f+.28f*rise);
             }
+            if (_ascension) _ascension.Sample(ageOfStar);
             _heroSeal.Sample(ageOfStar/.35f);
             _spawn.Sample(summon);
             _spawn.View.enabled=summon<1;
@@ -529,6 +537,7 @@ namespace PokerDungeon.Presentation.Siege
             _portraits.Clear();
             _featured=null;
             _arrivalCrest=null;
+            _ascension=null;
             _announcement=null;
             _relicRoster=null;
             _burst=null;

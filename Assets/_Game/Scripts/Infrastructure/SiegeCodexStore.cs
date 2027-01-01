@@ -12,7 +12,8 @@ namespace PokerDungeon.Infrastructure
     public sealed class SiegeCodexStore
     {
         private const int Version = 1;
-        private const int MaxBytes = 16384;
+        // Allow up to 40 species x 4 independent record holders plus lifetime totals.
+        private const int MaxBytes = 64 * 1024;
         private readonly string _path;
         private readonly Action<string, string, string> _replace;
 
@@ -25,6 +26,7 @@ namespace PokerDungeon.Infrastructure
             [DataMember] public int HighestDifficulty;
             [DataMember] public int[] Traits; // Absent on discovery-only saves.
             [DataMember] public SiegeCareer Career; // Absent before v28.
+            [DataMember(EmitDefaultValue = false)] public SiegePersonalBests PersonalBests;
         }
 
         public SiegeCodexStore(string filePath) : this(filePath, File.Replace) { }
@@ -85,6 +87,7 @@ namespace PokerDungeon.Infrastructure
             }
             if (record.HighestDifficulty < 0 || record.HighestDifficulty > 12) return null;
             if (record.Career != null && !book.RestoreCareer(record.Career)) return null;
+            if (record.PersonalBests != null && !book.RestorePersonalBests(record.PersonalBests)) return null;
             for (int d = 0; d < record.HighestDifficulty; d++) book.CompleteDifficulty(d);
             return book;
         }
@@ -100,6 +103,7 @@ namespace PokerDungeon.Infrastructure
             HighestDifficulty = book.HighestDifficulty,
             Relics = book.CopyRelicIds(),
             Career = book.Career,
+            PersonalBests = book.PersonalBests,
             Traits = new[] { book.TraitTotal(0), book.TraitTotal(1), book.TraitTotal(2), book.TraitTotal(3) }
         };
 
@@ -141,6 +145,7 @@ namespace PokerDungeon.Infrastructure
                 using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     new DataContractJsonSerializer(typeof(Record)).WriteObject(stream, record);
+                    if (stream.Length > MaxBytes) return false;
                     stream.Flush(true);
                 }
 

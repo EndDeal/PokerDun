@@ -12,6 +12,7 @@ namespace PokerDungeon.Infrastructure
     {
         public byte[] State;
         public int[] UnlockIds, Traits, RelicCounts;
+        public const int MaxSpeed = 4;
         public int Available, NewUnlocks, Speed;
         public byte[] Battle = Array.Empty<byte>();
     }
@@ -135,7 +136,7 @@ namespace PokerDungeon.Infrastructure
         private static bool Valid(SiegeCheckpoint c)
         {
             if (c?.State == null || c.State.Length == 0 || c.State.Length > SiegeRun.MaxProgressBytes ||
-                c.Speed is < 1 or > 2 || c.NewUnlocks is < 0 or > 15 || c.Available is < 0 or > SiegeBalance.RelicCount ||
+                c.Speed is < 1 or > SiegeCheckpoint.MaxSpeed || c.NewUnlocks is < 0 or > 15 || c.Available is < 0 or > SiegeBalance.RelicCount ||
                 c.UnlockIds == null || c.UnlockIds.Length > SiegeBalance.RelicCount ||
                 c.Traits?.Length != 4 || c.RelicCounts?.Length != SiegeBalance.RelicCount ||
                 c.Battle == null || c.Battle.Length > MaxBattle) return false;

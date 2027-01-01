@@ -1277,7 +1277,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Potions,Is.EqualTo(2));
             Assert.That(run.PotionAt(1),Is.EqualTo(second));
             yield return Tap("물약 판매 2");
-            AssertText("+15");
+            AssertText("+12");
             Capture("SellConfirm","판매 확정","취소");
             Click("물약 구매 3");
             Assert.That(run.Mana,Is.EqualTo(before-price));
@@ -1290,7 +1290,7 @@ namespace PokerDungeon.Tests.PlayMode
             if (stale) stale.onClick.Invoke();
             Assert.That(run.PotionAt(0),Is.EqualTo(owned));
             Assert.That(run.Potions,Is.EqualTo(1));
-            Assert.That(run.Mana,Is.EqualTo(before-price+15));
+            Assert.That(run.Mana,Is.EqualTo(before-price+12));
             AssertMana(run.Mana);
             Assert.That(Ready("물약 구매 2"),Is.False);
             Assert.That(FindButton("물약 판매 2"),Is.Null);

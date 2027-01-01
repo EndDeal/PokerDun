@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using PokerDungeon.Application.Siege;
+using PokerDungeon.Infrastructure;
 using UnityEngine;
 using UnityEngine.UI;
 using static PokerDungeon.Presentation.Siege.SiegeLabels;
@@ -123,6 +124,9 @@ namespace PokerDungeon.Presentation.Siege
 
         private void DrawAndLayout()
         {
+            CloseVictoryParade();
+            _contributionPanel=null;
+            _contributions.Clear();
             CloseFormation();
             ReleaseGroupPlacement();
             Clear(_formationFloor);
@@ -590,6 +594,13 @@ namespace PokerDungeon.Presentation.Siege
             ButtonAt(box,"닫기",408,bottom,207,90,CloseSettings,true,White,26);
         }
 
+        private void ChangeBattleSpeed()
+        {
+            _speed=_speed>=SiegeCheckpoint.MaxSpeed ? 1 : _speed+1;
+            SaveProgress();
+            Redraw();
+        }
+
         private void Battle()
         {
             _actions=Node(_controls,"BattleActions",800,450,1600,900);
@@ -597,7 +608,8 @@ namespace PokerDungeon.Presentation.Siege
             var pause=ButtonAt(_actions,_paused ? "계속" : "일시정지",1211,846,150,_desktop ? 76 : 88,
                 TogglePause,true,_paused ? Gold : White,23);
             if (_paused) pause.name="전투 재개";
-            ButtonAt(_actions,_speed+"배속",1366,846,132,_desktop ? 76 : 88,()=>{_speed=3-_speed;Redraw();},true,White,23);
+            ButtonAt(_actions,_speed+"배속",1366,846,132,_desktop ? 76 : 88,ChangeBattleSpeed,true,White,23);
+            if (_paused && !Practice && !_settings) ContributionButton();
             ButtonAt(_actions,"족보",1511,846,132,_desktop ? 76 : 88,()=>{_guide=true;Redraw();},true,Gold,23);
         }
 

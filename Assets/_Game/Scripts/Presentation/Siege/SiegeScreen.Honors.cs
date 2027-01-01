@@ -27,7 +27,7 @@ namespace PokerDungeon.Presentation.Siege
         private SiegeRun _honorRun;
         private readonly int[] _honorRelics=new int[SiegeBalance.RelicCount];
         private readonly int[] _beforeRelics=new int[SiegeBalance.RelicCount];
-        private readonly List<(int Attack,int Tank)> _beforeFighters=new(128);
+        private readonly List<(int Attack,int Tank,bool Active)> _beforeFighters=new(128);
         private int _honorWave, _finishedWave;
         private HonorLeader _roundAttack, _roundTank;
 
@@ -81,7 +81,7 @@ namespace PokerDungeon.Presentation.Siege
             for (int i=0;i<all.Count;i++)
             {
                 var fighter=all[i];
-                _beforeFighters.Add((fighter.DamageDealt,fighter.DamageTaken+fighter.DamageBlocked));
+                _beforeFighters.Add((fighter.DamageDealt,fighter.DamageTaken+fighter.DamageBlocked,fighter.Hp>0));
             }
         }
 

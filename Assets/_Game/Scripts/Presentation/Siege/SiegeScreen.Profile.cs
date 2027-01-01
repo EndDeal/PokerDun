@@ -25,14 +25,14 @@ namespace PokerDungeon.Presentation.Siege
 
         private void RecordCareer(SiegeRecord record)
         {
-            if (!_codex.RecordCareer(record)) return;
+            if (!_codex.RecordResult(record)) return;
             _profileDirty = true;
             QueueProfile();
         }
 
         private void RecoverCareer()
         {
-            if (!_codex.RecoverCareer(_history.Records)) return;
+            if (!_codex.RecoverResults(_history.Records)) return;
             _profileDirty = true;
             QueueProfile();
         }

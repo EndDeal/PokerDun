@@ -24,6 +24,11 @@ namespace PokerDungeon.Presentation.Siege
         private void ResetEffects()
         {
             ResetEliteFloor();
+            ClearKingFinish();
+            _lastKingPotion=PokerDungeon.Application.Siege.SiegePotion.None;
+            _lastKingStrike=null;
+            _lastKingWave=0;
+            _paradeRun=null;
             _fxTime=0;
             _nextCrowdShield=0;
             _castleTier=0;
@@ -35,6 +40,7 @@ namespace PokerDungeon.Presentation.Siege
             if (_guide || _settings || _paused || _run.Phase is "lost" or "won") return;
             // Pure presentation time. Doubling battle speed never shortens the icon pulse.
             _fxTime+=Mathf.Min(.08f,Time.unscaledDeltaTime);
+            if (_kingFinish) AdvanceKingFinish();
             if (_run.Phase=="offer") AnimateOffer();
             AnimateCastle();
             AdvanceSummon();

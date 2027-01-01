@@ -1,10 +1,14 @@
 # PokerDun · 찢어진 카드
 
+## v29 소환부터 성문 앞까지
+
+[불사의 군주 등장](RoyalArrival.png)과 [두 시너지 완성 예고](DoubleSynergy.png), [전투 기여도](Contributions.png), [태양 황제 격파](LastStrike50.png), [승리한 아군 18마리](Victory50.png)는 Unity 터치 모의에서 촬영했다. 소환 패와 상점, 처치 직전의 체력과 생존자 수를 지정해 연출과 배치를 검증한 별도 장면이다. 한 판의 연속 장면으로 통계를 낸 자료는 아니다. 두 다운로드 버튼은 v29로 연결된다.
+
 ## v28 후열 기습과 생존자
 
 [Windows 단체 선택](GroupMove.png)은 두 아군을 왼쪽 버튼으로 함께 고른 PC 실행 검사입니다. [결과 그림](RunResult.png)은 Android 가상 기기에서 15라운드에 패배한 판을 게임의 그림 저장 기능으로 내보냈습니다.
 
-[30라운드 후열 기습](Ambush30.png)은 쉬움 시드 105550303으로 39마리가 남은 정비 장면입니다. 같은 저장본에서 지옥 마귀 한 마리의 위치만 바꿔 전투가 끝날 때의 체력을 비교했습니다. [조커 미리보기](JokerPreview.png)와 [위업 보상](SurvivorHonors.png)은 Unity 터치 모의에서 구성한 화면입니다. [그림과 음원 준비 방법](../Development/SiegeSetup.md)을 참고하세요. 두 다운로드 버튼은 v28을 가리킵니다.
+[30라운드 후열 기습](Ambush30.png)은 쉬움 시드 105550303으로 39마리가 남은 정비 장면입니다. 같은 저장본에서 지옥 마귀 한 마리의 위치만 바꿔 전투가 끝날 때의 체력을 비교했습니다. [조커 미리보기](JokerPreview.png)와 [위업 보상](SurvivorHonors.png)은 Unity 터치 모의에서 구성한 화면입니다. [그림과 음원 준비 방법](../Development/SiegeSetup.md)을 참고하세요.
 
 ## v27 숫돌과 고블린의 야바위
 
@@ -16,7 +20,7 @@
 
 ## v25 배치와 소환
 
-[불꽃 임프를 옮기는 순간](Imp45.png)과 [로열 플러시가 완성된 순간](RoyalArrival.png)은 Unity 터치 모의 화면입니다. 45라운드에서 잡은 아군의 발밑과 놓을 곳의 안내를 확인할 수 있습니다. [후열 사격을 피한 순간](Volley45Dodge.png)은 같은 45라운드 저장을 Android 17 가상 기기에서 v25로 이어서 플레이한 화면입니다. 로열 플러시 장면은 별도의 판입니다.
+[불꽃 임프를 옮기는 순간](Imp45.png)과 [로열 플러시가 완성된 순간](https://github.com/EndDeal/PokerDun/blob/v25/Docs/Brand/RoyalArrival.png)은 Unity 터치 모의 화면입니다. 45라운드에서 잡은 아군의 발밑과 놓을 곳의 안내를 확인할 수 있습니다. [후열 사격을 피한 순간](Volley45Dodge.png)은 같은 45라운드 저장을 Android 17 가상 기기에서 v25로 이어서 플레이한 화면입니다. 로열 플러시 장면은 별도의 판입니다.
 
 ## v24 후열 사격
 

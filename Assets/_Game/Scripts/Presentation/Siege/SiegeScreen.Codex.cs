@@ -272,8 +272,9 @@ namespace PokerDungeon.Presentation.Siege
             ArchiveRule(_detail,270,19,490);
             Pic(_detail,null,270,660,490,2,ArchiveBrass);
             bool monster=known && _section==0;
-            Label(_detail,known ? _section==2 ? Names[id] : UnitName(key) : "미발견",
-                270,monster ? 60 : 80,480,62,34,color,true);
+            if (monster) MonsterRecordHeader(id,cell,false);
+            else Label(_detail,known ? _section==2 ? Names[id] : UnitName(key) : "미발견",
+                270,80,480,62,34,color,true);
             float portraitY=monster ? 173 : known && _section==2 ? 199 : 220;
             PortraitPlate(portraitY,_section==2,known);
             float side=_section==2 ? 153 : monster ? 156 : 212;
@@ -346,7 +347,9 @@ namespace PokerDungeon.Presentation.Siege
                 Label(_detail,SummonRules[r],270,511,488,41,23);
                 var totals=Pic(_detail,null,270,595,486,108,ArchiveInk);
                 if (_codex.Career.Summons(id)==0)
-                    Label(totals,"아직 전투 기록이 없어요",243,54,464,64,24,Lilac).name="CareerEmpty";
+                    Label(totals,_codex.PersonalBests.Get(id,SiegeBestStat.Kills)==null
+                        ? "아직 전투 기록이 없어요" : "이전 판은 개인 최고 기록에서 확인하세요",
+                        243,54,464,64,24,Lilac).name="CareerEmpty";
                 else
                 {
                     Label(totals,"누적 소환",75,30,138,42,22,Lilac);

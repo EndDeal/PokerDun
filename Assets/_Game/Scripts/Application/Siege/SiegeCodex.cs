@@ -17,6 +17,40 @@ namespace PokerDungeon.Application.Siege
         public int DiscoveredInvaders => _units.Count - DiscoveredMonsters;
         public int HighestDifficulty { get; private set; }
         public SiegeCareer Career { get; private set; } = new SiegeCareer();
+        public SiegePersonalBests PersonalBests { get; private set; } = new SiegePersonalBests();
+
+        public bool RestorePersonalBests(SiegePersonalBests bests)
+        {
+            if (bests == null || !bests.IsValid()) return false;
+            PersonalBests = bests;
+            return true;
+        }
+
+        private bool UpdatePersonalBests(SiegeRecord record)
+        {
+            if (record == null || !record.IsValid()) return false;
+            var next = PersonalBests.Merge(record);
+            if (next == PersonalBests) return false;
+            PersonalBests = next;
+            foreach (var fighter in record.Fighters) DiscoverUnit(fighter.Key);
+            return true;
+        }
+
+        public bool RecordResult(SiegeRecord record)
+        {
+            bool changed = UpdatePersonalBests(record);
+            return RecordCareer(record) || changed;
+        }
+
+        // Receipts apply to lifetime sums only. Reconsider every retained report for
+        // maxima, including older reports with per-fighter totals but no journey.
+        public bool RecoverResults(IReadOnlyList<SiegeRecord> records)
+        {
+            bool changed = RecoverCareer(records);
+            for (int i = records.Count - 1; i >= 0; i--)
+                changed |= UpdatePersonalBests(records[i]);
+            return changed;
+        }
 
         public bool RestoreCareer(SiegeCareer career)
         {

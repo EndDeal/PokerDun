@@ -240,7 +240,7 @@ namespace PokerDungeon.Tests.EditMode
             var run = SiegeRun.Create(seed, _json);
             Visit(run, 5);
             Assert.That(run.SellPotion(0), Is.True);
-            Assert.That(run.Mana, Is.EqualTo(215));
+            Assert.That(run.Mana, Is.EqualTo(212));
             var order = new[] { first, second, third };
             var stock = Enumerable.Range(0, 3).Select(run.ShopPotionAt).ToArray();
             int mana = run.Mana;
@@ -277,7 +277,7 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(run.BoughtPotionAt(i), Is.False);
                 Assert.That(run.CanBuyPotionAt(i), Is.False, "A new shop cannot overflow a full belt.");
                 Assert.That(run.BuyPotion(i), Is.False);
-                Assert.That(run.PotionSellPriceAt(i), Is.EqualTo(15));
+                Assert.That(run.PotionSellPriceAt(i), Is.EqualTo(12));
                 Assert.That(run.SellPotion(i), Is.True);
                 Assert.That(run.CanBuyPotionAt(i), Is.True);
                 Assert.That(run.BuyPotion(i), Is.True);
@@ -293,7 +293,7 @@ namespace PokerDungeon.Tests.EditMode
             var run = SiegeRun.Create(seed, _json);
             Visit(run, 5);
             var mana = typeof(SiegeRun).GetProperty("Mana");
-            mana.SetValue(run, 21);
+            mana.SetValue(run, 17);
             Assert.That(run.SaleSlot, Is.EqualTo(3 + sale));
             var stock = Enumerable.Range(0, 3).Select(run.ShopPotionAt).ToArray();
             for (int i = 0; i < 3; i++)
@@ -301,27 +301,30 @@ namespace PokerDungeon.Tests.EditMode
                 Assert.That(run.CanBuyPotionAt(i), Is.False);
                 Assert.That(run.BuyPotion(i), Is.False);
             }
-            Assert.That(run.Mana, Is.EqualTo(21));
+            Assert.That(run.Mana, Is.EqualTo(17));
             Assert.That(run.BoughtPotion, Is.False);
-            mana.SetValue(run, 22);
+            mana.SetValue(run, 18);
             int fullPrice = (sale + 1) % 3;
             Assert.That(run.BuyPotion(fullPrice), Is.False);
             Assert.That(run.BuyPotion(sale), Is.True);
             Assert.That(run.PotionAt(1), Is.EqualTo(stock[sale]));
             Assert.That(run.Mana, Is.Zero);
-            Assert.That(run.PotionSellPriceAt(1), Is.EqualTo(15));
+            Assert.That(run.PotionSellPriceAt(1), Is.EqualTo(12));
             Assert.That(run.CanSellPotionAt(1), Is.True);
             Assert.That(run.SellPotion(1), Is.True);
-            Assert.That(run.Mana, Is.EqualTo(15));
+            Assert.That(run.Mana, Is.EqualTo(12));
             Assert.That(run.SellPotion(1), Is.False);
             Assert.That(run.PotionSellPriceAt(1), Is.Zero);
             Assert.That(run.SellPotion(0), Is.True);
-            Assert.That(run.Mana, Is.EqualTo(30));
+            Assert.That(run.Mana, Is.EqualTo(24));
             Assert.That(run.BoughtPotionAt(sale), Is.True);
             Assert.That(run.BuyPotion(sale), Is.False, "A sale must not replenish shop stock.");
             Assert.That(run.SaleSlot, Is.EqualTo(3 + sale));
-            Assert.That(run.PotionPriceAt(sale), Is.EqualTo(22));
-            Assert.That(run.PotionPriceAt(fullPrice), Is.EqualTo(30));
+            Assert.That(run.PotionPriceAt(sale), Is.EqualTo(18));
+            Assert.That(run.PotionPriceAt(fullPrice), Is.EqualTo(25));
+            Assert.That(run.BuyPotion(fullPrice), Is.False);
+            Assert.That(run.Mana, Is.EqualTo(24));
+            mana.SetValue(run, 25);
             Assert.That(run.BuyPotion(fullPrice), Is.True);
             Assert.That(run.PotionAt(0), Is.EqualTo(stock[fullPrice]));
             Assert.That(run.Mana, Is.Zero);
@@ -341,11 +344,11 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.SellPotion(1), Is.True);
             Assert.That(Slots(run), Is.EqualTo(new[] { before[0], SiegePotion.None, before[2] }));
             Assert.That(run.Potions, Is.EqualTo(2));
-            Assert.That(run.Mana, Is.EqualTo(mana + 15));
+            Assert.That(run.Mana, Is.EqualTo(mana + 12));
             Assert.That(run.BuyPotion(2), Is.False);
             Assert.That(run.BuyPotion(), Is.True);
             Assert.That(Slots(run), Is.EqualTo(new[] { before[0], run.ShopPotion, before[2] }));
-            Assert.That(run.Mana, Is.EqualTo(mana + 15 - run.CurrentPotionPrice));
+            Assert.That(run.Mana, Is.EqualTo(mana + 12 - run.CurrentPotionPrice));
             Assert.That(run.Potions, Is.EqualTo(3));
         }
 
@@ -360,7 +363,7 @@ namespace PokerDungeon.Tests.EditMode
                 foreach (int i in slots)
                 {
                     Assert.That(run.ShopPotionAt(i), Is.EqualTo(SiegePotion.None));
-                    Assert.That(run.PotionPriceAt(i), Is.EqualTo(30));
+                    Assert.That(run.PotionPriceAt(i), Is.EqualTo(25));
                     Assert.That(run.BoughtPotionAt(i) || run.CanBuyPotionAt(i) || run.BuyPotion(i), Is.False);
                     Assert.That(run.PotionSellPriceAt(i), Is.Zero);
                     Assert.That(run.CanSellPotionAt(i) || run.SellPotion(i), Is.False);
@@ -524,8 +527,12 @@ namespace PokerDungeon.Tests.EditMode
             run.RelicTriggered += triggers.Add;
             int mana = run.Mana + 20 + (foes.Length - 1) * 8;
             Assert.That(run.UsePotion(0), Is.True);
-            Assert.That(cues.Count, Is.EqualTo(foes.Length));
-            for (int i = 0; i < foes.Length; i++) CheckCue(cues[i], "potionAcid", foes[i], 2);
+            Assert.That(cues.Count, Is.EqualTo(foes.Length + 1));
+            var king = foes.Single(u => u.Key == "king");
+            CheckCue(cues.Single(c => c.Kind == "kingDown"), "kingDown", king, 0);
+            var hits = cues.Where(c => c.Kind == "potionAcid").ToArray();
+            Assert.That(hits.Length, Is.EqualTo(foes.Length));
+            for (int i = 0; i < foes.Length; i++) CheckCue(hits[i], "potionAcid", foes[i], 2);
             Assert.That(run.Mana, Is.EqualTo(mana));
             Assert.That(run.CrownActive, Is.True);
             Assert.That(run.BossTelegraph, Is.Null);
@@ -706,7 +713,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(run.SellPotion(0), Is.True);
             Assert.That(run.SellPotion(0), Is.False);
             for (int i = 0; i < 3; ++i) Assert.That(run.BuyPotion(i), Is.False);
-            Assert.That(run.Mana, Is.EqualTo(balance - price + 15));
+            Assert.That(run.Mana, Is.EqualTo(balance - price + 12));
             Assert.That(run.Potions, Is.Zero);
             run.Choose(-1);
             Assert.That(run.IsMarket, Is.True, "Practice must not advance to a second battle.");
@@ -738,7 +745,7 @@ namespace PokerDungeon.Tests.EditMode
 
         [TestCase("PotionCapacity", "4")]
         [TestCase("PotionSellPrice", "0")]
-        [TestCase("PotionSellPrice", "31")]
+        [TestCase("PotionSellPrice", "26")]
         [TestCase("PotionHeal", "0")]
         [TestCase("PotionFire", "1.01")]
         [TestCase("LightningTargets", "0")]

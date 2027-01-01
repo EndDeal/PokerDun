@@ -357,6 +357,7 @@ namespace PokerDungeon.Application.Siege
                 if (attacker != null && Has(20) && attacker.Heal(_balance.RingHeal)) Trigger(20, attacker);
                 if (victim.Key == "king")
                 {
+                    Cue?.Invoke(new SiegeCue("kingDown", attacker ?? victim, victim));
                     if (victim == _boss)
                     {
                         EndPattern();

@@ -336,7 +336,8 @@ namespace PokerDungeon.Tests.PlayMode
             }
             var potion = Find("물약 구매").GetComponentsInChildren<TMP_Text>();
             Assert.That(potion.Any(t => t.text == "-25%"), Is.False);
-            Assert.That(potion.Single(t => t.name == "ManaCost").text, Is.EqualTo((30 * (100 + modifier) / 100).ToString()));
+            Assert.That(potion.Single(t => t.name == "ManaCost").text, Is.EqualTo((25 * (100 + modifier) / 100).ToString()));
+            Assert.That(run.PotionSellPriceAt(0), Is.EqualTo(12));
             if (modifier != 0)
                 Assert.That(_host.GetComponentsInChildren<TMP_Text>().Any(t =>
                     t.text == (modifier < 0 ? "모든 물건 20% 할인" : "모든 물건 20% 할증")), Is.True);

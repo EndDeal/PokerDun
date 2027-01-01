@@ -273,6 +273,7 @@ namespace PokerDungeon.Presentation.Siege
             button.onClick.AddListener(() => {
                 if (!button || !button.isActiveAndEnabled || !button.IsInteractable() || DraggingArmy) return;
                 if (_turnSlot>=0 || _saleConfirm && !rect.IsChildOf(_saleConfirm)) return;
+                if (_contributionPanel && !rect.IsChildOf(_contributionPanel)) return;
                 if ((_guide || _settings) && !rect.IsChildOf(_modal)) return;
                 if (_run?.Phase is "offer" or "revive" && !rect.IsChildOf(_modal)) return;
                 if (_run?.IsMarket == true) TraceState("tap "+name);
@@ -438,6 +439,12 @@ namespace PokerDungeon.Presentation.Siege
             CheckProgress();
             if (_screenRecovery) return;
             if (Screen.safeArea != _safe) Fit();
+            if (AdvanceVictoryParade()) return;
+            if (_contributionPanel)
+            {
+                HandleContributionKeys(Keyboard.current);
+                return;
+            }
             if (_diagnosticPage)
             {
                 if (Keyboard.current?.escapeKey.wasPressedThisFrame==true) CloseDiagnostics();
@@ -531,6 +538,7 @@ namespace PokerDungeon.Presentation.Siege
                     SaveProgress();
                     Redraw();
                     ShowRoundHonors();
+                    if (BeginVictoryParade()) return;
                 }
                 else if (_run.Relics.Count != _iconCount) Redraw();
                 else Stats();

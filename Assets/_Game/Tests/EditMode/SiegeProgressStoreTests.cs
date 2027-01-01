@@ -61,6 +61,19 @@ namespace PokerDungeon.Tests.EditMode
             return frame;
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void EveryBattleSpeedSurvivesReopening(int speed)
+        {
+            var frame = Frame(9);
+            frame.Speed = speed;
+            Assert.That(Save(frame), Is.True);
+            _store = new SiegeProgressStore(_path);
+            Assert.That(Read(frame.State, false).Speed, Is.EqualTo(speed));
+        }
+
         [Test]
         public void LoadDrainsQueuedWritesInOrderAndArraysBelongToTheSnapshot()
         {
@@ -223,7 +236,7 @@ namespace PokerDungeon.Tests.EditMode
             {
                 c => c.State = null, c => c.State = Array.Empty<byte>(),
                 c => c.State = new byte[SiegeRun.MaxProgressBytes + 1],
-                c => c.Speed = 0, c => c.Speed = 3, c => c.Available = -1,
+                c => c.Speed = 0, c => c.Speed = 5, c => c.Available = -1,
                 c => c.Available = SiegeBalance.RelicCount + 1, c => c.NewUnlocks = 16,
                 c => c.Traits = null, c => c.Traits = new int[3], c => c.Traits[1] = -1,
                 c => c.UnlockIds = null, c => c.UnlockIds = new[] { 1, 1 },

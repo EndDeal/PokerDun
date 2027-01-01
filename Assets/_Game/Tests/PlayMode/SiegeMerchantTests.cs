@@ -154,7 +154,7 @@ namespace PokerDungeon.Tests.PlayMode
             for (int i = 0; i < 3; i++)
             {
                 bool gone = sold.Contains(i), full = run.Potions == 3, sale = run.SaleSlot == i + 3;
-                int price = sale ? 22 : 30;
+                int price = sale ? 18 : 25;
                 bool available = !gone && !full && run.Mana >= price;
                 string name = StockButtons[i];
                 Assert.That(run.PotionPriceAt(i), Is.EqualTo(price), name);
@@ -180,7 +180,7 @@ namespace PokerDungeon.Tests.PlayMode
                 }
                 Assert.That(Amount(button, "ManaCost"), Is.EqualTo(price.ToString()), name);
                 Assert.That(Texts(buy), Has.Member(available ? "구매" : "부족"), name);
-                if (sale) Assert.That(labels, Has.Member("30"), name);
+                if (sale) Assert.That(labels, Has.Member("25"), name);
             }
         }
 
@@ -238,7 +238,7 @@ namespace PokerDungeon.Tests.PlayMode
             Bind(run);
             yield return null;
             Assert.That(run.SaleSlot, Is.EqualTo(potionFirst ? 0 : 3));
-            Assert.That(potionPrice, Is.EqualTo(potionFirst ? 30 : 22));
+            Assert.That(potionPrice, Is.EqualTo(potionFirst ? 25 : 18));
             Assert.That(relicPrice, Is.EqualTo(potionFirst ? 37 : 45));
             Assert.That(Amount(_canvas, "ManaBalance"), Is.EqualTo(before.ToString()));
             Assert.That(Amount(CheckButton("Relic0"), "ManaCost"), Is.EqualTo(relicPrice.ToString()));
@@ -291,26 +291,26 @@ namespace PokerDungeon.Tests.PlayMode
             CheckInventory(SiegePotion.Guard);
             yield return InspectBottle(Find(StockButtons[1]), "SecondOffer", "화염 물약", "45%", "50%");
             yield return Press(StockButtons[1]);
-            Assert.That(run.Mana, Is.EqualTo(before - 22));
+            Assert.That(run.Mana, Is.EqualTo(before - 18));
             CheckStock(run, stock, 1);
             CheckInventory(SiegePotion.Guard, SiegePotion.Fire);
             yield return Press(StockButtons[1], false);
-            Assert.That(run.Mana, Is.EqualTo(before - 22));
+            Assert.That(run.Mana, Is.EqualTo(before - 18));
             Assert.That(run.Potions, Is.EqualTo(2));
             yield return InspectBottle(Find(StockButtons[2]), null, "수호 물약", "3초", "30%");
             yield return Press(StockButtons[2]);
-            Assert.That(run.Mana, Is.EqualTo(before - 52));
+            Assert.That(run.Mana, Is.EqualTo(before - 43));
             CheckStock(run, stock, 1, 2);
             CheckInventory(SiegePotion.Guard, SiegePotion.Fire, SiegePotion.Guard);
             yield return Capture("FullBelt");
             yield return Press(StockButtons[0], false);
-            Assert.That(run.Mana, Is.EqualTo(before - 52));
+            Assert.That(run.Mana, Is.EqualTo(before - 43));
             Assert.That(run.Potions, Is.EqualTo(3));
             Assert.That(run.BoughtRelic, Is.False);
             int slot = Enumerable.Range(0, 3).OrderBy(i => run.RelicPrice(run.Offer[i])).First();
             int cost = run.RelicPrice(run.Offer[slot]);
             yield return Press("Relic" + slot);
-            Assert.That(run.Mana, Is.EqualTo(before - 52 - cost));
+            Assert.That(run.Mana, Is.EqualTo(before - 43 - cost));
             Assert.That(run.BoughtRelic, Is.True);
             CheckStock(run, stock, 1, 2);
             yield return Press("계속");
@@ -330,13 +330,13 @@ namespace PokerDungeon.Tests.PlayMode
             CheckInventory();
             yield return InspectBottle(Find(StockButtons[2]), "ThirdOffer", "화염 물약", "45%", "50%");
             yield return Press(StockButtons[2]);
-            Assert.That(run.Mana, Is.EqualTo(before - 22));
+            Assert.That(run.Mana, Is.EqualTo(before - 18));
             CheckStock(run, stock, 2);
             yield return Press(StockButtons[0]);
-            Assert.That(run.Mana, Is.EqualTo(before - 52));
+            Assert.That(run.Mana, Is.EqualTo(before - 43));
             CheckStock(run, stock, 2, 0);
             yield return Press(StockButtons[1]);
-            Assert.That(run.Mana, Is.EqualTo(before - 82));
+            Assert.That(run.Mana, Is.EqualTo(before - 68));
             CheckStock(run, stock, 0, 1, 2);
             CheckInventory(SiegePotion.Fire, SiegePotion.Lightning, SiegePotion.Heal);
             yield return Capture("ThreeSold");
@@ -349,13 +349,13 @@ namespace PokerDungeon.Tests.PlayMode
         public IEnumerator OnlyTheDiscountedBottleFitsTheRemainingMana()
         {
             var run = Shop(2829);
-            typeof(SiegeRun).GetProperty("Mana").SetValue(run, 22);
+            typeof(SiegeRun).GetProperty("Mana").SetValue(run, 18);
             var stock = new[] { SiegePotion.Heal, SiegePotion.Fire, SiegePotion.Guard };
             Bind(run);
             yield return null;
             CheckStock(run, stock);
             yield return Press(StockButtons[2], false);
-            Assert.That(run.Mana, Is.EqualTo(22));
+            Assert.That(run.Mana, Is.EqualTo(18));
             yield return Press(StockButtons[1]);
             Assert.That(run.Mana, Is.Zero);
             CheckStock(run, stock, 1);
@@ -448,7 +448,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Mana, Is.EqualTo(before - cost - price));
             yield return Press("물약 판매 2");
             yield return Press("판매 확정");
-            Assert.That(run.Mana, Is.EqualTo(before - cost - price + 15));
+            Assert.That(run.Mana, Is.EqualTo(before - cost - price + 12));
             Assert.That(run.Potions, Is.EqualTo(1));
             Invoke("Redraw");
             CheckSoldCards(run, 1);

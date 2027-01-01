@@ -117,30 +117,44 @@ namespace PokerDungeon.Presentation.Siege
         private void OfferSynergies(RectTransform card,int id)
         {
             var tags=_data.RelicSynergies[id];
+            bool preview=!_run.BoughtRelic && !_run.Relics.Contains(id);
+            bool selectable=card.GetComponent<SiegeButton>().interactable;
             for (int slot=0;slot<tags.Length;slot++)
             {
                 int tag=tags[slot];
                 int owned=_run.SynergyCount(tag);
-                int after=owned+(_run.BoughtRelic ? 0 : 1);
-                bool unlocked=!_run.BoughtRelic && after is 2 or 4 or 6;
+                int after=owned+(preview ? 1 : 0);
+                bool unlocked=SiegeHand.SynergyTier(after)>SiegeHand.SynergyTier(owned);
                 string ink=unlocked ? Gold : after>=2 ? ActiveSet : Lilac;
                 string progress=after switch { 0=>"0/2", 1=>"1/2", 2=>"2세트", 3=>"3/4", 4=>"4세트", 5=>"5/6", _=>"6세트" };
+                string trim=selectable ? "#FFD476" : "#BEA789";
                 var badge=Pic(card,null,102+202*slot,540,196,62,
-                    unlocked ? "#9C773B" : after>=2 ? "#426D69" : "#59456D");
+                    unlocked ? trim : after>=2 ? "#426D69" : "#59456D");
                 badge.name="SynergyTag"+slot;
                 if (_pendingSetRelic==id && _run.BoughtRelic) _purchasedTags[slot]=badge;
-                Pic(badge,null,98,31,192,58,unlocked ? "#392938" : "#1D162B");
-                Label(badge,SynergyNames[tag],53,31,89,43,26,SynergyColors[tag]).name="SynergyName";
-                Label(badge,progress,146,31,88,43,26,ink,true).name="SynergyProgress";
+                Pic(badge,null,98,31,192,58,unlocked ? "#302039" : "#1D162B");
                 if (unlocked)
-                    Pic(badge,null,98,31,8,8,Gold).localRotation=Quaternion.Euler(0,0,45);
+                {
+                    // Keep each crest over its own tag. Both remain visible on a double completion.
+                    var seal=Node(card,"OfferSeal"+slot,slot==0 ? 60 : 346,67,76,108);
+                    SiegeOfferSeal.Draw(seal,after,Ink(SynergyColors[tag]),Ink(trim));
+                    string key=SynergyGlyph(tag);
+                    Pic(seal,key,38,37,50,50,selectable ? White : "#BEB4C5");
+                    var shade=card.Find("OfferDim");
+                    if (shade) seal.SetSiblingIndex(shade.GetSiblingIndex());
+                    Pic(badge,null,146,31,94,56,trim).name="NextTier"+after;
+                    Pic(badge,null,100,31,16,16,trim).localRotation=Quaternion.Euler(0,0,45);
+                    Pic(badge,null,146,6,91,4,selectable ? "#FFF0AD" : "#D6C4AB");
+                }
                 else Pic(badge,null,98,31,2,23,ink+"55");
-                string info=_run.BoughtRelic ?
-                    SetSummary(tag,owned) :
-                    OfferSetInfo(tag,owned,after,ink);
+                Label(badge,SynergyNames[tag],53,31,89,43,26,SynergyColors[tag]).name="SynergyName";
+                Label(badge,progress,146,31,88,43,unlocked ? 28 : 26,unlocked ? "#371E2C" : ink,true).name="SynergyProgress";
+                string info=preview ? OfferSetInfo(tag,owned,after,ink) : SetSummary(tag,owned);
                 Tip(badge,()=>info,kind:TipKind.OfferSet);
             }
         }
+
+        private static string SynergyGlyph(int tag) => tag<4 ? "Relics/Suit"+tag : "Synergy"+tag;
 
         private string OfferSetInfo(int tag,int owned,int after,string ink)
         {
@@ -174,7 +188,7 @@ namespace PokerDungeon.Presentation.Siege
                 string tint=full ? Gold : active ? SynergyColors[tag] : "#DFD4E8";
                 var hit=Pic(_synergyRail,null,99,28+row*55,198,52,active ? "#130D21F5" : "#1B132AEA");
                 hit.name="Synergy"+tag;
-                string glyph=tag<4 ? "Relics/Suit"+tag : "Synergy"+tag;
+                string glyph=SynergyGlyph(tag);
                 Pic(hit,glyph,23,22,tag<4 ? 40 : 42,tag<4 ? 40 : 42,active ? "#FFFFFF" : "#D9CFE7");
                 var badge=Pic(hit,null,36,37,26,26,active ? "#24142B" : "#141123");
                 Label(badge,count.ToString(),13,13,26,26,21,active ? "#FFEAB9" : "#D9D2E6").name="Count";

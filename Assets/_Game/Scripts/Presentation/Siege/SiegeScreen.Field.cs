@@ -86,6 +86,11 @@ namespace PokerDungeon.Presentation.Siege
         {
             var at=new Vector2(x-800,450-y);
             if (CrossesEnemyCast(at,width,priority)) return true;
+            if (_kingFinish && _fxTime-_kingAt<.67f)
+            {
+                var gap=at-_kingAnchor;
+                if (Mathf.Abs(gap.x)<127+width*.59f && gap.y>-178 && gap.y<134) return true;
+            }
             foreach (var entry in _pendingRelics)
             {
                 if (entry.Cue.RelicId!=9) continue;

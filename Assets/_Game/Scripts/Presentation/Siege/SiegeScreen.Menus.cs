@@ -381,7 +381,7 @@ namespace PokerDungeon.Presentation.Siege
             Dialog(display,free ? .90f : .95f);
             string title=_run.EliteReward ? BossRole(_run.Wave)+" 보상" : free ? "시작 유물 선택" : "보부상의 유물";
             if (Practice) title=free ? _run.EliteReward ? "성왕 보상" : "연습 전투" : "보부상 거래 연습";
-            var heading=Label(display,title,!free ? 984 : _run.EliteReward ? 862 : 800,73,866,67,39,Gold,true);
+            var heading=Label(display,title,_run.EliteReward ? 862 : 800,73,_run.EliteReward ? 306 : 340,67,39,Gold,true);
             if (_run.EliteReward || !free)
             {
                 // Centre the chest and the variable-width Korean reward title as a pair.
@@ -390,7 +390,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (!free)
             {
-                _mana=ManaLabel(display,984,139,_run.Mana);
+                _mana=ManaLabel(display,800,139,_run.Mana);
                 ShopPotion(display);
             }
             else if (!Practice && _run.EliteReward) Label(display,"무료 선택",800,139,360,48,25,"#9DF0CC");
@@ -445,13 +445,11 @@ namespace PokerDungeon.Presentation.Siege
                     actionButton=CardAction(card,203,424,354,88,affordable);
                     if (choices!=null && affordable) choices[i]=actionButton;
                     int standard=_run.VisitPrice(_data.Prices[id]);
-                    bool sale=cost<standard;
-                    if (sale) SaleTag(card,standard,affordable);
-                    Label(card,affordable ? "구매" : "부족",sale ? 148 : 146,424,71,46,26,
+                    if (cost<standard) SaleTag(card,330,142);
+                    Label(card,affordable ? "구매" : "부족",145,424,76,46,26,
                         affordable ? "#401C23" : "#FFACA9",true).name="BuyStatus";
-                    int priceX=sale ? 310 : 253;
-                    Pic(card,null,priceX-3,424,100,46,affordable ? "#23192C" : "#291930");
-                    ManaLabel(card,priceX,424,cost,true,affordable);
+                    Pic(card,null,252,424,118,54,affordable ? "#23192C" : "#291930");
+                    MarketPrice(card,252,424,cost,affordable);
                 }
                 if (actionButton)
                     Tip(card,()=>Names[id]+"\n"+RelicCopy(id),kind:TipKind.OfferSet);
@@ -471,16 +469,6 @@ namespace PokerDungeon.Presentation.Siege
                     Label(display,"7 / 7   "+MarketHint,601,817,450,46,22,Gold).name="MarketHint";
             }
         }
-
-        private void SaleTag(RectTransform panel,int amount,bool affordable)
-        {
-            string color=affordable ? "#663024" : "#D6CADB";
-            Label(panel,$"-{_data.SalePercent}%",79,424,76,44,23,affordable ? "#7E231B" : "#FFAD92",true);
-            Label(panel,amount.ToString(),205,424,44,44,23,color);
-            Label(panel,"→",240,424,32,44,23,color);
-        }
-
-
 
         private static string RankColor(int rank) => GradeColors[Domain.Siege.SiegeHand.Grade(rank)];
 

@@ -143,7 +143,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(_run.Mana,Is.EqualTo(price));
             var stock=Find("물약 구매");
             Assert.That(stock.IsInteractable(),Is.True);
-            Assert.That(stock.transform.Find("OldPriceStrike"),Is.Not.Null);
+            Assert.That(stock.transform.Find("SaleBadge"),Is.Not.Null);
             Assert.That(stock.GetComponentsInChildren<TMP_Text>().Count(t=>t.text==price.ToString()),Is.EqualTo(1));
             Assert.That(Cost(stock).text,Is.EqualTo(price.ToString()));
             var target=(RectTransform)stock.transform.Find("CardAction");
@@ -155,7 +155,7 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(_run.Mana,Is.Zero);
             Assert.That(_run.Potions,Is.EqualTo(1));
             Assert.That(Find("물약 구매").IsInteractable(),Is.False);
-            Assert.That(Find("물약 구매").transform.Find("OldPriceStrike"),Is.Null);
+            Assert.That(Find("물약 구매").transform.Find("SaleBadge"),Is.Null);
         }
 
         [UnityTest]

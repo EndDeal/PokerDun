@@ -23,11 +23,9 @@ namespace PokerDungeon.Presentation.Siege
 
             if (!_tacticClip)
             {
-                // Range washes stay below the red danger lanes, actors and controls.
                 const float top=128;
                 float bottom=PreparationBottom+12;
                 _tacticClip=Node(_root,"TacticClip",800,(top+bottom)*.5f,1600,bottom-top);
-                _tacticClip.SetSiblingIndex(_danger.transform.GetSiblingIndex());
                 _tacticClip.gameObject.AddComponent<RectMask2D>();
                 _tacticGround=Node(_tacticClip,"TacticRange",800,450-top,1600,900)
                     .gameObject.AddComponent<SiegeTacticGlyph>();
@@ -39,11 +37,17 @@ namespace PokerDungeon.Presentation.Siege
                 _tacticMarks=marks.gameObject.AddComponent<SiegeTacticGlyph>();
                 _tacticGround.raycastTarget=_tacticMarks.raycastTarget=false;
             }
+            // The hollow flame rim crosses the hostile red wash. All other ranges
+            // have filled areas, so keep those behind the danger zones.
+            int current=_tacticClip.GetSiblingIndex();
+            int next=plan.Key=="s7" ? _field.GetSiblingIndex() : _danger.transform.GetSiblingIndex();
+            if (current+1!=next) _tacticClip.SetSiblingIndex(current<next ? next-1 : next);
             if (!_tacticClip.gameObject.activeSelf)
             {
                 _tacticClip.gameObject.SetActive(true);
                 _tacticMarks.gameObject.SetActive(true);
             }
+            if (_eliteSpeech && _eliteSpeech.gameObject.activeSelf) _eliteSpeech.gameObject.SetActive(false);
             _tacticGround.ShowRange(this,plan,PreparationBottom);
             _tacticMarks.ShowTargets(_tacticGround);
             _tacticGhost.enabled=plan.Moves;

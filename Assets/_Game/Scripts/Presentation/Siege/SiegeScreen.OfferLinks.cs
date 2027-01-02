@@ -104,7 +104,13 @@ namespace PokerDungeon.Presentation.Siege
                 _ => $"현재 아군 {allies}마리"
             };
             var pair=_data.RelicSynergies[id];
-            return $"<color=#A4F4D7>{target}</color>\n"+OfferStep(pair[0],pair[1],counts[0])+"\n"+
+            string lead=$"<color=#A4F4D7>{target}</color>";
+            if (_run.IsMarket)
+            {
+                int original=_run.VisitPrice(_data.Prices[id]);
+                if (_run.RelicPrice(id)<original) lead=$"<size=88%>{lead}   {BeforeSale(original)}</size>";
+            }
+            return lead+"\n"+OfferStep(pair[0],pair[1],counts[0])+"\n"+
                 OfferStep(pair[1],pair[0],counts[0]);
         }
 

@@ -44,7 +44,7 @@ namespace PokerDungeon.Presentation.Siege
                 "h7"=>new Color32(255,137,106,255), "h8"=>new Color32(106,201,255,255),
                 "h9"=>Gold, "c7"=>new Color32(128,255,241,255),
                 "c8"=>new Color32(255,101,166,255), "d7"=>Ward, "c9" or "d9"=>Heal,
-                "d8"=>new Color32(255,133,48,255), "s7"=>new Color32(255,94,52,255),
+                "d8"=>new Color32(255,133,48,255), "s7"=>new Color32(255,162,50,255),
                 "s8"=>new Color32(191,158,255,255), _=>new Color32(245,129,255,255)
             };
             SetVerticesDirty();
@@ -126,7 +126,8 @@ namespace PokerDungeon.Presentation.Siege
             if (!_screen) return;
             switch (_key)
             {
-                case "c7": case "s7": case "h9": Sector(m); break;
+                case "c7": case "h9": Sector(m); break;
+                case "s7": FlameOutline(m); break;
                 case "d7": Circle(m,_origin,_radius); break;
                 case "d8":
                     Thread(m,_start,_aim,45);
@@ -161,11 +162,49 @@ namespace PokerDungeon.Presentation.Siege
             }
         }
 
+        // Keep the enemy's filled red fan visible through an allied flame. The rim
+        // bends exactly at the formation's changes of depth, even on a group drag.
+        private void FlameOutline(VertexHelper m)
+        {
+            Vector2 Edge(float t,int sign) => Project(Vector2.LerpUnclamped(_origin,_finish,t)+
+                Vector2.up*(sign*_radius*t));
+            var a=_start;
+            var b=_start;
+            void Segment(float t)
+            {
+                var c=Edge(t,-1);
+                var d=Edge(t,1);
+                Trim(m,a,c);
+                Trim(m,b,d);
+                a=c;
+                b=d;
+            }
+            void Bend(float x)
+            {
+                if (x>_origin.x && x<_finish.x) Segment((x-_origin.x)/(_finish.x-_origin.x));
+            }
+            Bend(138);
+            Bend(160);
+            Bend(240);
+            Segment(1);
+            Trim(m,a,b);
+            for (int sign=-1;sign<=1;sign+=2)
+            {
+                for (int i=1;i<=3;i++)
+                {
+                    float t=i*.25f;
+                    var tip=Edge(t,sign);
+                    Chevron(m,tip,(tip-Edge(t-.03f,sign)).normalized,13,Gold);
+                }
+                Gem(m,Edge(1,sign),7);
+            }
+        }
+
         // The simulation measures width on the y axis. Project each side across the
         // front/back rank transitions instead of scaling a screen-space triangle.
         private void Sector(VertexHelper m)
         {
-            bool beam=_key=="c7", roar=_key=="h9";
+            bool beam=_key=="c7";
             Vector2 Edge(float t,float side) => Project(Vector2.LerpUnclamped(_origin,_finish,t)+
                 Vector2.up*(side*_radius*(beam ? 1 : t)));
             var a=Edge(0,-1);
@@ -204,7 +243,7 @@ namespace PokerDungeon.Presentation.Siege
                     }
                     Gem(m,p,5);
                 }
-                else if (roar)
+                else
                 {
                     var last=Edge(t,-.83f);
                     for (int j=1;j<=10;j++)
@@ -214,16 +253,6 @@ namespace PokerDungeon.Presentation.Siege
                         Line(m,last,next,7,Fade(_tint,130));
                         Line(m,last,next,3,Light);
                         last=next;
-                    }
-                }
-                else
-                {
-                    for(int side=-1;side<=1;side++)
-                    {
-                        var tip=Edge(t+.10f,side*.52f);
-                        var tail=Edge(t,side*.45f);
-                        Quad(m,tail,tail+new Vector2(-13,8),tip,tail+new Vector2(-8,-7),_tint);
-                        Line(m,tail,Vector2.Lerp(tail,tip,.6f),3,Light);
                     }
                 }
             }
@@ -379,15 +408,18 @@ namespace PokerDungeon.Presentation.Siege
                     }
                     continue;
                 }
-                // The paired coral teeth straddle the life bar. Only plan members
-                // receive them, even if more enemies fit inside the painted shape.
-                for (int sign=-1;sign<=1;sign+=2)
-                {
-                    var v=Vector2.right*sign;
-                    var tip=foot+v*(23+pulse*.6f);
-                    Chevron(m,tip,-v,12,Hostile);
-                }
                 var badge=foot+Vector2.down*(25+pulse);
+                // Flame already carries direction arrows on its rim. Keep an adjacent
+                // fighter's face clear by marking only the ground below each target.
+                if (_key!="s7")
+                {
+                    for (int sign=-1;sign<=1;sign+=2)
+                    {
+                        var v=Vector2.right*sign;
+                        var tip=foot+v*(23+pulse*.6f);
+                        Chevron(m,tip,-v,12,Hostile);
+                    }
+                }
                 if (_key is "s8" or "s9")
                 {
                     var up=_key=="s8" ? Vector2.up : Vector2.down;
@@ -402,7 +434,7 @@ namespace PokerDungeon.Presentation.Siege
                 else
                 {
                     Diamond(m,badge,15,15,Dark);
-                    Diamond(m,badge,12,12,Hostile);
+                    Diamond(m,badge,12,12,_key=="s7" ? Gold : Hostile);
                     Diamond(m,badge,6,6,i==0 ? Light : Dark);
                 }
             }

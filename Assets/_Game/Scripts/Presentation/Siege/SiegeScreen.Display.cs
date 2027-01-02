@@ -242,19 +242,13 @@ namespace PokerDungeon.Presentation.Siege
                 new Vector2(-164*HandScale,246*HandScale-450);
         }
 
-        // Cover only the art of the inspected card. Keep its name, price and both tags exposed.
+        // The upper right sits between the heading and the settings gear. Even a four-line
+        // comparison ends above the frame of a free card at maximum desktop hover scale.
         private void PositionOfferTip()
         {
             float scale=_dialogScale*_uiScale;
-            float x=(_inspecting.TryGetComponent<SiegeButton>(out var button) && button.ActionArea
-                ? (RectTransform)_inspecting : (RectTransform)_inspecting.parent).anchoredPosition.x;
             _tipBox.localScale=Vector3.one*scale;
-            if (_run.IsMarket)
-            {
-                _tipBox.localScale*=.83f;
-                x=Mathf.Clamp(x,-591,591);
-            }
-            _tip.anchoredPosition=new Vector2(x,211)*scale;
+            _tip.anchoredPosition=new Vector2(_run.IsMarket ? 446 : 489,372)*scale;
         }
 
         private void Dialog(RectTransform panel, float normal)

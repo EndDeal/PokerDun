@@ -69,6 +69,27 @@ namespace PokerDungeon.Tests.PlayMode
             return run;
         }
 
+        [UnityTest]
+        public IEnumerator OnlyTheWinningCupGlowsAndTheEmptyCupKeepsItsCaption()
+        {
+            int prizes=0;
+            for (int choice=0;choice<3;choice++)
+            {
+                var run=Encounter(20);
+                Show(run);
+                int mana=run.Mana;
+                Find("EventChoice"+choice).onClick.Invoke();
+                yield return new WaitForSecondsRealtime(.62f);
+                var views=_canvas.GetComponentsInChildren<RectTransform>();
+                bool won=run.Mana>mana;
+                Assert.That(views.Count(t=>t.name=="WinningCupGlow"),Is.EqualTo(won ? 1 : 0));
+                Assert.That(views.Count(t=>t.name=="EmptyCup"),Is.EqualTo(won ? 0 : 1));
+                Hit(Find("EventContinue"));
+                if (won) { prizes++; Capture("WinningCup37"); }
+            }
+            Assert.That(prizes,Is.EqualTo(1));
+        }
+
         private PointerEventData Hit(SiegeButton button,bool requireRaycast=true)
         {
             var pointer=new PointerEventData(EventSystem.current)

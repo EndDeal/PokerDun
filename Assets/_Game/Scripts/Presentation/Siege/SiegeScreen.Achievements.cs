@@ -51,7 +51,9 @@ namespace PokerDungeon.Presentation.Siege
                 var item=Pic(page,null,349+i*172,76,164,84,active ? "#513952" : "#32243F");
                 Click(item,Sections[i],()=>{ _section=tab; SetFilter(-1,-1); });
                 Label(item,Sections[i],82,23,156,39,27,active ? Gold : White);
-                Label(item,$"{progress.Value} / {progress.Goal}  {progress.Percent}%",82,59,156,34,21,
+                string caption=$"{progress.Value} / {progress.Goal}";
+                if (active) caption+=$"  {progress.Percent}%";
+                Label(item,caption,82,59,156,34,active ? 21 : 23,
                     progress.Complete ? AchievementGreen : active ? Gold : Lilac).name="Collection"+i;
                 if (active) Pic(item,null,82,82,160,4,Gold);
             }
@@ -81,8 +83,10 @@ namespace PokerDungeon.Presentation.Siege
                 Label(strip,AchievementGoal(id),336,78,438,45,24,White).alignment=TextAlignmentOptions.Left;
                 Label(strip,$"{progress.Value} / {progress.Goal}",626,40,148,43,26,White).name="Progress"+id;
                 ProgressBar(strip,626,76,142,progress,progress.Complete ? Gold : "#B698FF");
-                Label(strip,progress.Complete ? "달성" : "진행 중",777,32,138,43,25,
-                    progress.Complete ? AchievementGreen : Lilac).name="Status"+id;
+                if (progress.Complete)
+                    Pic(strip,null,730,32,14,14,Gold).localRotation=Quaternion.Euler(0,0,45);
+                Label(strip,progress.Complete ? "달성" : "진행 중",progress.Complete ? 791 : 777,32,progress.Complete ? 96 : 138,43,25,
+                    progress.Complete ? Gold : Lilac).name="Status"+id;
                 bool worn=EquippedTitle==id || EquippedBack==id;
                 string action=worn ? "장착 중" : progress.Complete ? "꾸미기" : "미리보기";
                 Pic(strip,null,776,79,139,44,selected ? "#28162D" : ArchiveInk);

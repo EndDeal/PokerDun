@@ -102,12 +102,12 @@ namespace PokerDungeon.Presentation.Siege
                 if (_lessonStep==PracticeStage.Buy)
                 {
                     glove.rectTransform.sizeDelta=new Vector2(50,56);
-                    glove.Follow(target,.14f,.85f,180);
+                    glove.Follow(target,.23f,.69f,180);
                 }
                 else if (_lessonStep is PracticeStage.ShopRelic or PracticeStage.Sell)
                 {
                     glove.rectTransform.sizeDelta=new Vector2(50,56);
-                    glove.Follow(target,_lessonStep==PracticeStage.Sell ? .24f : .05f,.5f,-90);
+                    glove.Follow(target,_lessonStep==PracticeStage.Sell ? .24f : .22f,.5f,-90);
                 }
                 else if (_lessonStep==PracticeStage.Special)
                 {

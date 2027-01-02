@@ -228,7 +228,8 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(lines,Has.Member($"준 피해 {(army<=2 ? 61001 : 61201):N0}"));
                 bool narrow=trigger && portraits==4 && root==panel;
                 Assert.That(lines,Has.Member((narrow ? "합계 " : "피격 + 방어 ")+(army<=2 ? 600 : 54321).ToString("N0")));
-                Assert.That(lines,Has.Member((army==1 ? 50 : 48)+"라운드 연속 생존"));
+                Assert.That(lines,Has.Member((army==1 ? 50 : 48)+"라운드"));
+                Assert.That(lines.Any(line=>line.Contains("연속 생존")),Is.False);
                 Assert.That(lines.All(t=>!t.Contains("기록 없음")),Is.True);
             }
             Check(panel);

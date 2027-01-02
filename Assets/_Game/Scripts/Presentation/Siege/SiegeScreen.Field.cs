@@ -44,6 +44,9 @@ namespace PokerDungeon.Presentation.Siege
         private Sprite _shadow;
         private readonly List<RectTransform> _floatingText = new(14);
         private bool _denseFight, _lanesReady;
+        private bool _densePreparation;
+        private SiegeUnit _inspectedAlly;
+        private Vector2 _inspectionOrigin;
         private bool FastCrowd => _denseFight && _speed>=4;
         // One 32-bit vertical mask per 32 px column, built lazily only on crowded hit frames.
         private readonly uint[] _occupiedLanes=new uint[50];
@@ -440,15 +443,6 @@ namespace PokerDungeon.Presentation.Siege
             Halo(aura,0,-grade,width*1.66f,22+grade*6,tint+(grade==0 ? "44" : grade<3 ? "7C" : "BD"));
             var ring=Pic(aura,null,0,0,width,10,tint+(grade==0 ? "66" : grade<3 ? "BE" : "F0"));
             ring.GetComponent<UnityEngine.UI.Image>().sprite=FocusRing();
-            if (grade>=4)
-            {
-                for(int side=-1;side<=1;side+=2)
-                {
-                    var star=Pic(aura,null,side*width*.45f,-6,4,4,tint);
-                    star.localRotation=Quaternion.Euler(0,0,45);
-                    if (grade>=5) Pic(aura,null,side*width*.38f,-11,2,grade==6 ? 7 : 3,tint);
-                }
-            }
             return aura;
         }
 
@@ -476,6 +470,7 @@ namespace PokerDungeon.Presentation.Siege
                     a.Placement=null;
                 }
                 a.Health=a.Unit.Hp;
+                a.Bar.enabled=true;
                 a.TrackFade.alpha=1;
             }
             _formationDirty=true;
@@ -517,7 +512,9 @@ namespace PokerDungeon.Presentation.Siege
             float baseScale=unit.Ally ? 1f+.02f*UnitGrade(unit.Key) : 1f;
             return baseScale*(unit.Key switch
             {
-                "s2"=>1.20f, "s5"=>1.08f, "knight"=>1.08f, "mage"=>1.18f,
+                "s2"=>_run.Units.Count<=23 ? 1.36f : 1.20f,
+                "s5"=>_run.Units.Count<=23 ? 1.20f : 1.08f,
+                "knight"=>1.08f, "mage"=>1.18f,
                 "c7" or "s7"=>.94f, "h7"=>.96f,
                 "h8" or "d8"=>1.11f, "s8" or "c8"=>1.04f,
                 "king" when _run.Wave==30=>1.12f,
@@ -556,6 +553,7 @@ namespace PokerDungeon.Presentation.Siege
             var unit=actor.Unit;
             actor.Health=unit.Hp;
             actor.Motion=StartMotion(unit);
+            if (IsBat(unit.Key)) actor.Figure.rectTransform.localScale=Vector3.one*FigureScale(unit);
             var hit=actor.HitArea.rectTransform;
             float size=FieldSize(unit), oldSize=actor.Root.sizeDelta.x;
             if (!Mathf.Approximately(size,oldSize))
@@ -716,6 +714,7 @@ namespace PokerDungeon.Presentation.Siege
                 if (u.Hp>0) points[count++]=new FootPoint { X=p.x,Y=p.y,Ally=u.Ally };
             }
             _denseFight=_run.Phase=="battle" && count>=40;
+            _densePreparation=_run.Phase=="prepare" && count>=40;
             _lanesReady=false;
             if (_run.Phase!="battle") return;
             float spread=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.06f,.42f,_clock-_formationClock));
@@ -784,8 +783,16 @@ namespace PokerDungeon.Presentation.Siege
             // 48 exceeds the bar width, so only this column and its neighbours can touch.
             int column=Mathf.Clamp((int)((anchor.x+800)/48f)+1,1,_trackHeads.Length-2);
             float original=anchor.y;
-            for(int attempt=0;attempt<_actors.Count && TrackBlocked(column,anchor);attempt++)
+            // Ring half-width 31 plus 22 for a bar. Leave the small recovery
+            // crosses immediately below the ring clear as well.
+            bool nearRing=_densePreparation && _inspectedAlly!=null && _actors[order].Unit!=_inspectedAlly &&
+                Mathf.Abs(anchor.x-_inspectionOrigin.x)<55;
+            for(int attempt=0;attempt<_actors.Count;attempt++)
+            {
+                bool overlapsRing=nearRing && anchor.y>_inspectionOrigin.y-31 && anchor.y<_inspectionOrigin.y+22;
+                if (!overlapsRing && !TrackBlocked(column,anchor)) break;
                 anchor.y=original+(attempt%2==0 ? -10 : 10)*(1+attempt/2);
+            }
             if (_actors[order].Unit.Hp>0)
             {
                 _trackNext[order]=_trackHeads[column];
@@ -800,10 +807,28 @@ namespace PokerDungeon.Presentation.Siege
             a.Unit.Hp<a.Unit.MaxHp || (!a.Unit.Ally && !_denseFight) ||
             a.Bar.Healing(_fxTime) || (a.Unit.Ally && a.Unit.Hp>a.Health);
 
+        // A long press, a drag and the danger counter all identify one real unit.
+        // Repack visible tracks once on selection, never when the pointer moves.
+        private void InspectPreparationAlly(SiegeUnit unit)
+        {
+            if (_inspectedAlly==unit) return;
+            _inspectedAlly=unit;
+            if (!_densePreparation || _run?.Phase!="prepare") return;
+            if (unit!=null) _inspectionOrigin=CanvasPoint(PreparationPoint(unit.X,unit.Y));
+            System.Array.Clear(_trackHeads,0,_trackHeads.Length);
+            for (int i=0;i<_actors.Count;i++)
+                if (_actors[i].Unit.Hp>0) PositionTrack(i,_actors[i],false);
+        }
+
         private void PositionTrack(int index,Actor actor,bool battle)
         {
-            var foot=CanvasPoint(actor.Point)+Vector2.down*5;
-            bool shown=!battle || ShowTrack(actor);
+            var unit=actor.Unit;
+            var foot=CanvasPoint(actor.Point);
+            if (!_densePreparation || unit!=_inspectedAlly) foot.y-=5;
+            bool shown=battle ? ShowTrack(actor) :
+                !_densePreparation || !unit.Ally || unit.Hp<unit.MaxHp || unit==_inspectedAlly;
+            // Arrival and service focus animate the parent alpha independently.
+            if (!battle && actor.Bar.enabled!=shown) actor.Bar.enabled=shown;
             actor.BarPoint=shown ? PlaceTrack(index,foot) : foot;
             actor.Track.anchoredPosition=actor.BarPoint;
             if (battle && actor.TrackFade.alpha!=(shown ? 1 : 0)) actor.TrackFade.alpha=shown ? 1 : 0;

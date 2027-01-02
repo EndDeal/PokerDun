@@ -593,7 +593,7 @@ namespace PokerDungeon.Presentation.Siege
             bool compact=_tipKind is TipKind.Unit or TipKind.Wave;
             // A pinned hint consumes a tap on its panel. Hover hints must stay transparent to the mouse.
             _tipSurface.raycastTarget=_touchUntil>0;
-            float width=service ? 1248 : offer ? 472 : _tipKind==TipKind.MarketPotion ? 396 : _tipKind switch { TipKind.Unit=>rows>3 ? 424 : 358, TipKind.Wave=>430, _=>526 };
+            float width=service ? 1248 : offer ? 530 : _tipKind==TipKind.MarketPotion ? 396 : _tipKind switch { TipKind.Unit=>rows>3 ? 424 : 358, TipKind.Wave=>430, _=>526 };
             float height=service ? 96 : offer ? 32+rows*33 : compact ? 38+rows*33 : 58+rows*39;
             _tipBox.sizeDelta=new Vector2(width,height);
             _hint.rectTransform.sizeDelta=new Vector2(width-(offer ? 36 : compact ? 44 : 64),height-(service ? 18 : offer ? 24 : compact ? 30 : 42));

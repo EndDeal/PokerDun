@@ -245,7 +245,11 @@ namespace PokerDungeon.Presentation.Siege
             {
                 if (!result) Token.Put(at,Token.Shape.Cup,60,60,94);
                 else if (_eventPositive) Pic(at,"Mana",60,60,96,96);
-                else Label(at,"텅!",60,60,142,90,44,Lilac,true);
+                else
+                {
+                    Label(at,"텅!",60,63,142,90,47,"#0F0919",true);
+                    Label(at,"텅!",60,60,142,90,46,White,true).name="EmptyCup";
+                }
             }
             else if (id is 6 or 19)
                 Token.Put(at,Token.Shape.Egg,60,60,110);
@@ -280,8 +284,10 @@ namespace PokerDungeon.Presentation.Siege
             int relic=_run.EventRewardRelic;
             bool details=brew || relic>=0 || (_eventPositive && _encounterCard!=SiegePotion.None);
             var arts=Node(page,"EventOutcome",800,details ? 461 : 524,120,120);
-            var halo=Halo(arts,60,60,594,280,tint+"94");
-            SiegeInlay.Place(arts,SiegeInlay.Motif.Relic,60,60,268,94,Ink(tint));
+            bool emptyCup=id==20 && !_eventPositive;
+            var halo=emptyCup ? null : Halo(arts,60,60,594,280,tint+"94");
+            if (halo && id==20) halo.name="WinningCupGlow";
+            if (!emptyCup) SiegeInlay.Place(arts,SiegeInlay.Motif.Relic,60,60,268,94,Ink(tint));
             var item=Node(arts,"EventReward",60,60,120,120);
             EventEmblem(item,id,_encounterChoice,false,true);
             bool cup=id==20;
@@ -307,7 +313,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             // Settle only the art. Neither the button nor the checkpoint waits for this animation.
             float age=0;
-            var color=halo.color;
+            var color=halo ? halo.color : Color.clear;
             while (item && item.gameObject.activeInHierarchy)
             {
                 float t=Mathf.Clamp01(age/.46f);
@@ -315,7 +321,7 @@ namespace PokerDungeon.Presentation.Siege
                 float lift=Mathf.Sin(t*Mathf.PI);
                 float side=.48f+.52f*ease+.19f*lift;
                 item.localScale=new Vector3(side*Mathf.Abs(Mathf.Cos(t*Mathf.PI)),side,1);
-                halo.color=new Color(color.r,color.g,color.b,color.a+.38f*lift);
+                if (halo) halo.color=new Color(color.r,color.g,color.b,color.a+.38f*lift);
                 if (cover)
                 {
                     cover.anchoredPosition=new Vector2(174*ease,93*lift);

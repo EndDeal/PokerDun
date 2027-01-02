@@ -15,7 +15,7 @@ namespace PokerDungeon.Presentation.Siege
         private Vector2 _kingAnchor, _attackerAnchor;
         private CanvasGroup _kingFade;
         private float _kingAt;
-        private int _lastKingWave;
+        private int _lastKingWave, _lastKingAttackerId;
         private SiegePotion _lastKingPotion;
         private string _lastKingStrike;
 
@@ -26,6 +26,7 @@ namespace PokerDungeon.Presentation.Siege
             ClearKingFinish();
             _lastKingWave=_run.Wave;
             bool potion=cue.ActorId==cue.TargetId;
+            _lastKingAttackerId=potion ? -1 : cue.ActorId;
             _actorById.TryGetValue(cue.ActorId,out var attacker);
             _actorById.TryGetValue(cue.TargetId,out var victim);
             var killer=potion ? null : attacker?.Unit;
@@ -197,27 +198,52 @@ namespace PokerDungeon.Presentation.Siege
         {
             int count=_run.Survivors;
             _marchers=new ParadeMember[count];
-            int rows=count<=8 ? 1 : count<=22 ? 2 : count<=44 ? 3 : count<=72 ? 4 : Mathf.CeilToInt(count/20f);
-            int columns=(count+rows-1)/rows;
-            float pitch=Mathf.Min(142,1272f/columns);
-            float depth=rows==1 ? 0 : Mathf.Min(103,288f/(rows-1));
-            float front=627+(rows-1)*depth*.36f;
-            float sizeFactor=Mathf.Min(1.92f,pitch/72f);
-            var ranks=Node(_parade,"SurvivorRanks",800,450,1600,900);
-            int i=0;
+            // Sort a private display list once. Keep both combat order and the saved
+            // roster untouched. A potion or fallen finisher gets no stand-in.
+            var order=new (Actor Actor,float Size)[count];
+            int occupied=0;
             foreach (var actor in _actors)
             {
                 var unit=actor.Unit;
                 if (!unit.Ally || unit.Hp<=0) continue;
-                // Distribute incomplete rows evenly, keeping all actual survivors in the scene.
+                order[occupied++]=(actor,FrameSize(unit.Key)*FigureScale(unit));
+            }
+            int finisher=_lastKingWave==50 ? _lastKingAttackerId : -1;
+            System.Array.Sort(order,(a,b)=>
+            {
+                int idA=a.Actor.Unit.Id, idB=b.Actor.Unit.Id;
+                if (idA==idB) return 0;
+                if (idA==finisher) return 1;
+                if (idB==finisher) return -1;
+                int size=b.Size.CompareTo(a.Size);
+                return size!=0 ? size : idA.CompareTo(idB);
+            });
+            bool headliner=order[count-1].Actor.Unit.Id==finisher;
+            int rows=count<=8 ? 1 : count<=22 ? 2 : count<=44 ? 3 : count<=72 ? 4 : Mathf.CeilToInt(count/20f);
+            int columns=(count+rows-1)/rows;
+            float pitch=Mathf.Min(150,1360f/columns);
+            float depth=rows==1 ? 0 : Mathf.Min(124,308f/(rows-1));
+            float front=627+(rows-1)*depth*.36f;
+            float sizeFactor=Mathf.Min(1.92f,pitch/86f);
+            float limit=rows==1 ? (count==1 ? 210 : pitch) : Mathf.Min(pitch,depth);
+            var ranks=Node(_parade,"SurvivorRanks",800,450,1600,900);
+            for (int i=0;i<count;i++)
+            {
+                var actor=order[i].Actor;
+                var unit=actor.Unit;
+                // Fill each row alternately from the wings inward. Reserve the middle
+                // for the actual last attacker, even when the front row has even length.
                 int row=i*rows/count;
                 int first=(row*count+rows-1)/rows;
                 int n=((row+1)*count+rows-1)/rows-first;
-                float column=i-first-(n-1)*.5f;
+                int seat=i-first;
+                float column=((n-1)*.5f-seat/2)*(seat%2==0 ? -1 : 1);
+                bool lead=headliner && i==count-1;
+                if (headliner && row==rows-1 && n%2==0) column-=.5f;
                 float x=Mathf.Round(800+column*pitch);
-                float y=Mathf.Round(front-(rows-1-row)*depth-Mathf.Abs(column)*2.8f);
-                float depthScale=1-.035f*(rows-1-row);
-                float size=Mathf.Min(210,FrameSize(unit.Key)*sizeFactor*depthScale*FigureScale(unit));
+                float y=Mathf.Round(front-(rows-1-row)*depth-Mathf.Abs(column)*2.8f+(lead ? 14 : 0));
+                float size=Mathf.Min(limit,order[i].Size*sizeFactor);
+                if (lead) size=Mathf.Min(limit*1.08f,size*1.16f);
                 var shade=Pic(ranks,null,x,y,pitch*.61f,14,"#110A23A8").GetComponent<Image>();
                 shade.sprite=Footprint();
                 var body=Pic(ranks,null,x,y,size,size).GetComponent<Image>();
@@ -228,9 +254,8 @@ namespace PokerDungeon.Presentation.Siege
                 _marchers[i]=new ParadeMember
                 {
                     Body=body, Idle=actor.Idle, Salute=StrikePose(actor), Home=CanvasPoint(new Vector2(x,y)),
-                    Jump=Mathf.Min(31,pitch*.22f), Delay=.045f*row+Mathf.Abs(column)*.036f
+                    Jump=Mathf.Min(31,limit*.22f), Delay=.045f*row+Mathf.Abs(column)*.036f
                 };
-                i++;
             }
         }
 

@@ -12,13 +12,13 @@ namespace PokerDungeon.Presentation.Siege
         private Image _hintFigure;
         private TextMeshProUGUI _placementWord;
 
-        private void ShowPlacementHint(Vector2 p, Actor held, bool valid, bool exposed)
+        private void ShowPlacementOrigin(Actor held)
         {
             // Clear() destroys the previous floor's children at the end of the frame.
             if (!_placementHint || _hintFigure!=_dragFigure)
             {
                 _hintFigure=_dragFigure;
-                _placementOrigin=Node(_formationFloor,"PlacementOrigin",0,0,64,80);
+                _placementOrigin=Node(_formationFloor,"PlacementOrigin",0,0,64,32);
                 _placementOrigin.SetSiblingIndex(_dropShadow.transform.GetSiblingIndex());
                 _placementOrigin.gameObject.AddComponent<SiegePlacementMark>()
                     .Set(Shape.Origin,new Color32(103,247,254,255));
@@ -28,11 +28,15 @@ namespace PokerDungeon.Presentation.Siege
                     .gameObject.AddComponent<SiegePlacementMark>();
                 _placementWord=Label(_placementHint,"",134,29,164,42,28);
                 _placementWord.name="LandingState";
+                _placementHint.gameObject.SetActive(false);
             }
             if (!_placementOrigin.gameObject.activeSelf) _placementOrigin.gameObject.SetActive(true);
             _placementOrigin.anchoredPosition=CanvasPoint(held.Point);
-            _placementOrigin.localScale=held.Point.y<238 ? new Vector3(1,-1,1) : Vector3.one;
-            // The gold footprint already shows a legal, safe landing. Only warnings
+        }
+
+        private void ShowPlacementHint(Vector2 p, Actor held, bool valid, bool exposed)
+        {
+            // The gold brackets already show a legal, safe landing. Only warnings
             // need a separate plate, which otherwise floats over unrelated units.
             if (valid && !exposed)
             {

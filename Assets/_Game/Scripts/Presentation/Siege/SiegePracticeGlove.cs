@@ -44,13 +44,14 @@ namespace PokerDungeon.Presentation.Siege
 
         private void LateUpdate() => Align();
 
-        internal void Align()
+        internal void Align() => AlignAtLift(.5f-.5f*Mathf.Cos(Time.unscaledTime*6.5f));
+
+        private void AlignAtLift(float lift)
         {
             if (!_target || !_target.gameObject.activeInHierarchy) return;
             // The button can be on a scaled dialog, stretched touch tray or fixed HUD.
             Vector2 at=Rect.NormalizedToPoint(_target.rect,_aim);
             var local=rectTransform.parent.InverseTransformPoint(_target.TransformPoint(at));
-            float lift=.5f-.5f*Mathf.Cos(Time.unscaledTime*6.5f);
             var toward=rectTransform.localRotation*Vector3.up;
             rectTransform.localPosition=local-toward*(8*lift);
         }

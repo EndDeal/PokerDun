@@ -137,6 +137,41 @@ namespace PokerDungeon.Presentation.Siege
         private RectTransform TouchAction(string label,Action action,bool enabled=true) =>
             ButtonAt(_tray,label,1418,814,272,143,action,enabled,White,30);
 
+        private RectTransform _resultShade;
+
+        // Retain all service hit targets and the separate touch skip action.
+        private void FocusHandResult(bool showing)
+        {
+            if (!_desktop && _touchBar && _touchRule)
+            {
+                // Keep the wide backgrounds fitted to the safe area. Let the
+                // stonework show through while the summary row is empty.
+                _touchBar.GetComponent<UnityEngine.UI.Image>().color=Ink(showing ? "#21193130" : "#211931");
+                _touchRule.GetComponent<UnityEngine.UI.Image>().color=Ink(showing ? "#71548500" : "#715485");
+            }
+            if (!showing)
+            {
+                if (_resultShade) _resultShade.gameObject.SetActive(false);
+                _resultShade=null;
+                return;
+            }
+            if (_desktop)
+            {
+                _resultShade=Pic(_tray,null,800,812,1540,148,"#100D1C74");
+                var close=Pic(_resultShade,"Panel",157,74,229,68,"#503853");
+                Click(close,"결과 닫기",DismissResult,true);
+                Label(_resultShade,"Space   닫기",157,74,221,54,29,Gold).name="DismissHand";
+            }
+            else
+            {
+                _resultShade=Pic(_tray,null,800,809,1600/HandScale,182,"#100D1C74");
+                _resultShade.anchoredPosition=_touchBase.anchoredPosition;
+                _resultShade.sizeDelta=_touchBase.sizeDelta;
+                _touchSkip.SetAsLastSibling();
+            }
+            _resultShade.name="ResultShade";
+        }
+
         private int _phoenixWave;
 
         private void ReturnWithFeather()

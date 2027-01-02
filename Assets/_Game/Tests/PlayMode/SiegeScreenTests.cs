@@ -1500,7 +1500,7 @@ namespace PokerDungeon.Tests.PlayMode
                     yield return new WaitForSecondsRealtime(.95f);
                     Capture("StraightFive",HandResultAction,"족보");
                 }
-                if(!TouchLayout) typeof(SiegeScreen).GetMethod("DismissResult",flags).Invoke(screen,null);
+                typeof(SiegeScreen).GetMethod("DismissResult",flags).Invoke(screen,null);
                 AssertCardMarks(_canvas.transform.Find("SafeArea/Controls"),"Face",used[r],sources[r]);
                 Assert.That(Faces(),Is.EqualTo(displayed),ranks[r]);
             }
@@ -1540,6 +1540,7 @@ namespace PokerDungeon.Tests.PlayMode
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var start = typeof(SiegeScreen).GetField("_dealStart", flags);
             var animate = typeof(SiegeScreen).GetMethod("AnimateDeal", flags);
+            var title = (TMP_Text)typeof(SiegeScreen).GetField("_dealTitle",flags).GetValue(screen);
             var names = Enumerable.Range(0, 5).Select(i => "Card" + i).ToArray();
             var corners = new Vector3[4];
             // The lower right corner of each moving back used to disappear under the next empty slot.
@@ -1548,6 +1549,7 @@ namespace PokerDungeon.Tests.PlayMode
             {
                 start.SetValue(screen, Time.unscaledTime - ms * .001f);
                 animate.Invoke(screen, null);
+                Assert.That(title.alpha,Is.Zero,"Moving backs still cross the caption");
                 AssertDealSlots(_canvas, false);
                 var back = (RectTransform)FindButton(names[index]).transform.Find("Back");
                 var next = (RectTransform)FindButton(names[index + 1]).transform;
@@ -1556,7 +1558,13 @@ namespace PokerDungeon.Tests.PlayMode
                 CaptureEffect("Deal" + ms, names);
                 index++;
             }
-            // Restore the overlay's raycast depth after the last camera capture, keeping the deal frozen.
+            start.SetValue(screen,Time.unscaledTime-.49f);
+            animate.Invoke(screen,null);
+            Assert.That(title.alpha,Is.GreaterThan(0).And.LessThan(1));
+            start.SetValue(screen,Time.unscaledTime-.57f);
+            animate.Invoke(screen,null);
+            Assert.That(title.alpha,Is.EqualTo(1));
+            // Restore the overlay's raycast depth after the last camera capture.
             yield return null;
             var pending = (SiegeButton)FindButton("Card4");
             TapControl(pending, ((RectTransform)pending.transform).rect.height * .5f, false);
@@ -1941,7 +1949,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(layer.Find("SwapHint"),Is.Null);
                 var shadow=(Image)typeof(SiegeScreen).GetField("_dropShadow",flags).GetValue(screen);
                 Assert.That((Color32)shadow.color,Is.EqualTo(occupied ?
-                    new Color32(246,80,69,255) : new Color32(255,220,137,196)));
+                    new Color32(246,80,69,255) : new Color32(22,12,33,92)));
             }
             Assert.That(run.CanPlaceUnit(first.Id,second.X-8,second.Y),Is.False);
             Assert.That(run.CanPlaceUnit(first.Id,second.X-8.125,second.Y),Is.True);
@@ -3708,15 +3716,11 @@ namespace PokerDungeon.Tests.PlayMode
 
         private string[] SummoningFaces()
         {
-            // The central result owns the hand on desktop until the presentation ends.
+            // Only the central hand should be visible until the result closes.
             var result = Faces("ResultCard");
-            var small = Faces();
-            if (TouchLayout) Assert.That(small, Is.EqualTo(result));
-            else
-            {
-                Assert.That(small, Is.Empty, "No second hand below the result.");
-                Assert.That(VisibleText(), Does.Not.Contain("여러 아군 선택"));
-            }
+            Assert.That(result, Has.Length.EqualTo(5));
+            Assert.That(Faces(), Is.Empty, "No second hand below the result.");
+            Assert.That(VisibleText(), Does.Not.Contain("여러 아군 선택"));
             return result;
         }
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="324" height="76" viewBox="0 0 324 76" role="img" aria-labelledby="title">
-  <title id="title">Windows v36 ZIP 다운로드</title>
+  <title id="title">Windows v37 ZIP 다운로드</title>
   <g shape-rendering="crispEdges">
     <path fill="#171227" d="M8 0H316V4H320V8H324V68H320V72H316V76H8V72H4V68H0V8H4V4H8Z"/>
     <path fill="#394090" d="M8 4H316V8H320V64H316V72H8V68H4V8H8Z"/>
@@ -13,6 +13,6 @@
   </g>
   <g text-anchor="middle" fill="#231933" font-family="Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" font-weight="bold">
     <text x="191" y="34" font-size="21">Windows 다운로드</text>
-    <text x="191" y="54" font-size="13" letter-spacing="1.6">ZIP　 64 BIT　 v36</text>
+    <text x="191" y="54" font-size="13" letter-spacing="1.6">ZIP　 64 BIT　 v37</text>
   </g>
 </svg>

@@ -12,7 +12,7 @@ namespace PokerDungeon.Presentation.Siege
         private SiegeRun _dealtRun;
         private int _dealtWave, _landing;
         private RectTransform _table;
-        private TMPro.TMP_Text _dealOdds, _dealCount;
+        private TMPro.TMP_Text _dealOdds, _dealCount, _dealTitle;
         private readonly RectTransform[] _backs=new RectTransform[5];
         private float _dealStart;
         private bool _dealing;
@@ -136,7 +136,7 @@ namespace PokerDungeon.Presentation.Siege
                 _turnCard=_holdBar=null;
                 _beatFrame=null;
                 _dealing=false;
-                _dealOdds=_dealCount=null;
+                _dealOdds=_dealCount=_dealTitle=null;
                 DrawSpecialHand(tray);
                 return;
             }
@@ -159,7 +159,8 @@ namespace PokerDungeon.Presentation.Siege
             int rank=_run.Rank;
             string accent=rank<0 ? Gold : RankColor(rank);
             string title=rank<0 ? "카드를 열어 소환" : Ranks[rank];
-            Label(felt,title,566,77,550,66,38,accent,true);
+            _dealTitle=Label(felt,title,566,77,550,66,38,accent,true);
+            if (_dealing) _dealTitle.alpha=0;
             _dealCount=Label(felt,$"{open} / 5",971,79,164,52,28,Lilac);
             _dealOdds=null;
             int priority=_run.Relics.FirstOrDefault(id=>id is >=40 and <=47);
@@ -279,12 +280,16 @@ namespace PokerDungeon.Presentation.Siege
             if (!_table || !_table.gameObject.activeInHierarchy) return;
             FitDealCaption(_dealOdds,showingTip);
             FitDealCaption(_dealCount,showingTip);
+            FitDealCaption(_dealTitle,showingTip);
         }
 
         private void AnimateDeal()
         {
             if (!_dealing || !_table || !_table.gameObject.activeInHierarchy) return;
             float time=Time.unscaledTime-_dealStart;
+            // The last flying back crosses the heading. Fade it in during landing,
+            // without changing the deal duration or the static card hitboxes.
+            _dealTitle.alpha=Mathf.SmoothStep(0,1,(time-.46f)/.09f);
             for(int i=0;i<5;i++)
             {
                 var back=_backs[i];

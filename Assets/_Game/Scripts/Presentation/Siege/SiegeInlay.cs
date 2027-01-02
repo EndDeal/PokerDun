@@ -7,7 +7,7 @@ namespace PokerDungeon.Presentation.Siege
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class SiegeInlay : MaskableGraphic
     {
-        internal enum Motif { Crown, Table, Summon, Relic, Gate, Ribbon, ActionFace }
+        internal enum Motif { Crown, Table, Summon, Relic, Gate, Ribbon, ActionFace, Eclipse }
         private Motif _motif;
         private Color32 _trim;
         private Color32 _shade;
@@ -140,6 +140,26 @@ namespace PokerDungeon.Presentation.Siege
                 Bar(mesh,0,5-h/2,w-16,4,Color.Lerp(color,Ink,.48f));
                 for(int s=-1;s<=1;s+=2)
                     Bar(mesh,s*(w/2-8),h/2-8,6,6,_trim);
+                return;
+            }
+            if (_motif==Motif.Eclipse)
+            {
+                // A stepped corona behind the emperor. Its three high points belong
+                // to the skyline, so the moving portrait never wears a second crown.
+                for (int band=-6;band<=6;band++)
+                {
+                    float half=5*Mathf.Round(Mathf.Sqrt(44-band*band)*2);
+                    Bar(mesh,0,band*10,half*2+10,10,Shade);
+                    Bar(mesh,0,band*10,half*2,10,Honey);
+                    if (Mathf.Abs(band)<6) Bar(mesh,0,band*10,half*2-14,10,Ink);
+                }
+                for (int side=-1;side<=1;side++)
+                {
+                    Bar(mesh,side*34,61,6,20,Honey);
+                    Bar(mesh,side*77,0,14,4,Honey);
+                }
+                Bar(mesh,0,69,7,28,Honey);
+                Jewel(mesh,0,77,6,Light);
                 return;
             }
             if (_motif==Motif.Crown)

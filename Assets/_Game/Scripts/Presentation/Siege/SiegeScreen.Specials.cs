@@ -203,6 +203,14 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (comparing && Practice)
                 DrawPracticeForecast();
+            else if (comparing && item == SiegePotion.Joker)
+            {
+                int clan = Suits.IndexOf("hdcs"[_jokerSuit]);
+                Label(_table, Symbols[clan].ToString(), _desktop ? 710 : 269, _desktop ? 530 : 568,
+                    96, _desktop ? 66 : 92, _desktop ? 46 : 64, Tints[clan]).name = "JokerChosenSuit";
+                Label(_table, _pendingSpecialChoice.HasValue ? "선택 완료" : "숫자 선택",
+                    _desktop ? 836 : 269, _desktop ? 532 : 642, 174, 58, 29, Gold, true).name = "SpecialStatus";
+            }
             else
             {
                 if (comparing)
@@ -211,7 +219,6 @@ namespace PokerDungeon.Presentation.Siege
                         {
                             SiegePotion.Glove => "자리를 바꿀 두 번째 카드를 고르세요",
                             SiegePotion.Copy => "숫자를 가져올 카드를 고르세요",
-                            SiegePotion.Joker => "원하는 숫자를 고르세요",
                             SiegePotion.Oracle => "마지막 카드로 쓸 한 장을 고르세요",
                             _ => SpecialName(item)
                         };
@@ -344,17 +351,7 @@ namespace PokerDungeon.Presentation.Siege
                     }
                     return;
                 }
-                for (int i = 0; i < 13; i++)
-                {
-                    int choice = 13 * _jokerSuit + i;
-                    string value = _run.SpecialPreview(_specialSlot, _specialTarget, choice);
-                    int clan = Suits.IndexOf("hdcs"[_jokerSuit]);
-                    string face = value == null ? SpecialFace("23456789TJQKA"[i].ToString() + "hdcs"[_jokerSuit]) : SpecialFace(value);
-                    var pick = Pic(_table, "Button", 800 + (i-6)*95, 630, 91, 110);
-                    Click(pick, "SpecialChoice" + choice, () => ApplySpecial(choice), value != null);
-                    Label(pick, face, 45, 55, 86, 76, 29, value == null ? "#998BAA" : Tints[clan]);
-                    if (value != null) BindSpecialForecast(pick, choice, value);
-                }
+                DrawJokerRanks();
                 return;
             }
             bool single = item == SiegePotion.Redraw || Practice;
@@ -376,6 +373,33 @@ namespace PokerDungeon.Presentation.Siege
                 button.name = "SpecialChoice" + choice;
                 if (Practice) aim = button;
                 else if (result != null) BindSpecialForecast(button, choice, result);
+            }
+        }
+
+        private void DrawJokerRanks()
+        {
+            // Touch keeps the five cards in place. Two rows of ranks fit above the forecast
+            // and beside the chosen suit, so changing a candidate never moves a tap target.
+            int width = _desktop ? 91 : 142, height = _desktop ? 110 : 98;
+            for (int i = 0; i < 13; i++)
+            {
+                int choice = 13 * _jokerSuit + i;
+                string value = _run.SpecialPreview(_specialSlot, _specialTarget, choice);
+                float x = _desktop ? 800 + (i-6)*95 : 892 + (i < 7 ? i-3 : i-9.5f)*148;
+                float y = _desktop ? 630 : i < 7 ? 554 : 658;
+                var pick = Pic(_table, value == null ? null : "Button", x, y, width, height,
+                    value == null ? "#271F39" : White);
+                Click(pick, "SpecialChoice" + choice, () => ApplySpecial(choice), value != null);
+                string face = i == 8 ? "10" : "23456789TJQKA"[i].ToString();
+                Label(pick, face, width/2f, height/2f, width-18, 64, 38,
+                    value == null ? "#A79AB7" : White, true).name = "JokerRank";
+                if (value != null) BindSpecialForecast(pick, choice, value);
+                else
+                {
+                    // A flat tile with a crossed corner, distinct even in greyscale.
+                    for (int side = -1; side <= 1; side += 2)
+                        Pic(pick, null, width-14, 14, 20, 4, "#C69FAE").localRotation = Quaternion.Euler(0,0,45*side);
+                }
             }
         }
 
@@ -448,7 +472,18 @@ namespace PokerDungeon.Presentation.Siege
                 if (!_run.TryPreviewSummons(_specialSlot, _specialTarget, choice, out int rank, out var plan)) return;
                 _forecastChoice = choice;
                 if (!_specialCursor)
+                {
                     _specialCursor = Pic(pick, null, 0, 0, 1, 6, "#81F3C0");
+                    if (_jokerSuit >= 0)
+                    {
+                        // The existing forecast cursor follows hover and becomes fixed after selection.
+                        float w = pick.sizeDelta.x - 24, h = pick.sizeDelta.y - 20;
+                        _specialCursor.sizeDelta = new Vector2(w,6);
+                        Pic(_specialCursor, null, w/2, 3-h, w, 6, "#81F3C0");
+                        for (int side = -1; side <= 1; side += 2)
+                            Pic(_specialCursor, null, w/2 + side*(w/2+2), 3-h/2, 5, h, "#81F3C0");
+                    }
+                }
                 else _specialCursor.SetParent(pick, false);
                 _specialCursor.name = "ForecastCursor";
                 _specialCursor.sizeDelta = new Vector2(pick.sizeDelta.x - 24, 6);

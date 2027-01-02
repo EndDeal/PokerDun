@@ -73,12 +73,9 @@ namespace PokerDungeon.Presentation.Siege
             _riskFigure=Pic(_riskAccent,null,0,0,1,1).GetComponent<Image>();
             _riskFigure.name="RiskFigure";
             _riskFigure.rectTransform.pivot=new Vector2(.5f,0);
-            _riskFoot=Node(_riskAccent,"RiskOrigin",0,0,64,80);
+            _riskFoot=Node(_riskAccent,"RiskOrigin",0,0,64,32);
             _riskFoot.gameObject.AddComponent<SiegePlacementMark>().Set(
                 SiegePlacementMark.Shape.Origin,new Color32(106,255,221,255));
-            var corners=Node(_riskFoot,"RiskBrackets",32,40,52,26);
-            corners.gameObject.AddComponent<SiegePlacementMark>().Set(
-                SiegePlacementMark.Shape.Selected,new Color32(106,255,221,255));
             _riskMode.gameObject.SetActive(false);
         }
 
@@ -91,13 +88,13 @@ namespace PokerDungeon.Presentation.Siege
             EndSummon();
             HideTip();
             _riskTarget=unit;
+            InspectPreparationAlly(unit);
             _riskCursor=unit.Id;
             _riskDestination.raycastTarget=true;
             _riskMode.gameObject.SetActive(true);
             _riskAccent.gameObject.SetActive(true);
             if (_groupHelp) _groupHelp.transform.parent.gameObject.SetActive(false);
             _riskFoot.anchoredPosition=CanvasPoint(actor.Point);
-            _riskFoot.localScale=actor.Point.y<242 ? new Vector3(1,-1,1) : Vector3.one;
             var figure=actor.Figure.rectTransform;
             _riskFigure.rectTransform.sizeDelta=figure.sizeDelta;
             _riskFigure.rectTransform.localScale=figure.localScale;

@@ -133,6 +133,7 @@ namespace PokerDungeon.Presentation.Siege
             WideBand(_touchBar,0,110,HandScale);
             WideBand(_touchRule,54,2,HandScale);
             WideBand(_touchBase,-359-inset*.5f,182+inset,HandScale);
+            if (_resultShade) WideBand(_resultShade,-359-inset*.5f,182+inset,HandScale);
 
             // Distribute the additional width among the six touch targets. Text,
             // suit symbols and card faces keep their original pixel aspect ratio.

@@ -67,7 +67,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (_shape==Shape.Origin)
             {
-                // Hollow footprint with a split chevron. Keep the actual foot visible.
+                // A hollow cyan footprint. Nothing above the ring obscures the body.
                 for (int pad=3;pad>=0;pad-=3)
                 {
                     var fill=pad==0 ? face : ink;
@@ -80,12 +80,9 @@ namespace PokerDungeon.Presentation.Siege
                             Block(sign*19-5-pad,row*8-2-pad,10+2*pad,4+2*pad,fill);
                             Block(sign*24-2-pad,row*5-2-pad,4+2*pad,4+2*pad,fill);
                         }
-                        for(int i=0;i<3;i++)
-                            Block(sign*(i*4+2)-4-pad,21+i*4-pad,8+2*pad,7+2*pad,fill);
                     }
                 }
                 Block(-8,-13,16,4,new Color32(224,255,255,255));
-                Block(-4,21,8,4,new Color32(224,255,255,255));
                 return;
             }
 

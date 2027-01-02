@@ -103,6 +103,28 @@ namespace PokerDungeon.Presentation.Siege
                 _run.SaleSlot>=0 ? "할인 상품도 있다냥!" : "어서 와, 마왕님!";
         }
 
+        private void SaleTag(RectTransform panel,int x,int y)
+        {
+            var tag=Pic(panel,null,x,y,82,34,"#FFB66B");
+            tag.name="SaleBadge";
+            Pic(tag,null,41,17,88,26,"#FFB66B");
+            Label(tag,$"-{_data.SalePercent}%",41,17,82,34,24,"#48162B",true);
+        }
+
+        private static string BeforeSale(int amount) => $"<color=#FFBE87>할인 전 {amount}</color>";
+
+        private void MarketPrice(RectTransform parent,int x,int y,int amount,bool affordable)
+        {
+            // Keep the same mana crystal and colours as the wallet. Centre the pair
+            // for two digits and reserve the full width for a marked-up joker.
+            var cost=ManaLabel(parent,x+(amount>=100 ? -3 : 5),y,amount,true,affordable);
+            cost.rectTransform.sizeDelta=new Vector2(62,44);
+            cost.rectTransform.anchoredPosition=new Vector2(18,0);
+            cost.fontSize=cost.fontSizeMax=34;
+            cost.fontSizeMin=29;
+            cost.fontStyle=TMPro.FontStyles.Bold;
+        }
+
         private void ShopPotion(RectTransform display)
         {
             _practiceBuys.Clear();
@@ -136,7 +158,8 @@ namespace PokerDungeon.Presentation.Siege
                 var bottle=Pic(display,null,88+120*i,644,112,242,"#241934");
                 Click(bottle,StockNames[i],()=>BuyStock(slot),can);
                 var buy=StockPriceButton(bottle,can);
-                Tip(bottle,()=>PotionHint(kind),kind:TipKind.MarketPotion);
+                string hintText=PotionHint(kind)+(sale ? "\n"+BeforeSale(visitPrice) : "");
+                Tip(bottle,()=>hintText,kind:TipKind.MarketPotion);
                 bottle.GetComponent<SiegeButton>().InspectOnHold=true;
                 Pic(bottle,null,56,2,112,4,PotionTint(kind)+"99");
                 bool special=SiegeRun.IsSpecial(kind);
@@ -152,16 +175,10 @@ namespace PokerDungeon.Presentation.Siege
                     Label(buy,sold ? "품절" : "가득 참",56,49,90,44,22,Lilac);
                 else
                 {
-                    if (sale)
-                    {
-                        var before=Label(bottle,visitPrice.ToString(),25,127,46,32,21,"#D2C3D8");
-                        before.name="BeforeSale";
-                        Pic(bottle,null,25,127,visitPrice>=100 ? 42 : 32,3,"#EF98AE").name="OldPriceStrike";
-                        Label(bottle,$"-{_data.SalePercent}%",80,127,60,32,22,"#FFBC99",true);
-                    }
+                    if (sale) SaleTag(bottle,63,125);
                     bool affordable=price<=_run.Mana;
                     if (!affordable) Label(buy,"부족",56,26,90,30,21,"#FFACA9");
-                    ManaLabel(buy,price>=100 ? 56 : 64,affordable ? 49 : 61,price,true,affordable);
+                    MarketPrice(buy,56,affordable ? 49 : 64,price,affordable);
                 }
                 if (Practice && can)
                 {

@@ -112,6 +112,8 @@ namespace PokerDungeon.Presentation.Siege
             Pic(card,key,192,250,324,292,art.tint);
             Halo(card,192,244,297,250,art.tint+"77");
             SiegeInlay.Place(card,SiegeInlay.Motif.Gate,192,250,324,292,Ink(art.tint));
+            if (level==DifficultyArt.Length-1)
+                SiegeInlay.Place(card,SiegeInlay.Motif.Eclipse,192,192,194,170,Ink(art.tint));
             var shadow=Pic(card,null,192,360,181,25,"#100B1ECC");
             shadow.GetComponent<UnityEngine.UI.Image>().sprite=Footprint();
             if (art.left!=null)

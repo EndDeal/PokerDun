@@ -101,13 +101,17 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Find("JourneyMvp").Find("LeaderScore").GetComponent<TMP_Text>().text,
                 Does.Contain(record.Mvp.Contribution.ToString("N0")));
             Assert.That(Find("JourneySurvivor").Find("LeaderScore").GetComponent<TMP_Text>().text,
-                Does.Contain("48라운드 연속 생존"));
+                Is.EqualTo("48라운드"));
             Assert.That(Find("결과 공유").GetComponent<Button>().IsInteractable(),Is.True);
             Capture("Result","ResultHonors");
             Press("타이틀");
             Press("전적");
             Press("전적 1");
             Capture("Fighters","Archive");
+            Assert.That(Text("LeadingScore"),Is.EqualTo(93812.ToString("N0")));
+            Call("SortReport",true);
+            Assert.That(Text("LeadingScore"),Is.EqualTo("512"));
+            Call("SortReport",false);
             Press("모험 기록");
             Assert.That(Text("JourneyHand"),Is.EqualTo("로열 플러시"));
             Assert.That(Text("JourneyRoyal"),Is.EqualTo("특수 카드로 완성"));
@@ -135,6 +139,34 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(Find("전적 1"),Is.Not.Null);
             Assert.That(history.Records.Count,Is.EqualTo(1));
             yield return null;
+        }
+
+        [TestCase(0)]
+        [TestCase(42)]
+        public void ReportHighlightsTiedLeadersButNotAnEmptyColumn(int points)
+        {
+            var run=SiegeRun.Create(11,_json).EnableAdventures().EnableVeterans();
+            run.Choose(run.Offer[0]);
+            run.Reveal(-1);
+            var spawn=typeof(SiegeRun).GetMethod("Spawn",Private);
+            for (int i=0;i<2;i++)
+            {
+                var fighter=(SiegeUnit)spawn.Invoke(run,new object[]{i==0 ? "c7" : "d7",-1});
+                typeof(SiegeUnit).GetField("Dealt",Private).SetValue(fighter,points);
+                typeof(SiegeUnit).GetField(i==0 ? "Taken" : "Blocked",Private).SetValue(fighter,points);
+            }
+            Assign(run,"Phase","lost");
+            var history=Read<SiegeHistory>("_history");
+            Assert.That(history.Add(run,System.DateTime.Now),Is.True);
+            Call("OpenHistory");
+            Press("전적 1");
+            foreach(bool tank in new[]{false,true})
+            {
+                Call("SortReport",tank);
+                var labels=_canvas.GetComponentsInChildren<TMP_Text>().Where(x=>x.name=="LeadingScore").ToArray();
+                Assert.That(labels.Length,Is.EqualTo(points==0 ? 0 : 2));
+                Assert.That(labels.All(x=>x.text==points.ToString("N0")),Is.True);
+            }
         }
 
         [UnityTest]

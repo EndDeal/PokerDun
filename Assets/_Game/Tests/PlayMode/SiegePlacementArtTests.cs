@@ -153,6 +153,17 @@ namespace PokerDungeon.Tests.PlayMode
                 { pointerId=_touch ? 0 : -1, button=PointerEventData.InputButton.Left };
             Assert.That(run.Units.Count(u=>u.Ally && u.Hp>0),Is.EqualTo(96));
             Assert.That(Read<int>("_eliteCount"),Is.EqualTo(19));
+            void CheckTracks(int selected=-1)
+            {
+                var byId=Read<IDictionary>("_actorById");
+                foreach (var unit in run.Units.Where(u=>u.Hp>0))
+                {
+                    var actor=byId[unit.Id];
+                    var bar=(SiegeLifeBar)actor.GetType().GetField("Bar").GetValue(actor);
+                    Assert.That(bar.isActiveAndEnabled,Is.EqualTo(!unit.Ally || unit.Hp<unit.MaxHp || unit.Id==selected),unit.Id.ToString());
+                }
+            }
+            CheckTracks();
             GameObject target=null;
             Vector2 original=default;
             void Begin(int id,string key="s1")
@@ -210,6 +221,7 @@ namespace PokerDungeon.Tests.PlayMode
 
             Begin(84);
             Preview(170,49,"",18);
+            CheckTracks(84);
             var pooled=floor.Find("PlacementHint");
             yield return Capture("Safe");
             Preview(134,76,"피격 위험",19);
@@ -220,6 +232,8 @@ namespace PokerDungeon.Tests.PlayMode
             Preview(79,65,"배치 불가",19);
             ExecuteEvents.Execute(target,pointer,ExecuteEvents.endDragHandler);
             Assert.That(run.HasPlacements,Is.False);
+            Assert.That(Read<int>("_eliteCount"),Is.EqualTo(19));
+            CheckTracks();
             Assert.That(pooled.gameObject.activeSelf,Is.False);
             var prior=original;
             Begin(594);

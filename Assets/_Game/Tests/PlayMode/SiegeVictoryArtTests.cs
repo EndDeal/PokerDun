@@ -131,6 +131,7 @@ namespace PokerDungeon.Tests.PlayMode
             Call("Redraw");
             Sim("DamageWithPotion",boss,.5d,"potionLightning");
             Assert.That(Get<string>("_lastKingStrike"),Is.EqualTo("번개 물약"));
+            Assert.That(Get<int>("_lastKingAttackerId"),Is.EqualTo(-1));
             Assert.That(Get<Image>("_attackerEcho").sprite.texture.name,Is.EqualTo("PotionLightning"));
             Call("Animate");
             Set("_fxTime",.1f);
@@ -157,6 +158,7 @@ namespace PokerDungeon.Tests.PlayMode
             Stat(king,"Hp",1);
             Call("Redraw");
             Sim("Strike",_run.Units[0],king);
+            Assert.That(Get<int>("_lastKingAttackerId"),Is.EqualTo(_run.Units[0].Id));
             _run.Tick(2);
             Assert.That(_run.Phase,Is.EqualTo("won"));
             Call("ClearEffects");
@@ -182,6 +184,22 @@ namespace PokerDungeon.Tests.PlayMode
             var shown=parade.GetComponentsInChildren<Image>().Where(i=>i.name.StartsWith("Marcher")).ToArray();
             Assert.That(shown.Select(i=>i.name),Is.EquivalentTo(ids));
             Assert.That(shown.All(i=>i.sprite && !i.raycastTarget),Is.True);
+            var leader=shown.Single(i=>i.name==ids[0]).rectTransform;
+            Assert.That(leader.anchoredPosition.x,Is.Zero);
+            Assert.That(leader.anchoredPosition.y,Is.EqualTo(shown.Min(i=>i.rectTransform.anchoredPosition.y)));
+            if (count==100)
+            {
+                Assert.That(shown[0].rectTransform.anchoredPosition.x,Is.LessThan(-600));
+                Assert.That(shown[0].rectTransform.anchoredPosition.y,Is.GreaterThan(leader.anchoredPosition.y+280));
+                // The two outermost figures in the rear rank are both broad ancient beasts.
+                Assert.That(shown.Take(2).All(i=>i.sprite.texture.name=="h9"),Is.True);
+                foreach (var body in shown)
+                {
+                    var rect=body.rectTransform;
+                    Assert.That(Mathf.Abs(rect.anchoredPosition.x)+rect.sizeDelta.x/2,Is.LessThan(740));
+                    Assert.That(rect.anchoredPosition.y,Is.GreaterThan(-316));
+                }
+            }
             Set("_paradeAge",.91f);
             Call("PoseParade");
             Capture("Army"+count,_touch ? 1280 : 1920,_touch ? 592 : 1080);

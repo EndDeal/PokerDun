@@ -70,11 +70,9 @@ namespace PokerDungeon.Presentation.Siege
                 _touchSkip.sizeDelta=_touchFight.sizeDelta;
                 _touchFight.gameObject.SetActive(false);
             }
-            else
-            {
-                ShowBattleKey(false);
-                ShowPreparationHand(false);
-            }
+            else ShowBattleKey(false);
+            ShowPreparationHand(false);
+            FocusHandResult(true);
             _summaryFade.alpha=0;
             _summaryFade.blocksRaycasts=false;
             _lastBeat=-1;
@@ -123,18 +121,21 @@ namespace PokerDungeon.Presentation.Siege
             if (_run.Rank==9 && rank==9) RoyalSealTitle(tint);
             var floor=Node(_conjureFloor,"SealLight",_source.x,_source.y,0,0);
             _floorFade=floor.gameObject.AddComponent<CanvasGroup>();
-            if (_run.Rank>=8 && rank>=8)
-            {
-                var wings=Node(floor,"Ascension"+_featured.Unit.Key,0,0,620,560);
-                _ascension=wings.gameObject.AddComponent<SiegeAscension>();
-                _ascension.Prepare(_featured.Unit.Clan,_run.Rank==9);
-            }
-            Halo(floor,0,-49,width*1.48f,width*1.05f,tint+"8A");
-            Halo(floor,0,-6,width*1.27f,width*.45f,"#FFF3B5CF");
+            bool signature=_run.Rank>=8 && rank>=8;
+            string glow=signature ? Tints[_featured.Unit.Clan] : tint;
+            Halo(floor,0,-49,width*1.48f,width*1.05f,glow+"8A");
+            Halo(floor,0,-6,width*1.27f,width*.45f,signature ? glow+"68" : "#FFF3B5CF");
             _heroSeal=ClipAt(floor,"Portal",0,-width*.048f,width);
             _spawn=ClipAt(floor,"Spawn",0,-_featuredSize*.22f,_featuredSize);
+            if (signature)
+            {
+                Pic(floor,null,0,-4,133,19,"#170D259E").GetComponent<Image>().sprite=Footprint();
+                var effect=Node(floor,"Ascension"+_featured.Unit.Key,0,0,440,400);
+                _ascension=effect.gameObject.AddComponent<SiegeAscension>();
+                _ascension.Prepare(_featured.Unit.Clan,_run.Rank==9);
+            }
             if (_run.Rank>=7) BuildArrivalCrest(floor,_run.Rank);
-            int count=5+rank*2;
+            int count=signature ? 0 : 5+rank*2;
             for(int i=0;i<count;i++)
             {
                 float side=i%3==0 ? 8 : 5;
@@ -155,12 +156,11 @@ namespace PokerDungeon.Presentation.Siege
         {
             bool royal=rank==9;
             _arrivalCrest=Node(floor,royal ? "RoyalCrest" : "HandCrest"+rank,0,0,0,0);
-            string trim=royal ? Gold : RankColor(rank);
             if (royal)
             {
-                SiegeInlay.Place(_arrivalCrest,SiegeInlay.Motif.Crown,0,0,470,106,Color.white);
-                Halo(_arrivalCrest,0,0,150,92,Gold+"84");
-                Pic(_arrivalCrest,Icon(9),0,0,72,72);
+                // Separate the crown from the bright battlement torch behind it.
+                Halo(_arrivalCrest,8,-56,164,140,"#180D28FF");
+                Pic(_arrivalCrest,Icon(9),0,-51,59,59).name="CrownInlay";
             }
             // Four different suits for quads, a five-stone diadem of one suit for a flush.
             int count=rank==7 ? 4 : 5;
@@ -168,11 +168,11 @@ namespace PokerDungeon.Presentation.Siege
             {
                 float p=i-(count-1)*.5f;
                 int suit=rank==7 ? i : Suits.IndexOf(_run.SummonCards[0][1]);
-                float x=p*(royal ? 54 : 48), y=13*p*p-(royal ? 62 : 0);
-                float side=royal ? 25 : 29;
-                var gem=Pic(_arrivalCrest,null,x,y,side,side,trim);
+                float x=p*48, y=(rank==7 ? 13 : 4)*p*p;
+                float side=rank==7 ? 29 : 26;
+                var gem=Pic(_arrivalCrest,null,x,y,side,side,rank==7 ? RankColor(rank) : "#24182E");
                 gem.localRotation=Quaternion.Euler(0,0,45);
-                Pic(gem,null,side/2,side/2,side-4,side-4,"#24182E");
+                if (rank==7) Pic(gem,null,side/2,side/2,side-4,side-4,"#24182E");
                 Pic(_arrivalCrest,"Relics/Suit"+suit,x,y,side,side);
             }
         }
@@ -239,13 +239,6 @@ namespace PokerDungeon.Presentation.Siege
             }
             _previewPanel=Pic(_announcement,"Panel",800,450,width,height);
             _previewPanel.name="HandResult";
-            if (_desktop)
-            {
-                var key=Pic(_previewPanel,null,center,0,146,35,"#100D1CE8");
-                key.anchorMin=key.anchorMax=new Vector2(.5f,0);
-                key.anchoredPosition=Vector2.down*22;
-                Label(key,"Space   닫기",73,17,142,33,19,White).name="DismissHand";
-            }
 
             // The same five faces stay visible as the list unfolds underneath them.
             var top=Node(_previewPanel,"ResultHand",center,128,width,256);
@@ -396,11 +389,9 @@ namespace PokerDungeon.Presentation.Siege
 
         private void RestoreBattleAction()
         {
-            if (_desktop)
-            {
-                ShowBattleKey(true);
-                ShowPreparationHand(true);
-            }
+            FocusHandResult(false);
+            ShowPreparationHand(true);
+            if (_desktop) ShowBattleKey(true);
             if (!_touchSkip || !_touchFight) return;
             _touchSkip.gameObject.SetActive(false);
             _touchSkip=null;
@@ -505,10 +496,23 @@ namespace PokerDungeon.Presentation.Siege
             if (_arrivalCrest)
             {
                 float rise=Mathf.SmoothStep(0,1,ageOfStar/.32f);
-                _arrivalCrest.anchoredPosition=Vector2.up*(_featuredSize-16+rise*28);
+                // The wolf and shorter casters have extra transparent rows above
+                // their original poses. Keep the suit arc next to the silhouette.
+                int padding=_featured.Unit.Key switch { "h8"=>47, "h9"=>13, "c8"=>19, "s8"=>14, _=>0 };
+                float height=_ascension ? _featuredSize+44+20*(1-rise)-padding : _featuredSize-16+rise*28;
+                _arrivalCrest.anchoredPosition=Vector2.up*height;
                 _arrivalCrest.localScale=Vector3.one*(.72f+.28f*rise);
             }
-            if (_ascension) _ascension.Sample(ageOfStar);
+            int pose=-1;
+            Vector2 offset=Vector2.zero;
+            if (_ascension)
+            {
+                offset=_ascension.Sample(ageOfStar,out pose)*(1-slide);
+                // The portal opens the scene, then clears the stone before impact.
+                float light=1-Mathf.SmoothStep(0,1,(ageOfStar-.12f)/.21f);
+                Opacity(_heroSeal.View,.12f+.88f*light);
+                Opacity(_spawn.View,.74f*light);
+            }
             _heroSeal.Sample(ageOfStar/.35f);
             _spawn.Sample(summon);
             _spawn.View.enabled=summon<1;
@@ -522,10 +526,11 @@ namespace PokerDungeon.Presentation.Siege
             }
             float side=Mathf.Lerp(_featuredSize,_featured.Root.sizeDelta.x,slide);
             var foot=Vector2.Lerp(_source,_featured.Point,slide);
-            _hero.rectTransform.anchoredPosition=CanvasPoint(foot)+Vector2.up*(side/2+25*Mathf.Sin(slide*Mathf.PI));
+            _hero.rectTransform.anchoredPosition=CanvasPoint(foot)+offset+Vector2.up*(side/2+25*Mathf.Sin(slide*Mathf.PI));
             _hero.rectTransform.sizeDelta=Vector2.one*side;
-            _hero.sprite=_featured.Idle[IdleFrame(_featured.Unit.Key,_fxTime+_featured.Unit.Id*.347f,_featured.Idle.Length)];
-            Opacity(_hero,Mathf.SmoothStep(0,1,(ageOfStar-.04f)/.28f));
+            _hero.sprite=pose>=0 ? _featured.Frames[pose]
+                : _featured.Idle[IdleFrame(_featured.Unit.Key,_fxTime+_featured.Unit.Id*.347f,_featured.Idle.Length)];
+            Opacity(_hero,Mathf.SmoothStep(0,1,(ageOfStar-.04f)/(_ascension ? .21f : .28f)));
             if (slide>=1)
             {
                 _hero.enabled=false;

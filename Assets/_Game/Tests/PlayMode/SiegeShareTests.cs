@@ -107,7 +107,7 @@ namespace PokerDungeon.Tests.PlayMode
                 var details=record.Won
                     ? new[]{"MVP","언데드 드래곤","1라운드 소환",$"기여도 {73118:N0}","공격 1위",$"준 피해 {72018:N0}",
                         "탱킹 1위",$"피격 + 방어 {1100:N0}","최장 생존","심연의 군주","1라운드 소환",
-                        "48라운드 연속 생존","최고 족보","스트레이트 플러시"}
+                        "48라운드","최고 족보","스트레이트 플러시"}
                     : System.Array.Empty<string>();
                 CollectionAssert.AreEquivalent(expected.Concat(details),labels.Select(t=>t.text));
             }

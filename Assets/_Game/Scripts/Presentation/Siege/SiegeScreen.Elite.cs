@@ -100,12 +100,12 @@ namespace PokerDungeon.Presentation.Siege
             _speechFade=_eliteSpeech.gameObject.AddComponent<CanvasGroup>();
             _speechFade.blocksRaycasts=false;
             const string ink="#241427", paper="#FFF0C2";
-            var tail=Node(_eliteSpeech,"EliteSpeechTail",163,86,38,48);
-            for (int i=0;i<6;i++)
+            var tail=Node(_eliteSpeech,"EliteSpeechTail",163,72,38,20);
+            for (int i=0;i<4;i++)
             {
-                float w=36-i*5;
-                Pic(tail,null,19,i*8+4,w,9,ink);
-                if (i<5) Pic(tail,null,19,i*8+4,w-8,9,paper);
+                float w=30-i*8;
+                Pic(tail,null,19,i*5+2.5f,w,5,ink);
+                if (i<3) Pic(tail,null,19,i*5+2.5f,w-8,5,paper);
             }
             Pic(_eliteSpeech,null,163,33,310,66,ink);
             Pic(_eliteSpeech,null,163,33,326,50,ink);
@@ -158,13 +158,15 @@ namespace PokerDungeon.Presentation.Siege
                 foreach (var actor in _actors)
                 {
                     if (actor.Unit.Key!="king") continue;
-                    float y=Mathf.Clamp(actor.Point.y-actor.Root.sizeDelta.y-94,244,248);
+                    // Keep a gap above the tallest pose, below the warning strip (bottom 196).
+                    float y=Mathf.Clamp(actor.Point.y-VisibleHeight(actor)-62,238,248);
                     _eliteSpeech.anchoredPosition=new Vector2(actor.Point.x-800,450-y);
                     break;
                 }
             }
             float elapsed=_fxTime-_speechStart;
-            bool show=elapsed<4 && !DraggingArmy && _focus<0 && _getTip==null;
+            bool show=elapsed<4 && !DraggingArmy && _focus<0 && _getTip==null &&
+                !(_tacticClip && _tacticClip.gameObject.activeSelf);
             if (_eliteSpeech.gameObject.activeSelf!=show) _eliteSpeech.gameObject.SetActive(show);
             if (show) _speechFade.alpha=Mathf.Clamp01((4-elapsed)*3);
         }

@@ -165,7 +165,7 @@ namespace PokerDungeon.Presentation.Siege
                 Label(strip,UnitName(best.Key),259,26,291,45,29,White,true).name="LeaderName";
                 Label(strip,$"{best.Wave}라운드 소환",259,68,291,42,23,"#D9CBE1");
                 Label(strip,$"MVP    기여도 {best.Contribution:N0}",625,47,415,53,27,Gold).name="LeaderScore";
-                Label(strip,$"최장 생존    {best.BestSurvival}라운드 연속",1073,47,463,53,27,"#90E8DA");
+                Label(strip,$"최장 생존    {best.BestSurvival}라운드",1073,47,463,53,27,"#90E8DA");
                 return;
             }
             void Award(SiegeFighterRecord fighter,bool mvp)
@@ -179,7 +179,7 @@ namespace PokerDungeon.Presentation.Siege
                 Label(strip,mvp ? "MVP" : "최장 생존",188,26,158,43,27,accent,true);
                 Label(strip,UnitName(fighter.Key),451,26,366,46,31,White,true).name="LeaderName";
                 string line=mvp ? $"준 피해 + 받은 피해 + 막은 피해   {fighter.Contribution:N0}" :
-                    $"{fighter.Wave}라운드 소환   ·   {fighter.BestSurvival}라운드 연속 생존";
+                    $"{fighter.Wave}라운드 소환   ·   {fighter.BestSurvival}라운드";
                 Label(strip,line,373,68,543,42,24,White).name="LeaderScore";
             }
             Award(best,true);
@@ -226,7 +226,7 @@ namespace PokerDungeon.Presentation.Siege
                 if (record.Mvp is { } best)
                     Add(best,"JourneyMvp","MVP",$"기여도 {best.Contribution:N0}",Gold);
                 if (record.LongestSurvivor is { } survivor)
-                    Add(survivor,"JourneySurvivor","최장 생존",$"{survivor.BestSurvival}라운드 연속 생존","#90E8DA");
+                    Add(survivor,"JourneySurvivor","최장 생존",$"{survivor.BestSurvival}라운드","#90E8DA");
             }
             SiegeFighterRecord attack=null,tank=null;
             int dealt=0,defended=0;

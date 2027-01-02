@@ -138,6 +138,13 @@ namespace PokerDungeon.Tests.PlayMode
         {
             var labels=Labels;
             Assert.That(labels.Single(t=>t.name=="DifficultyRange").text,Is.EqualTo($"{page}/5쪽"));
+            var eclipses=_canvas.GetComponentsInChildren<RectTransform>().Where(t=>t.name=="EclipseInlay").ToArray();
+            Assert.That(eclipses.Length,Is.EqualTo(page==5 ? 1 : 0));
+            if (page==5)
+            {
+                Assert.That(eclipses[0].parent,Is.EqualTo(Find("지옥 10").transform));
+                Assert.That(eclipses[0].GetComponent<UnityEngine.UI.Graphic>().raycastTarget,Is.False);
+            }
             Assert.That(labels.Count(t=>t.text.Contains("50라운드")),Is.EqualTo(intro ? 1 : 0));
             Assert.That(labels.Any(t=>t.text.Contains("단계") || t.text.Contains("~")),Is.False);
             foreach (var label in labels) CheckLine(label);
@@ -160,6 +167,10 @@ namespace PokerDungeon.Tests.PlayMode
             CheckPage(1);
             Assert.That(Get<SiegeRun>("_run"),Is.Null);
             Assert.That(_book.HighestDifficulty,Is.Zero);
+            for (int i=0;i<4;i++) Tap("다음 난이도");
+            CheckPage(5);
+            Assert.That(Find("지옥 10").IsInteractable(),Is.False);
+            Capture("LockedEclipse37");
         }
 
         [TestCase(3,2)]

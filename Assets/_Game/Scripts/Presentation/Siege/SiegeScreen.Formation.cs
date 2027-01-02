@@ -206,6 +206,7 @@ namespace PokerDungeon.Presentation.Siege
             if (unit==null || !_run.PreviewTactic(unit,unit.X,unit.Y,_heldTactic)) return;
             HideTip();
             _tacticPointer=e.pointerId;
+            InspectPreparationAlly(unit);
             ShowRelicLinks(unit);
             ShowTacticArt(_heldTactic);
         }
@@ -220,6 +221,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             HideTacticArt();
             ClearRelicLinks();
+            InspectPreparationAlly(null);
             _tacticPointer=NoPointer;
         }
 
@@ -236,7 +238,9 @@ namespace PokerDungeon.Presentation.Siege
             HideTip();
             _dragPointer=e.pointerId;
             _picked=actor.Unit.Id;
+            InspectPreparationAlly(actor.Unit);
             ShowDropZone(actor);
+            ShowPlacementOrigin(actor);
             PickGroup(actor.Unit.Id);
             if (!_movingGroup) ShowRelicLinks(actor.Unit);
             PreviewPlacement(e);
@@ -261,7 +265,7 @@ namespace PokerDungeon.Presentation.Siege
                 PreviewRisk(held,valid,exposed);
             }
             _dropShadow.color=!valid ? new Color32(246,80,69,255) :
-                exposed ? new Color32(255,160,69,255) : new Color32(255,220,137,196);
+                exposed ? new Color32(255,160,69,255) : new Color32(22,12,33,92);
             _landingMark.MarkLanding(valid,exposed);
             if (valid && _run.PreviewTactic(held.Unit,world.x,world.y,_heldTactic,
                     _movingGroup ? _selectedAllies : null))

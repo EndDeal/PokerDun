@@ -201,11 +201,21 @@ namespace PokerDungeon.Tests.PlayMode
             Tap("소환 확정");
             Assert.That(_host.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="ArmyPercent").text, Is.EqualTo("100%"));
             int Count(string name)=>_host.GetComponentsInChildren<RectTransform>().Count(t=>t.name==name);
-            Assert.That(Count("PlayedCard"), Is.EqualTo(_touch ? 5 : 0));
+            Assert.That(Count("PlayedCard"), Is.Zero);
+            Assert.That(Count("SummonPreview"), Is.Zero);
+            var shade=_host.GetComponentsInChildren<UnityEngine.UI.Image>().Single(t=>t.name=="ResultShade");
+            Assert.That(shade.raycastTarget,Is.False);
             Assert.That(Count("GroupPlacementHelp"), Is.Zero);
-            if (!_touch) Assert.That(Count("DismissHand"), Is.EqualTo(1));
-            Invoke("DismissResult");
+            if (!_touch)
+            {
+                Assert.That(Count("DismissHand"), Is.EqualTo(1));
+                Tap("결과 닫기");
+            }
+            else Tap("넘기기");
+            Assert.That(run.Phase,Is.EqualTo("prepare"));
             Assert.That(Count("PlayedCard"), Is.EqualTo(5));
+            Assert.That(Count("SummonPreview"), Is.EqualTo(1));
+            Assert.That(Count("ResultShade"), Is.Zero);
             Assert.That(Count("DismissHand"), Is.Zero);
             if (!_touch && run.Survivors>1) Assert.That(Count("GroupPlacementHelp"), Is.EqualTo(1));
         }
@@ -382,10 +392,15 @@ namespace PokerDungeon.Tests.PlayMode
             var labels = Find("물약 구매 3").GetComponentsInChildren<TMP_Text>();
             Assert.That(labels.Single(t => t.name == "ManaCost").text, Is.EqualTo(price.ToString()));
             Assert.That(labels.Any(t => t.text == "-25%"), Is.EqualTo(sale));
-            Assert.That(Find("물약 구매 3").transform.Find("OldPriceStrike") != null, Is.EqualTo(sale));
+            var stockButton = Find("물약 구매 3");
+            Assert.That(stockButton.transform.Find("SaleBadge") != null, Is.EqualTo(sale));
             if (sale)
             {
-                Assert.That(labels.Single(t => t.name == "BeforeSale").text, Is.EqualTo(visit.ToString()));
+                var pointer = new PointerEventData(EventSystem.current) { position = stockButton.transform.position };
+                stockButton.GetComponent<SiegePointer>().OnPointerClick(pointer);
+                var hint = (TMP_Text)typeof(SiegeScreen).GetField("_hint", Private).GetValue(_screen);
+                Assert.That(hint.text, Does.Contain("할인 전 " + visit));
+                Invoke("HideTip");
                 Assert.That(labels.Count(t => t.text == price.ToString()), Is.EqualTo(1));
             }
             var potion = Find("물약 구매").GetComponentsInChildren<TMP_Text>();

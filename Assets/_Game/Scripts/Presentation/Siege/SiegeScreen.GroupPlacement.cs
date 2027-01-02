@@ -214,7 +214,7 @@ namespace PokerDungeon.Presentation.Siege
                 v.Ghost.color=valid ? Color.white : new Color32(255,150,139,204);
                 v.Mark.rectTransform.anchoredPosition=CanvasPoint(target);
                 v.Mark.color=!valid ? new Color32(255,113,123,255) :
-                    hit ? new Color32(255,200,101,255) : new Color32(112,255,220,255);
+                    hit ? new Color32(255,175,82,255) : new Color32(255,232,153,255);
             }
             bool safe=valid && !exposed;
             _groupHelp.transform.parent.gameObject.SetActive(!safe);

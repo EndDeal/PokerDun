@@ -61,6 +61,18 @@ namespace PokerDungeon.Tests.PlayMode
             try
             {
                 Time.captureFramerate=25;
+                // Optional v37 comparison. Pin only the five drawn cards, then let
+                // the game rank the hand, summon the actor and animate its landing.
+                if (Environment.GetCommandLineArgs().Contains("-siegeClanClip"))
+                {
+                    foreach (char suit in "hcds")
+                        yield return Shot(5,1,"clan-"+suit,2.04f,clan:suit);
+                    if (!Environment.GetCommandLineArgs().Contains("-siegeOpeningClip"))
+                    {
+                        Debug.Log("[SiegeReel] "+_directory);
+                        yield break;
+                    }
+                }
                 if (Environment.GetCommandLineArgs().Contains("-siegeOpeningClip"))
                 {
                     // Use local, unwrapped CaptureProgress() fixtures from the balance runner.
@@ -160,9 +172,15 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         private IEnumerator Shot(int seed,int wave,string name,float duration,float start=-1,
-            string signature=null,SiegeRun replay=null)
+            string signature=null,SiegeRun replay=null,char clan=default)
         {
-            var run=replay ?? SelectWave(seed,wave);
+            var run=replay ?? (clan==default ? SelectWave(seed,wave) : SiegeRun.Create(seed,_json));
+            if (clan!=default)
+            {
+                run.Choose(13);
+                var hand="TJQKA".Select(rank=>rank.ToString()+clan).ToArray();
+                typeof(SiegeRun).GetField("_hand",Private).SetValue(run,hand);
+            }
             var risk=replay?.Units.Where(u=>u.Ally && u.Hp>0 && run.InOpeningAttack(u.X,u.Y))
                 .OrderBy(u=>u.Id).ToArray();
             if (risk!=null) Assert.That(risk,Is.Not.Empty);
@@ -182,8 +200,8 @@ namespace PokerDungeon.Tests.PlayMode
             var screen=host.AddComponent<SiegeScreen>();
             var type=typeof(SiegeScreen);
             type.GetField("_run",Private).SetValue(screen,run);
-            if (signature!=null || replay!=null) type.GetField("_coach",Private).SetValue(screen,false);
-            if (replay!=null)
+            if (signature!=null || replay!=null || clan!=default) type.GetField("_coach",Private).SetValue(screen,false);
+            if (replay!=null || clan!=default)
             {
                 type.GetField("_sound",Private).SetValue(screen,false);
                 type.GetField("_music",Private).SetValue(screen,false);
@@ -206,12 +224,18 @@ namespace PokerDungeon.Tests.PlayMode
                 canvas.planeDistance=1;
                 canvas.transform.Find("SafeArea").localScale=Vector3.one*.5f;
                 // Let the first shader/font upload settle before timing the card reveal.
-                if (seed==2 || replay!=null)
+                if (seed==2 || replay!=null || clan!=default)
                 {
                     Canvas.ForceUpdateCanvases();
                     camera.Render();
                     yield return null;
                     yield return null;
+                }
+                if (clan!=default)
+                {
+                    type.GetMethod("Reveal",Private).Invoke(screen,new object[]{-1});
+                    Assert.That(run.Summons[0],Is.EqualTo(clan.ToString()+"9"));
+                    type.GetMethod("DismissResult",Private).Invoke(screen,null);
                 }
                 float from=Time.unscaledTime;
                 int index=0;

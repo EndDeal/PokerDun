@@ -12,25 +12,25 @@ using UnityEngine.UI;
 
 namespace PokerDungeon.Tests.PlayMode
 {
-    public sealed class SiegeTacticArtTests
+    public abstract class SiegeFieldArtFixture
     {
-        private const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
-        private SiegeScreen _screen;
-        private SiegeRun _run;
-        private Canvas _canvas;
-        private bool _touch;
-        private void Set(string key,object value)=>typeof(SiegeScreen).GetField(key,Private).SetValue(_screen,value);
-        private T Get<T>(string key)=>(T)typeof(SiegeScreen).GetField(key,Private).GetValue(_screen);
-        private object Call(string key,params object[] args)=>typeof(SiegeScreen).GetMethod(key,Private).Invoke(_screen,args);
-        private object Sim(string key,params object[] args)=>typeof(SiegeRun).GetMethod(key,Private).Invoke(_run,args);
-        private static void Stat(object item,string key,object value)=>
+        protected const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
+        protected SiegeScreen _screen;
+        protected SiegeRun _run;
+        protected Canvas _canvas;
+        protected bool _touch;
+        protected void Set(string key,object value)=>typeof(SiegeScreen).GetField(key,Private).SetValue(_screen,value);
+        protected T Get<T>(string key)=>(T)typeof(SiegeScreen).GetField(key,Private).GetValue(_screen);
+        protected object Call(string key,params object[] args)=>typeof(SiegeScreen).GetMethod(key,Private).Invoke(_screen,args);
+        protected object Sim(string key,params object[] args)=>typeof(SiegeRun).GetMethod(key,Private).Invoke(_run,args);
+        protected static void Stat(object item,string key,object value)=>
             item.GetType().GetProperty(key,Private|BindingFlags.Public).SetValue(item,value);
 
         [SetUp]
         public void Setup()
         {
             if (!UnityEngine.Application.isBatchMode) Assert.Ignore("Isolate the player's profile.");
-            var host=new GameObject("Tactic art 30");
+            var host=new GameObject("Siege field art");
             if (!Object.FindAnyObjectByType<AudioListener>()) host.AddComponent<AudioListener>();
             _screen=host.AddComponent<SiegeScreen>();
             _canvas=host.GetComponentInChildren<Canvas>();
@@ -59,7 +59,7 @@ namespace PokerDungeon.Tests.PlayMode
             if (_screen) Object.DestroyImmediate(_screen.gameObject);
         }
 
-        private SiegeUnit Spawn(string key,double x,double y)
+        protected SiegeUnit Spawn(string key,double x,double y)
         {
             var u=(SiegeUnit)Sim("Spawn",key,-1);
             Stat(u,"PosX",x);
@@ -67,25 +67,76 @@ namespace PokerDungeon.Tests.PlayMode
             return u;
         }
 
-        private void Draw()
+        protected void Draw()
         {
             Call("CaptureUnlockBaseline");
             Call("Redraw");
             Canvas.ForceUpdateCanvases();
         }
 
-        private Vector2 Local(float x,float y)
+        protected Vector2 Local(float x,float y)
         {
             var p=(Vector2)Call("PreparationPoint",x,y);
             return new Vector2(p.x-800,450-p.y);
         }
 
-        private Vector2 ScreenAt(float x,float y,float lift=0) => RectTransformUtility.WorldToScreenPoint(null,
+        protected Vector2 ScreenAt(float x,float y,float lift=0) => RectTransformUtility.WorldToScreenPoint(null,
             Get<RectTransform>("_root").TransformPoint(Local(x,y)+Vector2.up*lift));
 
-        private static T Glyph<T>(SiegeTacticGlyph glyph,string field) =>
+        protected static T Glyph<T>(SiegeTacticGlyph glyph,string field) =>
             (T)typeof(SiegeTacticGlyph).GetField(field,Private).GetValue(glyph);
 
+        protected void Capture(string name,int w,int h,string series="Tactic30")
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
+
+            var camera=new GameObject("Tactic capture").AddComponent<Camera>();
+            camera.enabled=false;
+            var target=RenderTexture.GetTemporary(w,h,24);
+            var previous=RenderTexture.active;
+            var mode=_canvas.renderMode;
+            var oldCamera=_canvas.worldCamera;
+            float distance=_canvas.planeDistance;
+            Texture2D frame=null;
+            try
+            {
+                camera.orthographic=true;
+                camera.orthographicSize=h/2f;
+                camera.aspect=(float)w/h;
+                camera.clearFlags=CameraClearFlags.SolidColor;
+                camera.backgroundColor=Color.black;
+                camera.targetTexture=target;
+                _canvas.renderMode=RenderMode.ScreenSpaceCamera;
+                _canvas.worldCamera=camera;
+                _canvas.planeDistance=1;
+                int inset=_touch ? 32 : 0;
+                Call("FitViewport",new Rect(inset,0,w-2*inset,h),new Vector2(w,h));
+                Canvas.ForceUpdateCanvases();
+                camera.Render();
+                RenderTexture.active=target;
+                frame=new Texture2D(w,h,TextureFormat.RGB24,false);
+                frame.ReadPixels(new Rect(0,0,w,h),0,0);
+                frame.Apply();
+                File.WriteAllBytes(Path.Combine(UnityEngine.Application.dataPath,"../Logs",(_touch ? "Touch" : "")+series+"-"+name+".png"),frame.EncodeToPNG());
+            }
+            finally
+            {
+                camera.targetTexture=null;
+                _canvas.renderMode=mode;
+                _canvas.worldCamera=oldCamera;
+                _canvas.planeDistance=distance;
+                RenderTexture.active=previous;
+                if (frame) Object.Destroy(frame);
+                Object.Destroy(camera.gameObject);
+                RenderTexture.ReleaseTemporary(target);
+                Call("Fit");
+                Canvas.ForceUpdateCanvases();
+            }
+        }
+    }
+
+    public sealed class SiegeTacticArtTests : SiegeFieldArtFixture
+    {
         private void CheckProjection(SiegeTactic plan)
         {
             var floor=Get<SiegeTacticGlyph>("_tacticGround");
@@ -217,54 +268,6 @@ namespace PokerDungeon.Tests.PlayMode
             Capture("Crowd",_touch ? 1280 : 1920,_touch ? 592 : 1080);
             Call("HideTacticArt");
             Assert.That(marks.isActiveAndEnabled || floor.isActiveAndEnabled,Is.False);
-        }
-
-        private void Capture(string name,int w,int h)
-        {
-            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
-
-            var camera=new GameObject("Tactic capture").AddComponent<Camera>();
-            camera.enabled=false;
-            var target=RenderTexture.GetTemporary(w,h,24);
-            var previous=RenderTexture.active;
-            var mode=_canvas.renderMode;
-            var oldCamera=_canvas.worldCamera;
-            float distance=_canvas.planeDistance;
-            Texture2D frame=null;
-            try
-            {
-                camera.orthographic=true;
-                camera.orthographicSize=h/2f;
-                camera.aspect=(float)w/h;
-                camera.clearFlags=CameraClearFlags.SolidColor;
-                camera.backgroundColor=Color.black;
-                camera.targetTexture=target;
-                _canvas.renderMode=RenderMode.ScreenSpaceCamera;
-                _canvas.worldCamera=camera;
-                _canvas.planeDistance=1;
-                int inset=_touch ? 32 : 0;
-                Call("FitViewport",new Rect(inset,0,w-2*inset,h),new Vector2(w,h));
-                Canvas.ForceUpdateCanvases();
-                camera.Render();
-                RenderTexture.active=target;
-                frame=new Texture2D(w,h,TextureFormat.RGB24,false);
-                frame.ReadPixels(new Rect(0,0,w,h),0,0);
-                frame.Apply();
-                File.WriteAllBytes(Path.Combine(UnityEngine.Application.dataPath,"../Logs",(_touch ? "TouchTactic30-" : "Tactic30-")+name+".png"),frame.EncodeToPNG());
-            }
-            finally
-            {
-                camera.targetTexture=null;
-                _canvas.renderMode=mode;
-                _canvas.worldCamera=oldCamera;
-                _canvas.planeDistance=distance;
-                RenderTexture.active=previous;
-                if (frame) Object.Destroy(frame);
-                Object.Destroy(camera.gameObject);
-                RenderTexture.ReleaseTemporary(target);
-                Call("Fit");
-                Canvas.ForceUpdateCanvases();
-            }
         }
     }
 }

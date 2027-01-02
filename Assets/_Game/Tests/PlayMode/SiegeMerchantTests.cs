@@ -182,7 +182,15 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(Texts(buy), Is.EquivalentTo(available ? new[]{price.ToString()} :
                     new[]{"부족",price.ToString()}), name);
                 Assert.That(labels.Count(text=>text==price.ToString()),Is.EqualTo(1),name);
-                if (sale) Assert.That(labels, Has.Member("25"), name);
+                if (sale)
+                {
+                    Assert.That(labels, Has.No.Member("25"), name);
+                    button.GetComponent<SiegePointer>().OnPointerClick(Aim(button, true));
+                    var hint = Read<TMP_Text>("_hint");
+                    Assert.That(hint.isActiveAndEnabled, Is.True, name);
+                    Assert.That(hint.text, Does.Contain("할인 전 25"), name);
+                    Invoke("HideTip");
+                }
             }
         }
 

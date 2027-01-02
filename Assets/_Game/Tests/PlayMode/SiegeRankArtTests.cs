@@ -32,7 +32,7 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator ImportedUnitAndIdleFramesPreserveSilhouettesAndEquipOnlyUpperRanks()
+        public IEnumerator ImportedFramesKeepOriginalSilhouettesAndOnlyLightExistingBatWings()
         {
             if (!UnityEngine.Application.isBatchMode || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Requires an Editor PlayMode batch with a graphics device and the original source PNGs.");
@@ -45,7 +45,7 @@ namespace PokerDungeon.Tests.PlayMode
 
             var first = new[] { new Grid(10, 4), new Grid(10, 4) };
             var original = new Grid(12, 10);
-            var equipped = new Grid(12, 10);
+            var imported = new Grid(12, 10);
             var report = new StringBuilder("sheet,frame,visibleBefore,addedOpaque,lostAlpha,changedAlpha,changedColor\n");
             var errors = new List<string>();
             int lower = 0, upper = 0;
@@ -68,23 +68,30 @@ namespace PokerDungeon.Tests.PlayMode
                     string label = key + " frame " + frame;
                     Assert.That(sprites[frame].texture, Is.EqualTo(sheet), label);
                     Assert.That(sprites[frame].rect, Is.EqualTo(new Rect(frame * Side, 0, Side, Side)), label);
+                    bool bat=clan==3 && (rank==2 || rank==5);
                     int visible = 0, added = 0, lost = 0, alpha = 0, color = 0;
                     for (int y = 0; y < Side; y++)
                     for (int x = 0; x < Side; x++)
                     {
                         int index = y * sheet.width + frame * Side + x;
                         Color32 a = before[index], b = after[index];
-                        if (key.EndsWith("/s5") && a.a==0 && b.a!=0 && x>32)
-                            Assert.Fail(label+" added a second wing in front of the bat");
                         if (a.a > 0) visible++;
                         if (a.a == 0 && b.a == 255) added++;
                         if (b.a < a.a) lost++;
                         if (a.a != b.a) alpha++;
                         // The importer can dilate RGB into fully transparent texels.
-                        if (a.a > 0 && (a.r != b.r || a.g != b.g || a.b != b.b)) color++;
+                        if (a.a > 0 && (a.r != b.r || a.g != b.g || a.b != b.b))
+                        {
+                            color++;
+                            if (!bat) continue;
+                            if (x>28 || b.r+b.g+b.b<=a.r+a.g+a.b || (rank==2 ? b.b<=b.r : b.r<=b.b))
+                                Assert.Fail($"{label} changed a face pixel or lost the wing highlight at ({x},{y})");
+                        }
                     }
                     report.AppendLine($"{key},{frame},{visible},{added},{lost},{alpha},{color}");
-                    if (visible == 0 || lost != 0 || (rank < 5 ? alpha != 0 || color != 0 : added == 0))
+                    // Detect stale v4 equipment on existing imports, including weapons that
+                    // only covered opaque body pixels. A bat's seam fits in 12–52 texels.
+                    if (visible == 0 || alpha != 0 || (bat ? color is <12 or >52 : color!=0))
                         errors.Add($"{label}: source={visible}, added={added}, lost={lost}, alpha={alpha}, rgb={color}");
                     if (rank < 5) { lower++; continue; }
                     upper++;
@@ -93,7 +100,7 @@ namespace PokerDungeon.Tests.PlayMode
                     int column = clan % 2 * 6 + (mode == 0 ? frame : frame == 0 ? 4 : 5);
                     int row = clan / 2 * 5 + rank - 5;
                     original.Place(before, sheet.width, frame, column, row);
-                    equipped.Place(after, sheet.width, frame, column, row);
+                    imported.Place(after, sheet.width, frame, column, row);
                 }
                 if (rank == 9) yield return null;
             }
@@ -104,7 +111,7 @@ namespace PokerDungeon.Tests.PlayMode
             first[0].Save(prefix + "Units.png");
             first[1].Save(prefix + "Idle.png");
             original.Save(prefix + "Original.png");
-            equipped.Save(prefix + "Equipped.png");
+            imported.Save(prefix + "Imported.png");
             File.WriteAllText(prefix + "Frames.csv", report.ToString());
             TestContext.WriteLine($"Rank art: {lower} lower and {upper} upper frames. Reports at {prefix}*");
             Assert.That(lower + upper, Is.EqualTo(404));

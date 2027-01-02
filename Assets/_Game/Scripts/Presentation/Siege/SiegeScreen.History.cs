@@ -241,6 +241,7 @@ namespace PokerDungeon.Presentation.Siege
             for (int j=0;j<xs.Length;j++)
                 Label(panel,heads[j],xs[j],278,journey ? 145 : 179,45,24,j==sortedColumn ? Gold : "#DCC7AA");
             var order=_byTank ? _tankOrder : _attackOrder;
+            int leading=order.Length==0 ? 0 : _byTank ? order[0].Taken+order[0].Blocked : order[0].Dealt;
             for (int row=0;row<ReportRows;row++)
             {
                 int index=_fighterPage*ReportRows+row;
@@ -249,14 +250,18 @@ namespace PokerDungeon.Presentation.Siege
                 var strip=Pic(panel,null,774,335+row*58,1428,56,row%2==0 ? "#382944" : "#30233B");
                 strip.name="FighterRow";
                 Pic(strip,"Units/"+f.Key,43,28,53,53,"#FFFFFF",0);
-                Pic(strip,null,xs[sortedColumn]-60,28,journey ? 153 : 170,56,"#AA773035");
+                bool leader=leading>0 && (_byTank ? f.Taken+f.Blocked : f.Dealt)==leading;
+                Pic(strip,null,xs[sortedColumn]-60,28,journey ? 153 : 170,56,leader ? "#AD743D70" : "#AA773020");
                 Label(strip,UnitName(f.Key),journey ? 187 : 232,28,journey ? 225 : 325,51,24,GradeColors[UnitGrade(f.Key)]);
                 int[] values={f.Wave,f.Dealt,f.Taken,f.Blocked,f.Taken+f.Blocked,f.Kills,f.BestSurvival};
                 for (int j=1;j<xs.Length;j++)
                 {
                     string value=values[j-1].ToString("N0");
                     if (journey && (j==1 || j==7)) value+="라운드";
-                    Label(strip,value,xs[j]-60,28,journey ? 147 : 167,51,25,j==sortedColumn ? Gold : White);
+                    bool best=leader && j==sortedColumn;
+                    string tint=best ? Gold : values[j-1]==0 ? "#ADA1BB" : White;
+                    var number=Label(strip,value,xs[j]-60,28,journey ? 147 : 167,51,25,tint,best);
+                    if (best) number.name="LeadingScore";
                 }
             }
             Pic(panel,null,274,659,2,44,ArchiveBrass);

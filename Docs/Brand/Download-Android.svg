@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="324" height="76" viewBox="0 0 324 76" role="img" aria-labelledby="title">
+  <title id="title">Android v37 APK 다운로드</title>
+  <g shape-rendering="crispEdges">
+    <path fill="#171227" d="M8 0H316V4H320V8H324V68H320V72H316V76H8V72H4V68H0V8H4V4H8Z"/>
+    <path fill="#a34b32" d="M8 4H316V8H320V64H316V72H8V68H4V8H8Z"/>
+    <path fill="#da763e" d="M8 4H316V8H320V60H316V68H8V64H4V8H8Z"/>
+    <path fill="#fff1c0" d="M8 4H316V8H320V56H316V62H8V58H4V8H8Z"/>
+    <path fill="#ffb759" d="M8 11H316V62H8Z"/>
+    <path fill="#ffe299" d="M8 10H316V31H8ZM8 31H67V62H8Z"/>
+    <path fill="#da763e" d="M67 11h3v51h-3Z"/>
+    <path fill="#fff1c0" d="M70 11h2v50h-2Z M296 15h4v5h5v4h-5v5h-4v-5h-5v-4h5Z"/>
+    <path fill="#291b35" fill-rule="evenodd" d="M27 16h20v3h4v37h-4v3H27v-3h-4V19h4ZM28 22v28h18V22Z M34 53h6v2h-6Z M35 27h4v9h5v3h-3v3h-2v3h-4v-3h-2v-3h-3v-3h5Z"/>
+  </g>
+  <g text-anchor="middle" fill="#231933" font-family="Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" font-weight="bold">
+    <text x="191" y="34" font-size="21">Android 다운로드</text>
+    <text x="191" y="54" font-size="13" letter-spacing="1.6">APK　 ARM64　 v37</text>
+  </g>
+</svg>

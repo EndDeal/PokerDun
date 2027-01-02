@@ -27,3 +27,25 @@ sysinfo.txt
 crashlytics-build.properties
 .DS_Store
 Thumbs.db
+
+# Licensed inputs and locally packed graphics for Siege
+/Assets/_Game/ArtSource/
+/Assets/_Game/ArtSource.meta
+/Assets/_Game/Resources/SiegeArt/*
+# Original game icons only. Keep licensed sheets and all other packed art local.
+!/Assets/_Game/Resources/SiegeArt/Relics/
+/Assets/_Game/Resources/SiegeArt/Relics/*
+!/Assets/_Game/Resources/SiegeArt/Relics/5[6-9].png
+!/Assets/_Game/Resources/SiegeArt/Relics/5[6-9].png.meta
+!/Assets/_Game/Resources/SiegeArt/PotionRage.png
+!/Assets/_Game/Resources/SiegeArt/PotionRage.png.meta
+!/Assets/_Game/Resources/SiegeArt/PotionRegen.png
+!/Assets/_Game/Resources/SiegeArt/PotionRegen.png.meta
+!/Assets/_Game/Resources/SiegeArt/Relics.meta
+!/Assets/_Game/Resources/SiegeArt/TornCard.png
+!/Assets/_Game/Resources/SiegeArt/TornCard.png.meta
+# The game ships with its soundtrack. Keep the separate audio files local.
+/Assets/_Game/Resources/SiegeAudio/
+/Assets/_Game/Resources/SiegeAudio.meta
+/Docs/Brand/output/
+/.codex-attachments/

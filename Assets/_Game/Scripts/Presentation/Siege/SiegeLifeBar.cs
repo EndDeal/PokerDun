@@ -9,6 +9,7 @@ namespace PokerDungeon.Presentation.Siege
     {
         private float _health, _trail, _from, _hitAt;
         private float _healUntil;
+        internal bool Healing(float now) => now<_healUntil;
 
         internal void ShowHeal(float now)
         {

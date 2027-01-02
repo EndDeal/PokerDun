@@ -179,7 +179,9 @@ namespace PokerDungeon.Tests.PlayMode
                     continue;
                 }
                 Assert.That(Amount(button, "ManaCost"), Is.EqualTo(price.ToString()), name);
-                Assert.That(Texts(buy), Has.Member(available ? "구매" : "부족"), name);
+                Assert.That(Texts(buy), Is.EquivalentTo(available ? new[]{price.ToString()} :
+                    new[]{"부족",price.ToString()}), name);
+                Assert.That(labels.Count(text=>text==price.ToString()),Is.EqualTo(1),name);
                 if (sale) Assert.That(labels, Has.Member("25"), name);
             }
         }

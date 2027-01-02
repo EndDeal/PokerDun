@@ -115,9 +115,15 @@ namespace PokerDungeon.Tests.PlayMode
             for (int i=0;i<record.Visits.Length;i++)
             {
                 var visit=record.Visits[i];
-                var lines=Find("JourneyVisit"+i).GetComponentsInChildren<TMP_Text>().Select(x=>x.text).ToArray();
+                var lines=Find("JourneyVisit"+i).GetComponentsInChildren<TMP_Text>().Select(x=>
+                {
+                    x.ForceMeshUpdate();
+                    return x.GetParsedText();
+                }).ToArray();
                 string option=visit.Id==2 ? "왼쪽 카드 뽑기" : visit.Option;
-                Assert.That(lines,Is.EqualTo(new[]{visit.Wave+"라운드",visit.Title,option,visit.Result.Replace('\n',' ')}));
+                string[] expected=visit.Passed ? new[]{visit.Wave+"라운드",visit.Title,"지나침"} :
+                    new[]{visit.Wave+"라운드",visit.Title,option,visit.Positive ? "성공" : "실패",visit.Result.Replace('\n',' ')};
+                Assert.That(lines,Is.EqualTo(expected));
             }
             for (int i=0;i<record.SynergyTiers.Length;i++)
                 if (record.SynergyTiers[i]>0)
@@ -168,10 +174,15 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
         }
 
-        private void Capture(string name,string panel)
+        private void Capture(string name,string panel) =>
+            CapturePanel(_screen,_canvas,Find(panel),"VeteranReport-"+name);
+
+        internal static void CapturePanel(SiegeScreen screen,Canvas canvas,RectTransform panel,string name)
         {
+            void Fit(string method,params object[] args) =>
+                typeof(SiegeScreen).GetMethod(method,Private).Invoke(screen,args);
             Canvas.ForceUpdateCanvases();
-            foreach (var label in Find(panel).GetComponentsInChildren<TMP_Text>())
+            foreach (var label in panel.GetComponentsInChildren<TMP_Text>())
             {
                 label.ForceMeshUpdate();
                 Assert.That(label.isTextTruncated || label.isTextOverflowing,Is.False,name+" "+label.name+" "+label.text);
@@ -182,9 +193,9 @@ namespace PokerDungeon.Tests.PlayMode
             camera.enabled=false;
             var target=RenderTexture.GetTemporary(w,h,24);
             var previous=RenderTexture.active;
-            var mode=_canvas.renderMode;
-            var oldCamera=_canvas.worldCamera;
-            float distance=_canvas.planeDistance;
+            var mode=canvas.renderMode;
+            var oldCamera=canvas.worldCamera;
+            float distance=canvas.planeDistance;
             Texture2D frame=null;
             try
             {
@@ -194,10 +205,10 @@ namespace PokerDungeon.Tests.PlayMode
                 camera.clearFlags=CameraClearFlags.SolidColor;
                 camera.backgroundColor=Color.black;
                 camera.targetTexture=target;
-                _canvas.renderMode=RenderMode.ScreenSpaceCamera;
-                _canvas.worldCamera=camera;
-                _canvas.planeDistance=1;
-                Call("FitViewport",new Rect(0,0,w,h),new Vector2(w,h));
+                canvas.renderMode=RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera=camera;
+                canvas.planeDistance=1;
+                Fit("FitViewport",new Rect(0,0,w,h),new Vector2(w,h));
                 Canvas.ForceUpdateCanvases();
                 camera.Render();
                 RenderTexture.active=target;
@@ -205,19 +216,19 @@ namespace PokerDungeon.Tests.PlayMode
                 frame.ReadPixels(new Rect(0,0,w,h),0,0);
                 frame.Apply();
                 File.WriteAllBytes(Path.Combine(UnityEngine.Application.dataPath,"../Logs",
-                    (Touch ? "TouchVeteranReport-" : "VeteranReport-")+name+".png"),frame.EncodeToPNG());
+                    (Touch ? "Touch" : "")+name+".png"),frame.EncodeToPNG());
             }
             finally
             {
                 camera.targetTexture=null;
-                _canvas.renderMode=mode;
-                _canvas.worldCamera=oldCamera;
-                _canvas.planeDistance=distance;
+                canvas.renderMode=mode;
+                canvas.worldCamera=oldCamera;
+                canvas.planeDistance=distance;
                 RenderTexture.active=previous;
                 if (frame) Object.Destroy(frame);
                 Object.Destroy(camera.gameObject);
                 RenderTexture.ReleaseTemporary(target);
-                Call("Fit");
+                Fit("Fit");
                 Canvas.ForceUpdateCanvases();
             }
         }

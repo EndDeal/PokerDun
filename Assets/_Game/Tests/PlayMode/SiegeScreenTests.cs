@@ -270,7 +270,7 @@ namespace PokerDungeon.Tests.PlayMode
             yield return null;
             yield return UntilReady(HandResultAction);
             AssertText("투페어");
-            var cards = Faces();
+            var cards = SummoningFaces();
             Assert.That(cards.Length, Is.EqualTo(5));
             Assert.That(cards[2], Is.EqualTo(single));
             Assert.That(cards.Distinct().Count(), Is.EqualTo(5));
@@ -289,6 +289,8 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(Ready("Card" + i), Is.False, $"Card{i} already revealed");
 
             yield return CheckArrival(run, army, initial, started);
+            Assert.That(Faces(), Is.EqualTo(cards), "Preparation must restore the same five faces.");
+            if (!TouchLayout) Assert.That(VisibleText(), Does.Contain("여러 아군 선택"));
             Assert.That(VisibleLabel("FirstHint"), Does.Contain("강화"));
             var beast = FindButton("♥ 야수") as SiegeButton;
             Assert.That(beast, Is.Not.Null);
@@ -1367,7 +1369,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(run.Units.Select(u=>u.Id),Is.EqualTo(expected.Units.Select(u=>u.Id)));
                 Assert.That(run.Mana,Is.EqualTo(expected.Mana));
                 Assert.That(run.Relics,Is.EqualTo(expected.Relics));
-                Assert.That(Faces().Length,Is.EqualTo(5));
+                Assert.That(SummoningFaces().Length,Is.EqualTo(5));
                 yield return null;
             }
             finally { strips.Remove(gate); }
@@ -1446,7 +1448,7 @@ namespace PokerDungeon.Tests.PlayMode
                     CheckState();
                     Assert.That(run.Cards,Is.EqualTo(expected.Cards));
                     Assert.That(run.Summons,Is.EqualTo(expected.Summons));
-                    Assert.That(Faces().Length,Is.EqualTo(5));
+                    Assert.That(SummoningFaces().Length,Is.EqualTo(5));
                 }
                 finally
                 {
@@ -1489,7 +1491,8 @@ namespace PokerDungeon.Tests.PlayMode
                 else Click("한 번에 공개");
                 Assert.That(run.Rank,Is.EqualTo(expected),ranks[r]);
                 Assert.That(run.SummonCards,Is.EquivalentTo(sources[r].Select(i=>cards[i-'0'])),ranks[r]);
-                AssertCardMarks(_canvas.transform.Find("SafeArea/Controls"),"Face",used[r],sources[r]);
+                var displayed=SummoningFaces();
+                Assert.That(displayed.Length,Is.EqualTo(5));
                 AssertCardMarks(_canvas.transform.Find("SafeArea/Arrival"),"ResultCard",used[r],sources[r]);
                 yield return null;
                 if(r==4)
@@ -1497,6 +1500,9 @@ namespace PokerDungeon.Tests.PlayMode
                     yield return new WaitForSecondsRealtime(.95f);
                     Capture("StraightFive",HandResultAction,"족보");
                 }
+                if(!TouchLayout) typeof(SiegeScreen).GetMethod("DismissResult",flags).Invoke(screen,null);
+                AssertCardMarks(_canvas.transform.Find("SafeArea/Controls"),"Face",used[r],sources[r]);
+                Assert.That(Faces(),Is.EqualTo(displayed),ranks[r]);
             }
             Click("족보");
             for(int r=0;r<10;r++) AssertCardMarks(FindButton("Rank"+r),"Example",used[r],sources[r]);
@@ -3700,9 +3706,23 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(services,Is.EqualTo(5),scene+" upgrade and heal faces");
         }
 
-        private string[] Faces()
+        private string[] SummoningFaces()
         {
-            return _canvas.GetComponentsInChildren<Image>().Where(img => img.name == "Face").Select(img =>
+            // The central result owns the hand on desktop until the presentation ends.
+            var result = Faces("ResultCard");
+            var small = Faces();
+            if (TouchLayout) Assert.That(small, Is.EqualTo(result));
+            else
+            {
+                Assert.That(small, Is.Empty, "No second hand below the result.");
+                Assert.That(VisibleText(), Does.Not.Contain("여러 아군 선택"));
+            }
+            return result;
+        }
+
+        private string[] Faces(string faceName = "Face")
+        {
+            return _canvas.GetComponentsInChildren<Image>().Where(img => img.name == faceName).Select(img =>
             {
                 Assert.That(img.sprite, Is.Not.Null);
                 var labels = img.GetComponentsInChildren<TMP_Text>();

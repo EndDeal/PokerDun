@@ -668,7 +668,7 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (defeat!=null)
             {
-                Label(p,ReviewAdvice(defeat),710,awards ? 697 : 650,1294,46,26,"#FFDAA3").name="DefeatAdvice";
+                Label(p,DefeatSummary(defeat),710,awards ? 697 : 650,1294,46,26,"#FFDAA3").name="DefeatAdvice";
             }
             int y=height-85;
             ButtonAt(p,"다시 도전",_desktop ? 258 : 384,y,338,100,OpenDifficulty);

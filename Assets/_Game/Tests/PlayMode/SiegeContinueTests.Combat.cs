@@ -17,6 +17,30 @@ namespace PokerDungeon.Tests.PlayMode
             return row.Find(value).GetComponent<TMP_Text>();
         }
 
+        [TestCase(10)]
+        [TestCase(15)]
+        public void V32ResumingAfterAnOpeningStrikeDoesNotReplayItsSound(int wave)
+        {
+            BindCampaign(ToDeployment(wave));
+            Call("BeginBattle");
+            Run.Tick(.1f);
+            int state=Run.VolleyActive ? Run.VolleyState : Run.EliteStrikeState;
+            Assert.That(state, Is.EqualTo(1));
+            Set("_sound",true);
+            Call("LateUpdate");
+            string timer=wave==10 ? "_duckUntil" : "_nextCombatSound";
+            Assert.That(Get<float>(timer),Is.Positive,"New battle still announces its opening");
+            SaveTitle();
+            Tap("이어하기");
+            Assert.That(Get<bool>("_paused"),Is.True);
+            Call("LateUpdate");
+            Assert.That(Get<int>("_heardEliteStrike"),Is.EqualTo(state));
+            Assert.That(Get<float>(timer),Is.Zero,"Restored opening must stay silent");
+            Call("TogglePause");
+            Call("LateUpdate");
+            Assert.That(Get<float>(timer),Is.Zero,"First live frame must not repeat the opening either");
+        }
+
         [Test]
         public void V29ContributionCountsActualDamageAndRestoresPausedBattle()
         {

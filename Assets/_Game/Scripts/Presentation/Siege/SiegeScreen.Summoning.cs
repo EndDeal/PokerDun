@@ -38,6 +38,25 @@ namespace PokerDungeon.Presentation.Siege
         private CanvasGroup _captionFade, _rosterFade, _sealFade, _floorFade;
         private float _featuredSize, _arrivalStart, _summonAt;
         private RectTransform _battleKeycap;
+        private RectTransform _suspendedGroupHelp;
+
+        private void ShowPreparationHand(bool visible)
+        {
+            for (int i=0;i<_playedCards.Length;i++)
+                if (_playedCards[i]) _playedCards[i].gameObject.SetActive(visible);
+            if (_summaryFade) _summaryFade.gameObject.SetActive(visible);
+            if (!visible)
+            {
+                _suspendedGroupHelp=_groupHelp && _groupHelp.transform.parent.gameObject.activeSelf
+                    ? (RectTransform)_groupHelp.transform.parent : null;
+                if (_suspendedGroupHelp) _suspendedGroupHelp.gameObject.SetActive(false);
+            }
+            else if (_suspendedGroupHelp)
+            {
+                _suspendedGroupHelp.gameObject.SetActive(true);
+                _suspendedGroupHelp=null;
+            }
+        }
 
         private void BeginSummon(int firstNew)
         {
@@ -51,7 +70,11 @@ namespace PokerDungeon.Presentation.Siege
                 _touchSkip.sizeDelta=_touchFight.sizeDelta;
                 _touchFight.gameObject.SetActive(false);
             }
-            else ShowBattleKey(false);
+            else
+            {
+                ShowBattleKey(false);
+                ShowPreparationHand(false);
+            }
             _summaryFade.alpha=0;
             _summaryFade.blocksRaycasts=false;
             _lastBeat=-1;
@@ -373,7 +396,11 @@ namespace PokerDungeon.Presentation.Siege
 
         private void RestoreBattleAction()
         {
-            if (_desktop) ShowBattleKey(true);
+            if (_desktop)
+            {
+                ShowBattleKey(true);
+                ShowPreparationHand(true);
+            }
             if (!_touchSkip || !_touchFight) return;
             _touchSkip.gameObject.SetActive(false);
             _touchSkip=null;

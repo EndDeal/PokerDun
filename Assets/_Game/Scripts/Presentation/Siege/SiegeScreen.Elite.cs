@@ -191,11 +191,12 @@ namespace PokerDungeon.Presentation.Siege
             if (preview)
             {
                 _eliteNotice=notice;
-                _eliteRisk=Label(plate,"",155,26,300,47,24,Gold);
+                _eliteRisk=Label(plate,"",145,26,280,47,24,Gold);
                 _eliteRisk.name="EliteRisk";
                 Pic(plate,null,310,26,2,29,"#905F63");
                 _eliteDamageHint=Label(plate,"",545,26,458,47,22);
                 _eliteDamageHint.name="EliteDamageHint";
+                CreateRiskControls();
                 _eliteShielded=null;
             }
             else
@@ -289,7 +290,7 @@ namespace PokerDungeon.Presentation.Siege
         private int _deployedRisk;
 
         private bool Threatened(SiegeUnit unit) => Practice
-            ? InPracticeBand(unit.Y) : _run.InOpeningAttack(unit.X,unit.Y);
+            ? InPracticeBand(unit.Y) : _run.ThreatensAlly(unit);
 
         private void ShowRiskOutlines(bool show,bool formationChanged)
         {
@@ -349,6 +350,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ResetEliteFloor()
         {
+            if (_riskControls) _riskControls.gameObject.SetActive(false);
             if (_showRisk) ShowRiskOutlines(false,false);
             if (_practiceWarning) _practiceWarning.gameObject.SetActive(false);
             _practiceAlly=null;
@@ -380,6 +382,8 @@ namespace PokerDungeon.Presentation.Siege
                 _eliteWarning.gameObject.SetActive(preview);
             if (_eliteNotice && _eliteNotice.gameObject.activeSelf!=preview)
                 _eliteNotice.gameObject.SetActive(preview);
+            if (_riskControls && _riskControls.gameObject.activeSelf!=(preview && _deployedRisk>0))
+                _riskControls.gameObject.SetActive(preview && _deployedRisk>0);
             if (preview) EliteSpeech(pattern,formationChanged);
 
             int state=pattern!=0 && _run.Phase=="battle"

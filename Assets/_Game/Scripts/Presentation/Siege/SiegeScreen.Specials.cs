@@ -15,6 +15,8 @@ namespace PokerDungeon.Presentation.Siege
         private int _specialWave;
         private RectTransform _specialAfter, _specialCursor;
         private int _forecastChoice;
+        // -1 is a valid whetstone choice, so keep "no selection" separate.
+        private int? _pendingSpecialChoice;
 
         private static string SpecialName(SiegePotion item) => item switch
         {
@@ -68,6 +70,7 @@ namespace PokerDungeon.Presentation.Siege
         {
             _specialSlot = _specialTarget = _jokerSuit = -1;
             _specialRun = null;
+            _pendingSpecialChoice = null;
         }
 
         private bool CancelSpecialSelection()
@@ -80,7 +83,14 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ConfirmSpecialSummon()
         {
-            if (!EditingHand || _specialSlot >= 0 || (Practice && _run.SpecialUsed != SiegePotion.Stone)) return;
+            if (!EditingHand || (Practice && _run.SpecialUsed != SiegePotion.Stone)) return;
+            if (_specialSlot >= 0)
+            {
+                // Work on the original deal until the player commits. Only the completed
+                // summon is checkpointed, never a tentative choice or a half-spent slot.
+                if (_specialRun != _run || _specialWave != _run.Wave || !_pendingSpecialChoice.HasValue ||
+                    !_run.UseSpecial(_specialSlot, _specialTarget, _pendingSpecialChoice.Value)) return;
+            }
             ResetSpecialSelection();
             FinishSpecialReveal();
         }
@@ -100,6 +110,14 @@ namespace PokerDungeon.Presentation.Siege
         private void ApplySpecial(int choice)
         {
             if (!EditingHand || _specialRun != _run || _specialWave != _run.Wave || _specialTarget < 0) return;
+            if (!Practice)
+            {
+                if (!_run.CanUseSpecial(_specialSlot, _specialTarget, choice) || _pendingSpecialChoice == choice) return;
+                _pendingSpecialChoice = choice;
+                RefreshHand();
+                return;
+            }
+            // The guided lesson flips the 9 before asking the player to summon.
             if (!_run.UseSpecial(_specialSlot, _specialTarget, choice)) return;
             ResetSpecialSelection();
             SaveProgress();
@@ -145,6 +163,12 @@ namespace PokerDungeon.Presentation.Siege
             // Leave the rank clear of the centre jewel and its horizontal rule.
             Pic(panel, null, 660, 59, 410, 24, "#211833");
             int rank = _run.Rank;
+            if (_pendingSpecialChoice.HasValue &&
+                !_run.TryPreviewSummons(_specialSlot, _specialTarget, _pendingSpecialChoice.Value, out rank, out _))
+            {
+                ResetSpecialSelection();
+                rank = _run.Rank;
+            }
             Label(_table, Ranks[rank], 800, 218, 650, 58, 38, RankColor(rank), true);
             Label(_table, "5 / 5", 1341, 218, 135, 55, 25, Lilac);
             var item = _specialSlot < 0 ? SiegePotion.None : _run.PotionAt(_specialSlot);
@@ -182,24 +206,31 @@ namespace PokerDungeon.Presentation.Siege
             else
             {
                 if (comparing)
-                    instruction = SpecialName(item) + (_desktop ? "    마우스를 올리면 비교 · 클릭하면 사용" :
-                        "    길게 누르면 비교 · 탭하면 사용");
+                    instruction = _pendingSpecialChoice.HasValue ? SpecialName(item) :
+                        item switch
+                        {
+                            SiegePotion.Glove => "자리를 바꿀 두 번째 카드를 고르세요",
+                            SiegePotion.Copy => "숫자를 가져올 카드를 고르세요",
+                            SiegePotion.Joker => "원하는 숫자를 고르세요",
+                            SiegePotion.Oracle => "마지막 카드로 쓸 한 장을 고르세요",
+                            _ => SpecialName(item)
+                        };
                 Label(_table, instruction, 800, 532, 1190, 58, 29, Gold, true).name = "SpecialStatus";
             }
 
             if (!Practice)
             {
                 if (selecting)
-                    ButtonAt(tray, "선택 취소", 229, 816, 278, 98, () => CancelSpecialSelection());
+                    ButtonAt(tray, "선택 취소", comparing ? 150 : 229, 816, comparing ? 236 : 278, 98, () => CancelSpecialSelection());
                 else ButtonAt(tray, "족보", 229, 816, 232, 98, ShowGuide, true, Gold, 27);
-                if (comparing) return;
+                if (comparing && !_pendingSpecialChoice.HasValue) return;
             }
             if (Practice && !ready)
             {
                 SpecialLesson(tray, aim, false);
                 return;
             }
-            bool confirm = !selecting;
+            bool confirm = !selecting || _pendingSpecialChoice.HasValue;
             var submit = _desktop
                 ? ButtonAt(tray, "소환 확정", 1432, 825, 263, 101, ConfirmSpecialSummon, confirm, White, 28)
                 : TouchAction("소환 확정", ConfirmSpecialSummon, confirm);
@@ -224,6 +255,14 @@ namespace PokerDungeon.Presentation.Siege
             string result = choosingOther ? _run.SpecialPreview(_specialSlot, _specialTarget, index) : null;
             bool valid = targeting ? SpecialTargetValid(item, index) : result != null;
             string card = _run.Cards[index];
+            bool changed = false;
+            if (_pendingSpecialChoice.HasValue)
+            {
+                int choice = _pendingSpecialChoice.Value;
+                if (selected) card = _run.SpecialPreview(_specialSlot, _specialTarget, choice);
+                else if (item == SiegePotion.Glove && index == choice) card = _run.Cards[_specialTarget];
+                changed = card != _run.Cards[index];
+            }
             int clan = Suits.IndexOf(card[1]);
             bool mark = Highlight(card);
             int y = selected ? 350 : 361;
@@ -249,7 +288,9 @@ namespace PokerDungeon.Presentation.Siege
             string ink = clan is 0 or 2 ? "#A72746" : "#21172E";
             Label(face, card[0] == 'T' ? "10" : card[0].ToString(), 74, 56, 128, 80, 56, ink);
             Label(face, Symbols[clan].ToString(), 74, 144, 127, 87, 67, ink);
-            if (result != null)
+            if (changed)
+                Label(_table, SpecialFace(_run.Cards[index]) + " → " + SpecialFace(card), x, 485, 179, 39, 23, "#86F1CD").name = "PendingFace";
+            else if (result != null)
                 Label(_table, SpecialFace(result), x, 487, 168, 38, 24, Gold).name = "SpecialPreview";
             else if (selected) Label(_table, "선택", x, 484, 154, 37, 23, "#86F1CD");
             else if (_specialSlot < 0)
@@ -285,10 +326,9 @@ namespace PokerDungeon.Presentation.Siege
         {
             if (_specialTarget < 0 || item is SiegePotion.Glove or SiegePotion.Copy)
             {
-                string prompt = _specialTarget < 0 ? "바꿀 카드를 고르세요." :
-                    item == SiegePotion.Glove ? "두 번째 카드를 고르세요." :
-                    "숫자를 복사할 카드를 고르세요.";
-                if (!Practice) Label(_table, prompt, 800, 629, 1150, 81, 30);
+                if (!Practice && _specialTarget < 0) Label(_table, "바꿀 카드를 고르세요", 800, 629, 1150, 81, 30);
+                else if (!Practice && _pendingSpecialChoice.HasValue)
+                    Label(_table, "다른 카드를 골라 바꿀 수 있어요", 800, 629, 1130, 62, 26, Lilac);
                 return;
             }
             if (item == SiegePotion.Joker)
@@ -349,34 +389,45 @@ namespace PokerDungeon.Presentation.Siege
 
         private void DrawSpecialComparison(RectTransform tray)
         {
-            var row = Pic(tray, null, 966, 815, 1152, 140, "#161026F8");
+            var row = Pic(tray, null, 775, 815, 984, 146, "#161026F8");
             row.name = "SpecialComparison";
-            var before = Node(row, "Before", 278, 70, 540, 136);
+            var before = Node(row, "Before", 235, 73, 460, 142);
             DrawSummonPlan(before, "현재", _run.Rank, _run.Summons, Lilac);
-            Label(row, "→", 576, 70, 52, 64, 39, Gold);
-            _specialAfter = Node(row, "After", 874, 70, 540, 136);
+            Label(row, "→", 492, 73, 48, 64, 37, Gold);
+            _specialAfter = Node(row, "After", 749, 73, 460, 142);
         }
 
         private void DrawSummonPlan(RectTransform side, string caption, int rank, IReadOnlyList<string> plan, string tint)
         {
-            Label(side, caption + "    " + Ranks[rank], 270, 25, 536, 47, 27, tint, true).name = "ForecastRank";
+            Label(side, caption + "   " + Ranks[rank], 230, 24, 456, 46, 26, tint, true).name = "ForecastRank";
             // Up to two hand summons plus four distinct bonus monsters. Group copies in first-spawn order.
             var groups = new Dictionary<string, int>();
             foreach (var unit in plan)
                 groups[unit] = groups.TryGetValue(unit, out int count) ? count + 1 : 1;
             bool dense = groups.Count > 2;
             int columns = groups.Count > 4 ? 3 : Mathf.Min(2, groups.Count);
-            int width = 540 / columns, icon = dense ? 42 : 69;
+            int width = 460 / columns, icon = dense ? 37 : 57;
             int index = 0;
             foreach (var group in groups)
             {
                 float x = (index % columns + .5f) * width;
-                float y = dense ? 66 + 44 * (index / columns) : 87;
-                int offset = columns == 1 ? 120 : width / 2 - icon / 2 - 3;
+                float y = dense ? 69 + 46 * (index / columns) : 91;
+                int offset = columns == 1 ? 134 : width / 2 - icon / 2 - 3;
                 Pic(side, "Units/" + group.Key, x - offset, y, icon, icon, White, 0).name = "ForecastIcon";
                 string title = UnitName(group.Key) + (group.Value > 1 ? " ×" + group.Value : "");
-                Label(side, title, x + icon / 2, y, width - icon - 4, dense ? 43 : 68,
-                    columns == 3 ? 19 : dense ? 22 : 25, White).name = "ForecastUnit";
+                int clan = Suits.IndexOf(group.Key[0]);
+                float textWidth = columns == 1 ? 253 : width - icon - 5;
+                string level = clan >= 0 ? Symbols[clan] + " " + Tribes[clan] + "  Lv." + _run.Levels[clan] : "";
+                if (!dense)
+                {
+                    Label(side, title, x + icon / 2, y - 19, textWidth, 40, 25, White).name = "ForecastUnit";
+                    if (clan >= 0) Label(side, level, x + icon / 2, y + 19, textWidth, 38, 22, Tints[clan]).name = "ForecastLevel";
+                }
+                else
+                {
+                    Label(side, title, x + icon / 2, y - 10, textWidth, 24, columns == 3 ? 18 : 20, White).name = "ForecastUnit";
+                    if (clan >= 0) Label(side, level, x + icon / 2, y + 11, textWidth, 21, 17, Tints[clan]).name = "ForecastLevel";
+                }
                 index++;
             }
         }
@@ -384,14 +435,16 @@ namespace PokerDungeon.Presentation.Siege
         private void BindSpecialForecast(RectTransform pick, int choice, string value)
         {
             var button = pick.GetComponent<SiegeButton>();
-            // SiegeButton suppresses a long press on release. A short tap still commits in one action.
+            // Hover can inspect candidates until one is pinned. From then on the highlighted
+            // result must always match the confirmation button, even with a second pointer.
             button.InspectOnHold = !_desktop;
             button.Hover = entered => { if (entered && EditingHand) ShowChoice(); };
-            if (!_specialCursor) ShowChoice();
+            if (_pendingSpecialChoice.HasValue ? _pendingSpecialChoice.Value == choice : !_specialCursor) ShowChoice();
 
             void ShowChoice()
             {
-                if (!_specialAfter || (_specialCursor && choice == _forecastChoice)) return;
+                if (!_specialAfter || (_pendingSpecialChoice.HasValue && _pendingSpecialChoice.Value != choice) ||
+                    (_specialCursor && choice == _forecastChoice)) return;
                 if (!_run.TryPreviewSummons(_specialSlot, _specialTarget, choice, out int rank, out var plan)) return;
                 _forecastChoice = choice;
                 if (!_specialCursor)
@@ -401,7 +454,8 @@ namespace PokerDungeon.Presentation.Siege
                 _specialCursor.sizeDelta = new Vector2(pick.sizeDelta.x - 24, 6);
                 _specialCursor.anchoredPosition = Vector2.down * (pick.sizeDelta.y / 2 - 10);
                 Clear(_specialAfter);
-                string change = SpecialFace(_run.Cards[_specialTarget]) + " → " + SpecialFace(value);
+                string change = _pendingSpecialChoice.HasValue ? "변경 후" :
+                    SpecialFace(_run.Cards[_specialTarget]) + " → " + SpecialFace(value);
                 DrawSummonPlan(_specialAfter, change, rank, plan, "#81F3C0");
             }
         }

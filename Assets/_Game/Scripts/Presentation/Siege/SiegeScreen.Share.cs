@@ -189,33 +189,27 @@ namespace PokerDungeon.Presentation.Siege
             result.outlineWidth=.18f;
             string wave=DifficultyName(record.Difficulty)+"     "+record.Wave+"라운드";
             Label(card,wave,640,269,668,68,42,White,true);
-            var band=Pic(card,"Panel",640,447,1172,236,"#FFFFFFF5");
-            Pic(band,null,586,118,2,160,ArchiveBrass);
-            ShareFighter(band,record.Mvp,0,true);
-            ShareFighter(band,record.LongestSurvivor,566,false);
-            string rank=record.BestHandRank>=0 && record.BestHandRank<Ranks.Length ?
-                Ranks[record.BestHandRank] : "기록 없음";
-            Label(card,"최고 족보",302,606,438,45,26,Gold);
-            Label(card,rank,302,653,460,65,35,White,true);
-            Label(card,"소환",703,606,245,45,26,Gold);
-            Label(card,$"{record.Fighters.Length}마리",703,653,245,65,35,White,true);
-            Label(card,"유물",1012,606,245,45,26,Gold);
-            Label(card,$"{record.Relics.Length}개",1012,653,245,65,35,White,true);
-        }
-
-        private void ShareFighter(RectTransform band, SiegeFighterRecord fighter, int left, bool mvp)
-        {
-            int center=left+(fighter==null ? 303 : 376);
-            Label(band,mvp ? "MVP" : "최장 생존",center,55,359,51,30,Gold,true);
-            if (fighter==null)
+            var winners=Winners(record);
+            if (winners.Count>0)
             {
-                Label(band,"기록 없음",center,139,400,70,33,Lilac);
-                return;
+                var band=Pic(card,"Panel",640,447,1172,244,"#FFFFFFF5");
+                var board=Node(band,"ShareHonors",586,122,1324,236);
+                board.localScale=Vector3.one*.84f;
+                DrawHonorees(board,winners,662,118,-1,false);
             }
-            Pic(band,"Units/"+fighter.Key,left+122,118,156,156,"#FFFFFF",0);
-            Label(band,UnitName(fighter.Key),center,115,366,65,38,GradeColors[UnitGrade(fighter.Key)],true);
-            string value=mvp ? $"기여도 {fighter.Contribution:N0}" : $"{fighter.BestSurvival}라운드 연속";
-            Label(band,value,center,175,370,58,30,White);
+            else Pic(card,"Panel",640,463,1024,202,"#FFFFFFF5");
+            int top=winners.Count>0 ? 606 : 437;
+            bool rank=record.BestHandRank>=0 && record.BestHandRank<Ranks.Length;
+            if (rank)
+            {
+                Label(card,"최고 족보",332,top,438,45,26,Gold);
+                Label(card,Ranks[record.BestHandRank],332,top+47,446,65,35,White,true);
+            }
+            int summons=rank ? 703 : 429, relics=rank ? 984 : 851;
+            Label(card,"소환",summons,top,245,45,26,Gold);
+            Label(card,$"{record.Fighters.Length}마리",summons,top+47,245,65,35,White,true);
+            Label(card,"유물",relics,top,245,45,26,Gold);
+            Label(card,$"{record.Relics.Length}개",relics,top+47,245,65,35,White,true);
         }
     }
 }

@@ -117,7 +117,8 @@ namespace PokerDungeon.Presentation.Siege
                 bool hint=MobileOffersEnabled && _coach && _run.Wave==5;
                 bool doubleLine=hint || modifier!=0;
                 string first=modifier==0 ? line : $"모든 물건 {Mathf.Abs(modifier)}% "+(modifier<0 ? "할인" : "할증");
-                Label(speech,first,178,doubleLine ? 34 : 52,322,doubleLine ? 38 : 56,23,Gold).name="MerchantSpeech";
+                Label(speech,first,178,doubleLine ? 34 : 52,322,doubleLine ? 38 : 56,23,
+                    modifier==0 ? White : modifier<0 ? "#9DF0CC" : "#FFBC99").name="MerchantSpeech";
                 if (hint) Label(speech,"7/7  "+MarketHint,178,70,322,34,20,White).name="MarketHint";
                 else if (modifier!=0) Label(speech,line,178,70,322,34,21,White).name="MerchantReply";
             }
@@ -134,14 +135,14 @@ namespace PokerDungeon.Presentation.Siege
                 // width of the lower sign is the tap target, including the mana chip.
                 var bottle=Pic(display,null,88+120*i,644,112,242,"#241934");
                 Click(bottle,StockNames[i],()=>BuyStock(slot),can);
-                var buy=CardAction(bottle,56,193,112,98,can);
+                var buy=StockPriceButton(bottle,can);
                 Tip(bottle,()=>PotionHint(kind),kind:TipKind.MarketPotion);
                 bottle.GetComponent<SiegeButton>().InspectOnHold=true;
                 Pic(bottle,null,56,2,112,4,PotionTint(kind)+"99");
                 bool special=SiegeRun.IsSpecial(kind);
                 string title=special ? SpecialShortName(kind) : PotionName(kind).Split(' ')[0];
                 Label(bottle,title,56,25,106,36,title.Length>3 ? 22 : 25,PotionTint(kind),true);
-                var image=Bottle(bottle,kind,56,sale ? 64 : 92,sale ? 46 : 80);
+                var image=Bottle(bottle,kind,56,sale ? 76 : 92,sale ? 60 : 80);
                 if (sold)
                 {
                     image.color=Ink("#A69BB980");
@@ -153,15 +154,14 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     if (sale)
                     {
-                        Label(bottle,$"-{_data.SalePercent}%",56,101,98,28,22,"#FFBC99",true);
-                        Label(bottle,visitPrice.ToString(),26,127,44,27,20,"#E4D8EB").name="BeforeSale";
-                        Label(bottle,"→",56,127,22,27,19,"#E4D8EB");
-                        Label(bottle,price.ToString(),86,127,44,27,20,Gold).name="AfterSale";
+                        var before=Label(bottle,visitPrice.ToString(),25,127,46,32,21,"#D2C3D8");
+                        before.name="BeforeSale";
+                        Pic(bottle,null,25,127,visitPrice>=100 ? 42 : 32,3,"#EF98AE").name="OldPriceStrike";
+                        Label(bottle,$"-{_data.SalePercent}%",80,127,60,32,22,"#FFBC99",true);
                     }
                     bool affordable=price<=_run.Mana;
-                    Label(buy,affordable ? "구매" : "부족",56,30,86,34,23,can ? "#401C23" : Lilac);
-                    Pic(buy,null,56,64,price>=100 ? 94 : 82,34,"#191129");
-                    ManaLabel(buy,price>=100 ? 56 : 64,64,price,true,affordable);
+                    if (!affordable) Label(buy,"부족",56,26,90,30,21,"#FFACA9");
+                    ManaLabel(buy,price>=100 ? 56 : 64,affordable ? 49 : 61,price,true,affordable);
                 }
                 if (Practice && can)
                 {
@@ -171,7 +171,24 @@ namespace PokerDungeon.Presentation.Siege
             }
             PotionInventory(display,166,813,72);
             Label(display,$"{_run.Potions}/{_data.PotionCapacity}",322,794,80,42,24,Lilac);
-            Label(display,"판매",322,831,80,37,21,_run.Potions>0 ? Gold : Lilac);
+            Label(display,"판매",322,831,80,37,21,_run.Potions>0 ? White : Lilac);
+        }
+
+        // Keep the full hit area (also the practice hand's target) around a compact price.
+        private RectTransform StockPriceButton(RectTransform bottle,bool can)
+        {
+            var button=bottle.GetComponent<SiegeButton>();
+            var area=Node(bottle,"CardAction",56,193,112,98);
+            button.ActionArea=area;
+            var face=Pic(area,"Button",56,49,110,can ? 68 : 88,can ? "#C6EFFF" : "#927F9F");
+            face.name=can ? "ActionFace" : "Unavailable";
+            if (can)
+            {
+                SiegeInlay.ActionFace(face,Ink("#23334F"),Ink("#6194A6"),Ink("#15162D"));
+                button.targetGraphic=face.GetComponentInChildren<SiegeInlay>(true);
+            }
+            else button.targetGraphic=face.GetComponent<Image>();
+            return area;
         }
 
         private void EnableSale(RectTransform cell,int slot,SiegePotion kind)

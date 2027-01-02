@@ -235,14 +235,17 @@ namespace PokerDungeon.Tests.PlayMode
         [UnityTest]
         public IEnumerator LossWithoutContributionsDoesNotInventAnAward()
         {
+            int summons=_run.Participants.Count;
             foreach (var ally in _run.Participants) typeof(SiegeUnit).GetProperty("Hp").SetValue(ally,0);
             Phase("lost");
             Show("Redraw");
             var result=Find("ResultHonors");
             CheckText(result);
-            Assert.That(Text(result,"ResultAttack/HonorName"),Is.EqualTo("기록 없음"));
-            Assert.That(Text(result,"ResultTank/HonorName"),Is.EqualTo("기록 없음"));
-            Assert.That(Text(result,"ResultTreasure/HonorName"),Is.EqualTo("발동 기록 없음"));
+            Assert.That(result.Find("ResultAttack"),Is.Null);
+            Assert.That(result.Find("ResultTank"),Is.Null);
+            Assert.That(result.Find("ResultTreasure"),Is.Null);
+            Assert.That(Text(result,"ResultSummary"),Does.Contain($"소환 {summons}마리")
+                .And.Contain($"보유 유물 {_run.Relics.Count}개"));
             Capture("Lost");
             yield return null;
         }

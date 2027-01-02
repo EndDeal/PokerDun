@@ -101,12 +101,14 @@ namespace PokerDungeon.Tests.PlayMode
                     Assert.That(label.isTextTruncated || label.isTextOverflowing,Is.False,label.text);
                 }
                 string[] expected={"POKER DUNGEON",record.Won ? "승리" : "패배",
-                    record.Won ? "지옥 10     50라운드" : "쉬움     1라운드","MVP","최장 생존",
-                    "최고 족보","소환",record.Fighters.Length+"마리","유물",record.Relics.Length+"개"};
+                    record.Won ? "지옥 10     50라운드" : "쉬움     1라운드",
+                    "소환",record.Fighters.Length+"마리","유물",record.Relics.Length+"개"};
                 // Allow only these strings. Never include time, seeds, profile paths, IDs or enemy names.
                 var details=record.Won
-                    ? new[]{"언데드 드래곤",$"기여도 {73118:N0}","심연의 군주","48라운드 연속","스트레이트 플러시"}
-                    : new[]{"기록 없음","기록 없음","기록 없음"};
+                    ? new[]{"MVP","언데드 드래곤","1라운드 소환",$"기여도 {73118:N0}","공격 1위",$"준 피해 {72018:N0}",
+                        "탱킹 1위",$"피격 + 방어 {1100:N0}","최장 생존","심연의 군주","1라운드 소환",
+                        "48라운드 연속 생존","최고 족보","스트레이트 플러시"}
+                    : System.Array.Empty<string>();
                 CollectionAssert.AreEquivalent(expected.Concat(details),labels.Select(t=>t.text));
             }
             finally { card.gameObject.SetActive(false); Object.Destroy(card.gameObject); }

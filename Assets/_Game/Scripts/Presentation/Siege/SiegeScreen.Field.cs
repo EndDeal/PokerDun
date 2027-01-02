@@ -63,7 +63,8 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     if (a.Unit.Hp<=0) continue;
                     float barY=450-a.BarPoint.y;
-                    uint body=LaneMask(a.Point.y-VisibleHeight(a),a.Point.y+10) | LaneMask(barY-4,barY+4);
+                    uint body=LaneMask(a.Point.y-VisibleHeight(a),a.Point.y+10);
+                    if (ShowTrack(a)) body|=LaneMask(barY-4,barY+4);
                     int left=Mathf.Clamp((int)((a.Point.x-30)/32),0,49);
                     int right=Mathf.Clamp((int)((a.Point.x+30)/32),0,49);
                     for (int i=left;i<=right;i++) _occupiedLanes[i]|=body;
@@ -236,6 +237,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ClearEffects()
         {
+            ClearKingFinish();
             _enemyCaster=null;
             _majorCue=_signatureBadge=null;
             _shownBolt=_shownBomb=false;
@@ -579,8 +581,8 @@ namespace PokerDungeon.Presentation.Siege
             bool tactics=stats.HasSignature && _run.TacticsEnabled;
             string special=tactics && key=="d7" ? "수호  "+TacticName(key) :
                 stats.HasSignature ? "첫 공격  "+Special(key) : Special(key);
-            string detail=stats.HasSignature ?
-                $"\n<size=82%>{(tactics ? TacticDetail(stats,_data.GuardSharePercent) : SkillDetail(stats))}</size>" : "";
+            string effect=!stats.HasSignature ? "" :
+                tactics ? TacticDetail(stats,_data.GuardSharePercent) : SkillDetail(stats);
             if (u.Key=="king") race=BossRole(_run.Wave);
             if (u.Id==_run.VolleyShooterId)
             {
@@ -598,6 +600,17 @@ namespace PokerDungeon.Presentation.Siege
             int grade=u.Ally ? UnitGrade(u.Key) : -1;
             string color=u.Ally ? GradeColors[grade] : Gold;
             string rarity=u.Ally ? $"<color={color}>{Grades[grade]}</color>  " : "";
+            double attack=u.Attack*(u.Clan==0 ? 1+_run.RedMoonAttackPercent/100.0 : 1);
+            attack*=u.Ally && _run.CrownActive ? _data.CrownAttack : 1;
+            if (_run.Phase=="battle")
+            {
+                string team=u.Ally ? "<color=#89FFE2>아군</color>" : "<color=#FF98A0>적군</color>";
+                string survived=u.Survived>0 ? $"   {u.Survived}라운드 생존" : "";
+                string skill=effect.Length==0 ? "" : $"\n<color=#FFE2A1>{effect.Replace("\n","   ")}</color>";
+                return $"{team}   {UnitName(key)}   <size=87%>{rarity}{race}{origin}</size>    {special}{skill}\n"+
+                    $"<size=88%>HP {u.Hp} / {u.MaxHp}    공격력 {attack:0.#}{survived}</size>";
+            }
+            string detail=effect.Length==0 ? "" : $"\n<size=82%>{effect}</size>";
             if (u.Ally && u.Survived>0)
             {
                 string metal=u.Survived>=20 ? "#FFDA77" : u.Survived>=10 ? "#C5EDFF" : "#ABF3CD";
@@ -605,9 +618,8 @@ namespace PokerDungeon.Presentation.Siege
             }
             // Leave room for a copied dragon's name and four-digit HP on a narrow touch tooltip.
             int statSize=u.MaxHp>=1000 ? 87 : 94;
-            double attack=u.Attack*(u.Clan==0 ? 1+_run.RedMoonAttackPercent/100.0 : 1);
             return $"<color={color}>{UnitName(key)}</color><size=85%>{origin}  {race}</size>\n"+
-                $"<size={statSize}%>HP {u.Hp} / {u.MaxHp}  공격력 {attack*(u.Ally && _run.CrownActive ? _data.CrownAttack : 1):0.#}</size>\n"+
+                $"<size={statSize}%>HP {u.Hp} / {u.MaxHp}  공격력 {attack:0.#}</size>\n"+
                 $"<size=94%>{rarity}{special}</size>{detail}";
         }
 
@@ -711,7 +723,7 @@ namespace PokerDungeon.Presentation.Siege
             // 48 exceeds the bar width, so only this column and its neighbours can touch.
             int column=Mathf.Clamp((int)((anchor.x+800)/48f)+1,1,_trackHeads.Length-2);
             float original=anchor.y;
-            for(int attempt=0;attempt<order && TrackBlocked(column,anchor);attempt++)
+            for(int attempt=0;attempt<_actors.Count && TrackBlocked(column,anchor);attempt++)
                 anchor.y=original+(attempt%2==0 ? -10 : 10)*(1+attempt/2);
             if (_actors[order].Unit.Hp>0)
             {
@@ -719,6 +731,21 @@ namespace PokerDungeon.Presentation.Siege
                 _trackHeads[column]=order+1;
             }
             return anchor;
+        }
+
+        // Full allied bars obscure the fighters behind them. Reserve tracks only for
+        // real wounds, healing feedback, inspection and the boss in a packed fight.
+        private bool ShowTrack(Actor a) => a==_battleTarget || a.Unit.Key=="king" ||
+            a.Unit.Hp<a.Unit.MaxHp || (!a.Unit.Ally && !_denseFight) ||
+            a.Bar.Healing(_fxTime) || (a.Unit.Ally && a.Unit.Hp>a.Health);
+
+        private void PositionTrack(int index,Actor actor,bool battle)
+        {
+            var foot=CanvasPoint(actor.Point)+Vector2.down*5;
+            bool shown=!battle || ShowTrack(actor);
+            actor.BarPoint=shown ? PlaceTrack(index,foot) : foot;
+            actor.Track.anchoredPosition=actor.BarPoint;
+            if (battle && actor.TrackFade.alpha!=(shown ? 1 : 0)) actor.TrackFade.alpha=shown ? 1 : 0;
         }
 
         private void Animate()
@@ -755,15 +782,24 @@ namespace PokerDungeon.Presentation.Siege
             // Resolve all bar offsets before the first number reserves a lane. A displaced
             // bar can sit above or below its unit when many front liners pile up.
             if (project)
+            {
+                // Resolve inspected and boss bars first, even when they sort to the front.
+                if (inBattle)
+                    for (int i=0;i<_actors.Count;i++)
+                    {
+                        var a=_actors[i];
+                        if (a.Unit.Hp>0 && (a==_battleTarget || a.Unit.Key=="king")) PositionTrack(i,a,true);
+                    }
                 for (int i=0;i<_actors.Count;i++)
                 {
                     var actor=_actors[i];
                     if (actor.Health<=0 && actor.Unit.Hp<=0) continue;
                     var point=CanvasPoint(actor.Point);
                     actor.Root.anchoredPosition=point+Vector2.up*(actor.Root.sizeDelta.x*.5f);
-                    actor.BarPoint=PlaceTrack(i,point+Vector2.down*5);
-                    actor.Track.anchoredPosition=actor.BarPoint;
+                    if (!inBattle || actor!=_battleTarget && actor.Unit.Key!="king")
+                        PositionTrack(i,actor,inBattle);
                 }
+            }
             foreach (var a in _actors)
             {
                 var u = a.Unit;

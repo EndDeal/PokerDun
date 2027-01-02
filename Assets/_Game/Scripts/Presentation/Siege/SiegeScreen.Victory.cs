@@ -90,6 +90,7 @@ namespace PokerDungeon.Presentation.Siege
             Label(_kingPlaque,"마지막 일격   "+_lastKingStrike,219,65,414,40,24).name="LastStrike";
             _majorCue=_kingPlaque;
             ReserveMajorCue();
+            HoldKingNotices();
             AdvanceKingFinish();
         }
 
@@ -119,6 +120,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ClearKingFinish()
         {
+            ResumeKingNotices();
             if (_majorCue==_kingPlaque) _majorCue=null;
             if (_kingFinish)
             {

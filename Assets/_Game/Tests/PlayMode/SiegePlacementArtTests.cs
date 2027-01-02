@@ -186,6 +186,12 @@ namespace PokerDungeon.Tests.PlayMode
                 var label=hint.Find("LandingState").GetComponent<TMP_Text>();
                 Assert.That(label.text,Is.EqualTo(word));
                 var sign=hint.Find("LandingSign").GetComponent<SiegePlacementMark>();
+                bool safe=word.Length==0;
+                Assert.That(label.gameObject.activeInHierarchy,Is.EqualTo(!safe));
+                Assert.That(hint.GetComponent<SiegePlacementMark>().isActiveAndEnabled,Is.EqualTo(!safe));
+                Assert.That(sign.isActiveAndEnabled,Is.True);
+                Assert.That(sign.GetComponent<Outline>().isActiveAndEnabled,Is.EqualTo(safe));
+                if (safe) Assert.That(sign.rectTransform.anchoredPosition,Is.EqualTo(Vector2.zero));
                 var icon=typeof(SiegePlacementMark).GetField("_shape",Private).GetValue(sign);
                 Assert.That(icon.ToString(),Is.EqualTo(word=="배치 불가" ? "Blocked" :
                     word=="피격 위험" ? "Warning" : "Check"));
@@ -198,7 +204,7 @@ namespace PokerDungeon.Tests.PlayMode
             }
 
             Begin(84);
-            Preview(170,49,"첫 사격 회피",18);
+            Preview(170,49,"",18);
             var pooled=floor.Find("PlacementHint");
             yield return Capture("Safe");
             Preview(134,76,"피격 위험",19);
@@ -211,7 +217,7 @@ namespace PokerDungeon.Tests.PlayMode
             var prior=original;
             Begin(594);
             Assert.That(Vector2.Distance(prior,original),Is.GreaterThan(20));
-            Preview(170,49,"첫 사격 회피",18);
+            Preview(170,49,"",18);
             Assert.That(floor.Find("PlacementHint"),Is.SameAs(pooled));
             Call("CloseFormation");
             Assert.That(floor.Find("PlacementOrigin").gameObject.activeSelf,Is.False);
@@ -221,7 +227,7 @@ namespace PokerDungeon.Tests.PlayMode
 
             // Upper-left corner clamps a side label back towards the starting foot.
             Begin(35,"s3");
-            Preview(45,11,"첫 사격 회피",19);
+            Preview(45,11,"",19);
             yield return Capture("Corner");
             Call("CloseFormation");
             Assert.That(run.HasPlacements,Is.False);

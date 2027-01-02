@@ -158,13 +158,14 @@ namespace PokerDungeon.Tests.PlayMode
         public void V25DifficultyShowsActualThreeCardsAndPageCount()
         {
             Tap("게임 시작");
-            string[] ranges = { "기본", "지옥 1~3", "지옥 4~6", "지옥 7~9", "지옥 8~10" };
-            for (int i=0;i<ranges.Length;i++)
+            string[] firstCards = { "쉬움", "지옥 1", "지옥 4", "지옥 7", "지옥 8" };
+            for (int i=0;i<firstCards.Length;i++)
             {
                 if (i>0) Tap("다음 난이도");
                 var caption = VisibleLabel(_canvas,"DifficultyRange");
-                Assert.That(caption.text, Is.EqualTo($"{ranges[i]}    {i+1}/5쪽"));
-                Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(t=>t.text.Contains("총 13단계")), Is.True);
+                Assert.That(caption.text, Is.EqualTo($"{i+1}/5쪽"));
+                Assert.That(Find(firstCards[i]), Is.Not.Null);
+                Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(t=>t.text.Contains("총 13단계")), Is.False);
                 Assert.That(Find("다음 난이도").IsInteractable(), Is.EqualTo(i<4));
                 if (i==0 || i==1 || i==4) Capture("V25Page"+(i+1));
             }

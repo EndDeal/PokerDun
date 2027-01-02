@@ -16,7 +16,7 @@ namespace PokerDungeon.Presentation.Siege
         private CanvasGroup _heldActor;
         private readonly SiegeTactic _heldTactic=new();
         private int _tacticPointer=NoPointer;
-        private bool PreviewingTactic => _tacticPointer!=NoPointer;
+        private bool PreviewingTactic => _tacticPointer!=NoPointer || _riskTarget!=null;
         private int _dragPointer=NoPointer, _picked=-1;
         private bool DraggingArmy => _dragPointer!=NoPointer;
         private bool CanPlace => _run?.Phase=="prepare" && !_guide && !_settings && !_paused && !_codexOpen;
@@ -103,6 +103,13 @@ namespace PokerDungeon.Presentation.Siege
             _resetArmy=ButtonAt(tray,"자동 배치",_desktop ? 1495 : 1488,_desktop ? 777 : 664,
                 _desktop ? 119 : 130,_desktop ? 66 : 89,RestoreFormation,true,White,_desktop ? 20 : 23);
             _resetArmy.gameObject.SetActive(_run.HasPlacements);
+            _undoArmy=null;
+            if (!Practice)
+            {
+                _undoArmy=ButtonAt(tray,"되돌리기",_desktop ? 1476 : 1464,_desktop ? 689 : 553,
+                    _desktop ? 160 : 180,_desktop ? 70 : 90,UndoLastMove,true,Gold,_desktop ? 23 : 26);
+                _undoArmy.gameObject.SetActive(_run.CanUndoFormation);
+            }
         }
 
         private void PlaceMark(Actor a)
@@ -159,6 +166,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void CloseFormation()
         {
+            ClearRiskTarget();
             EndTacticPreview();
             HidePlacementHint();
             if (_heldActor) _heldActor.alpha=1;
@@ -215,6 +223,11 @@ namespace PokerDungeon.Presentation.Siege
         {
             var actor=GrabActor(e,id);
             if (actor==null) return;
+            HoldActor(e,actor);
+        }
+
+        private void HoldActor(PointerEventData e,Actor actor)
+        {
             EndSummon();
             HideTip();
             _dragPointer=e.pointerId;
@@ -269,23 +282,38 @@ namespace PokerDungeon.Presentation.Siege
             }
             CloseFormation();
             if (!moved) return;
+            RefreshAfterMove();
+        }
+
+        private RectTransform _undoArmy;
+
+        private void RefreshAfterMove()
+        {
             SaveProgress();
             Fx("Place", .14f);
             SyncUnits();
             RetryMarker();
-            _resetArmy.gameObject.SetActive(true);
+            _resetArmy.gameObject.SetActive(_run.HasPlacements);
+            if (_undoArmy) _undoArmy.gameObject.SetActive(_run.CanUndoFormation);
+        }
+
+        private void UndoLastMove()
+        {
+            if (!CanStartPlacement || _tacticPointer!=NoPointer || !_run.UndoFormation()) return;
+            CloseFormation();
+            _riskCursor=0;
+            RefreshAfterMove();
         }
 
         private void RestoreFormation()
         {
+            // Automatic placement can dismiss a summon in progress. SyncUnits ends the
+            // arrival before rebuilding the actors, while a live drag still owns its drop.
             if (!CanPlace || DraggingArmy || !_run.ResetFormation()) return;
-            SaveProgress();
-            ClearSelection();
+            CloseFormation();
+            _riskCursor=0;
             if (Practice) _skipMove=false;
-            Fx("Place", .14f);
-            SyncUnits();
-            RetryMarker();
-            _resetArmy.gameObject.SetActive(false);
+            RefreshAfterMove();
         }
 
         private void OnApplicationFocus(bool focused)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using PokerDungeon.Application.Siege;
 using PokerDungeon.Infrastructure;
 using UnityEngine;
@@ -271,20 +272,31 @@ namespace PokerDungeon.Presentation.Siege
             ReportExtras(panel,record);
         }
 
+        // The number's sign alone does not say who benefits. An extra knight or a
+        // higher fee both use '+'. Round deadlines and bag indices stay neutral.
+        private static string VisitOutcome(SiegeVisit visit)
+        {
+            string color=visit.Positive ? "#8EEAC1" : "#FFAD9C";
+            return Regex.Replace(visit.Result.Replace('\n',' '),@"[+−-]\d+%?|\d+%|Lv\. \d+",
+                $"<color={color}>$&</color>");
+        }
+
         private void JourneyPage()
         {
             var r=_report;
             var panel=ArchivePanel("모험 기록",
                 $"{DifficultyName(r.Difficulty)}    {r.Wave}라운드    {(r.Won ? "승리" : "패배")}      {r.Ended:yyyy.MM.dd  HH:mm}");
-            JourneyLeaders(panel,r,774,208,false);
+            JourneyLeaders(panel,r);
             var left=Pic(panel,null,326,537,532,534,"#30233B");
-            Label(left,"최고 족보",96,43,180,49,26,Gold);
-            Label(left,r.BestHandRank<0 ? "기록 없음" : Ranks[r.BestHandRank],348,r.SpecialRoyal ? 26 : 43,334,45,29,White,true)
+            const string caption="#D9CBE1";
+            Label(left,"최고 족보",96,43,180,49,26,caption);
+            Label(left,r.BestHandRank<0 ? "기록 없음" : Ranks[r.BestHandRank],348,r.SpecialRoyal ? 26 : 43,334,45,
+                30,r.BestHandRank==9 ? Gold : White,true)
                 .name="JourneyHand";
-            if (r.SpecialRoyal) Label(left,"특수 카드로 완성",348,63,315,38,22,"#81EBCE").name="JourneyRoyal";
+            if (r.SpecialRoyal) Label(left,"특수 카드로 완성",348,63,315,38,22,caption).name="JourneyRoyal";
             ArchiveRule(left,266,91,476);
             int total=r.MagicUses.Sum();
-            Label(left,$"특수 카드   {total}장 사용",266,126,480,48,26,Gold);
+            Label(left,$"특수 카드   {total}장 사용",266,126,480,48,26,caption);
             int cards=0;
             for (int i=0;i<r.MagicUses.Length;i++)
             {
@@ -292,13 +304,13 @@ namespace PokerDungeon.Presentation.Siege
                 var item=SiegePotion.Glove+i;
                 int x=39+258*(cards%2), y=168+41*(cards/2);
                 Bottle(left,item,x,y,39);
-                Label(left,$"{SpecialName(item)}  {r.MagicUses[i]}회",x+126,y,211,40,23,SpecialTint(item))
+                Label(left,$"{SpecialName(item)}  {r.MagicUses[i]}회",x+126,y,211,40,23,White)
                     .name="JourneyCard"+i;
                 cards++;
             }
             if (total==0) Label(left,"사용한 카드 없음",266,225,505,51,24,Lilac);
             ArchiveRule(left,266,322,476);
-            Label(left,"완성한 시너지",266,353,480,46,26,Gold);
+            Label(left,"완성한 시너지",266,353,480,46,26,caption);
             int sets=0;
             for (int i=0;i<r.SynergyTiers.Length;i++)
             {
@@ -306,31 +318,39 @@ namespace PokerDungeon.Presentation.Siege
                 if (level==0) continue;
                 int x=55+256*(sets%2), y=392+38*(sets/2);
                 Pic(left,i<4 ? "Relics/Suit"+i : "Synergy"+i,x,y,34,34);
-                Label(left,$"{SynergyNames[i]}  {level}세트",x+110,y,182,39,24,SynergyColors[i])
+                Label(left,$"{SynergyNames[i]}  {level}세트",x+110,y,182,39,24,White)
                     .name="JourneySet"+i;
                 sets++;
             }
             if (sets==0) Label(left,"세트 없음",266,440,460,48,25,Lilac);
 
             ArchiveTitle(panel,1051,298,849,250);
-            Label(panel,"운 시험",1051,298,239,48,29,Gold,true);
+            Label(panel,"운 시험",1051,298,239,48,29,White,true);
             if (r.Visits.Length==0)
                 Label(panel,"방문 기록 없음",1051,514,812,64,27,Lilac);
+            int top=328;
+            int height=r.Visits.Any(v=>v.Passed) ? 96 : 88;
             for (int i=0;i<r.Visits.Length;i++)
             {
                 var visit=r.Visits[i];
-                string accent=visit.Passed ? Lilac : visit.Positive ? "#8EEAC1" : "#FFAD9C";
-                var strip=Pic(panel,null,1051,373+i*96,874,90,i%2==0 ? "#382944" : "#30233B");
+                int h=visit.Passed ? 60 : height;
+                var strip=Pic(panel,null,1051,top+h/2,874,h,i%2==0 ? "#382944" : "#30233B");
                 strip.name="JourneyVisit"+i;
-                Pic(strip,null,3,45,5,76,accent);
-                Label(strip,$"{visit.Wave}라운드",84,24,150,40,23,Gold);
-                Label(strip,visit.Title,339,24,349,41,26,White,true);
+                top+=h+8;
+                int line=visit.Passed ? h/2 : h/2-20;
+                Label(strip,$"{visit.Wave}라운드",84,line,150,40,24,caption);
+                Label(strip,visit.Title,339,line,349,41,26,White,true);
+                if (visit.Passed)
+                {
+                    Label(strip,"지나침",687,line,338,40,24,caption).name="VisitResult";
+                    continue;
+                }
                 string choice=visit.Option;
-                if (visit.Passed) choice="지나가기";
-                else if (visit.Id==1 || visit.Id==2 && visit.Option=="카드 뽑기")
+                if (visit.Id==1 || visit.Id==2 && visit.Option=="카드 뽑기")
                     choice=(visit.Choice switch { 0=>"왼쪽", 1=>"가운데", _=>"오른쪽" })+" "+choice;
-                Label(strip,choice,687,24,338,40,24,accent);
-                Label(strip,visit.Result.Replace('\n',' '),437,65,850,43,24,accent).name="VisitResult";
+                Label(strip,choice,687,line,338,40,24,caption);
+                Label(strip,visit.Positive ? "성공" : "실패",84,line+41,145,39,23,caption).name="VisitStatus";
+                Label(strip,VisitOutcome(visit),511,line+41,694,41,25,White).name="VisitResult";
             }
         }
     }

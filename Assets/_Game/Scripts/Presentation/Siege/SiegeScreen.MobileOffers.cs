@@ -32,30 +32,33 @@ namespace PokerDungeon.Presentation.Siege
             int left=_run.FreePotionLeft;
             bool full=_run.Potions>=_data.PotionCapacity;
             bool available=FreePotionAvailable();
-            string bag=full ? "가방 가득 참" : available ? $"가방 {_run.Potions}/{_data.PotionCapacity}" : "모두 품절";
-            // Keep the free bottle next to the bag, away from both the paid stock and the mana reroll.
-            RewardButton("물약 1병 받기",left==0 ? "받기 완료" : $"무료 {left}회 남음 · {bag}",
-                582,816,94,ChooseFreePotion,available);
+            string detail=left==0 ? "받기 완료" : full ? "가방 가득 참" : !available ? "모두 품절" :
+                $"무료 {left}회 · 가방 {_run.Potions}/{_data.PotionCapacity}";
+            // The bottle is next to the bag. Both rerolls share the rest of the row with Leave.
+            RewardButton("물약 1병 받기",detail,535,816,94,ChooseFreePotion,available);
 
             void RewardButton(string title,string detail,int x,int y,int height,System.Action action,bool enabled)
             {
-                var button=Pic(display,"Button",x,y,378,height);
+                int width=shop ? 286 : 378;
+                var button=Pic(display,"Button",x,y,width,height);
                 Click(button,title,action,enabled);
-                Label(button,title,189,height/2-15,342,38,26,enabled ? "#9DF0CC" : Lilac);
-                Label(button,detail,189,height/2+17,342,32,21,enabled ? White : Lilac).name="RewardStatus";
+                Label(button,title,width/2,height/2-15,width-32,38,26,enabled ? "#9DF0CC" : Lilac);
+                Label(button,detail,width/2,height/2+17,width-32,32,21,enabled ? White : Lilac).name="RewardStatus";
             }
         }
 
         private void FreeMarketButton(RectTransform display,bool can)
         {
-            var button=Pic(display,"Button",582,88,378,108);
+            var button=Pic(display,"Button",829,816,258,94);
             Click(button,"무료 다시 뽑기",FreeReroll,can);
             string mint=can ? "#9DF0CC" : Lilac;
-            RerollArrows(button,62,54,mint);
-            var tag=Pic(button,null,136,54,86,40,can ? mint : "#514562");
+            RerollArrows(button,37,47,mint);
+            var tag=Pic(button,null,96,47,64,40,can ? mint : "#514562");
             tag.name="FreeRerollTag";
-            Label(tag,"무료",43,20,80,36,25,can ? "#142B2A" : Lilac);
-            Label(button,"다시 뽑기",252,54,144,40,27,can ? White : Lilac);
+            Label(tag,"무료",32,20,60,36,24,can ? "#142B2A" : Lilac);
+            if (_run.FreeMarketLeft==0)
+                Pic(tag,null,32,20,54,3,"#EF98AE").name="FreeRerollsSpent";
+            Label(button,"다시 뽑기",185,47,112,40,23,can ? White : Lilac);
         }
 
         private void FreeReroll()

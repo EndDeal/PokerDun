@@ -336,6 +336,10 @@ namespace PokerDungeon.Presentation.Siege
             _current[4]=hp;
             _maximum[4]=max;
             float ratio=max==0 ? 0 : Mathf.Clamp01((float)hp/max);
+            // A zero bar before the first summon reads like a defeat. Keep it for a real wipe.
+            var crest=_armyPercent.transform.parent.gameObject;
+            bool showArmy=hp>0 || _run.Wave!=1 || _run.Phase is "prepare" or "battle" or "lost" or "revive";
+            if (crest.activeSelf!=showArmy) crest.SetActive(showArmy);
             if (_armyHealth.localScale.x!=ratio) _armyHealth.localScale=new Vector3(ratio,1,1);
             // Reserve 0% for an empty army and 100% for genuinely full health.
             int percent=hp==0 ? 0 : hp>=max ? 100 : Mathf.Clamp((int)((100L*hp+max/2)/max),1,99);

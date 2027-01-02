@@ -10,18 +10,28 @@ namespace PokerDungeon.Presentation.Siege
     {
         private bool _reviewOpen;
 
-        private static string FirstLoss(SiegeBattleReview battle)
+        private static SiegeReviewUnit FirstFallen(SiegeBattleReview battle) =>
+            battle.Allies.FirstOrDefault(u=>u.Id==battle.FirstDeathId);
+
+        private static string LossDetails(SiegeBattleReview battle,bool compact=false)
         {
-            if (battle.FirstDeathKey==null) return "먼저 쓰러진 아군 기록 없음";
-            string name=UnitName(battle.FirstDeathKey);
-            return battle.AttackerKey==null ? $"{name}부터 쓰러졌어요" :
-                $"{name}{Subject(name)} {UnitName(EnemyEntry(battle.AttackerKey,battle.Wave))}에게 먼저 쓰러졌어요";
+            var first=FirstFallen(battle);
+            if (first.Id==0) return "";
+            // The save identifies the final attacker, not the skill or its damage.
+            string source=battle.AttackerKey==null ? "공격자 미상" :
+                UnitName(EnemyEntry(battle.AttackerKey,battle.Wave))+(compact ? " 공격" : "의 공격");
+            return compact ? $"시작 체력 {first.Hp}/{first.MaxHp}   {source}" :
+                $"시작 체력 {first.Hp:N0}/{first.MaxHp:N0}     {source}";
         }
 
-        private static string Subject(string name)
+        private static string FirstLoss(SiegeBattleReview battle) =>
+            battle.FirstDeathKey==null ? "먼저 쓰러진 아군 기록 없음" :
+                $"먼저 쓰러짐  {UnitName(battle.FirstDeathKey)}   {LossDetails(battle,true)}";
+
+        private static string DefeatSummary(SiegeBattleReview battle)
         {
-            char last=name[name.Length-1];
-            return last>='가' && last<='힣' && (last-'가')%28!=0 ? "이" : "가";
+            string details=LossDetails(battle), advice=ReviewAdvice(battle);
+            return details.Length==0 ? advice : details+"   |   "+advice;
         }
 
         private static string ReviewAttack(SiegeBattleReview battle) => battle.VeteranPattern switch
@@ -30,25 +40,28 @@ namespace PokerDungeon.Presentation.Siege
             _ => battle.VolleyActive ? "후열 사격" : "선제 검기"
         };
 
-        private static string ReviewAdvice(SiegeBattleReview battle)
+        private static string ReviewAdvice(SiegeBattleReview battle,bool mapVisible=false)
         {
-            if (battle.DangerHits>0)
+            if (battle.DangerHits>0 && !battle.OpeningFrozen)
             {
                 string tip=battle.VeteranPattern switch
                 {
-                    20 => "중앙을 비우세요.",
-                    30 => "후열을 위아래로 나누세요.",
-                    40 => "붉은 원 밖으로 옮기세요.",
-                    _ => "붉은 띠 밖으로 옮기세요."
+                    20 => "부채꼴 밖으로 재배치",
+                    30 => "후열을 위아래로 분산",
+                    40 => "붉은 원 밖으로 재배치",
+                    _ => "붉은 띠 밖으로 재배치"
                 };
-                return $"{ReviewAttack(battle)}   {battle.DangerHits}마리 피격     {tip}";
+                return mapVisible ? "정비 때 "+tip : $"{ReviewAttack(battle)} {battle.DangerHits}마리 피격     {tip}";
             }
-            if (battle.CanHeal)
-                return $"정비 중 전체 회복   마력 {battle.HealCost}";
-            if (battle.Potions>0) return $"남은 물약 {battle.Potions}병   정비 중에도 사용 가능";
-            if (battle.FirstDeathKey!=null)
-                return $"{UnitName(battle.FirstDeathKey)}의 위치를 바꿔 보세요.";
-            return "체력이 높은 아군을 앞줄에 두세요.";
+            var first=FirstFallen(battle);
+            // CanHeal can refer to a different wounded ally. Use only preparation resources.
+            if (first.Id!=0 && first.Hp<first.MaxHp && battle.CanHeal &&
+                battle.HealCost!=int.MaxValue && battle.StartMana>=battle.HealCost)
+                return $"정비 때 전체 회복 가능   (마력 {battle.HealCost:N0} 필요)";
+            if (battle.Potions>0)
+                return $"남은 물약 {battle.Potions}병     정비 때 사용 예약 가능";
+            return first.Id!=0 ? "정비 때 이 아군의 위치를 바꿀 수 있어요." :
+                "정비 때 아군의 위치를 바꿀 수 있어요.";
         }
 
         // Mark the actual starting foot of a fallen ally until the player moves it.
@@ -59,7 +72,7 @@ namespace PokerDungeon.Presentation.Siege
             if (prev) { prev.gameObject.SetActive(false); Destroy(prev.gameObject); }
             var battle=_run.LastBattle;
             if (battle==null || battle.Wave!=_run.Wave || battle.Won) return;
-            var selected=battle.Allies.FirstOrDefault(u=>u.Id==battle.FirstDeathId);
+            var selected=FirstFallen(battle);
             if (selected.Id==0) return;
             var current=_run.Units.FirstOrDefault(u=>u.Id==selected.Id);
             if (current==null || Math.Abs(current.X-selected.X)>.05 || Math.Abs(current.Y-selected.Y)>.05) return;
@@ -102,23 +115,28 @@ namespace PokerDungeon.Presentation.Siege
 
             var notes=Pic(panel,null,1254,421,464,504,"#30203E");
             Pic(notes,null,232,4,464,5,ArchiveBrass);
-            Label(notes,"가장 먼저 쓰러진 아군",232,51,420,52,27,Gold);
-            if (b.FirstDeathKey!=null)
+            Label(notes,"전투 시작",232,55,416,52,28,Gold);
+            Label(notes,$"마력 {b.StartMana:N0}    물약 {b.StartPotions}병",232,120,434,60,29,White,true);
+            ArchiveRule(notes,232,180,400);
+            Label(notes,"전투 종료",232,236,416,52,28,Gold);
+            Label(notes,$"마력 {b.Mana:N0}    물약 {b.Potions}병",232,301,434,60,29,White,true);
+            ArchiveRule(notes,232,361,400);
+            Label(notes,$"전투 중 마신 물약   {b.StartPotions-b.Potions}병",232,431,432,55,25,Lilac)
+                .name="ReviewPotions";
+
+            var strip=Pic(panel,null,774,750,1428,132,"#30203E");
+            var first=FirstFallen(b);
+            if (first.Id!=0)
             {
-                Pic(notes,"Units/"+b.FirstDeathKey,88,128,104,104,"#FFFFFF",0);
-                Label(notes,UnitName(b.FirstDeathKey),292,121,285,57,28,White,true);
-                string source=b.AttackerKey==null ? "공격자 기록 없음" :
-                    UnitName(EnemyEntry(b.AttackerKey,b.Wave))+"의 공격";
-                Label(notes,source,232,209,432,55,24,"#FFB39E");
+                Pic(strip,"Units/"+first.Key,73,66,118,118,White,0);
+                Label(strip,"먼저 쓰러진 아군",289,40,297,48,25,Gold);
+                Label(strip,UnitName(first.Key),289,92,297,56,32,White,true);
+                Label(strip,LossDetails(b),941,39,938,57,31,White,true).name="ReviewFirstHit";
             }
-            else Label(notes,"쓰러진 아군 없음",232,149,405,65,29,Lilac);
-            ArchiveRule(notes,232,267,400);
-            Label(notes,"전투 종료",232,312,416,49,26,Gold);
-            Label(notes,$"마력  {b.Mana:N0}     물약  {b.Potions}병",232,375,445,65,28,White,true);
-            Label(notes,$"전투 시작   마력 {b.StartMana:N0}  ·  물약 {b.StartPotions}병",232,452,425,54,22,Lilac);
-            var strip=Pic(panel,null,774,752,1428,94,"#20162E");
+            else Label(strip,"쓰러진 아군 없음",225,66,405,65,29,Lilac);
+            Pic(strip,null,454,66,2,98,ArchiveBrass);
             Label(strip,_report.Won ? $"생존 아군   {SurvivorsText(_report)}" :
-                ReviewAdvice(b),714,47,1360,68,28,Gold).name="ReviewSummary";
+                ReviewAdvice(b,true),941,first.Id!=0 ? 94 : 66,938,53,27,Gold).name="ReviewSummary";
         }
 
         private void DrawReviewMap(RectTransform panel,SiegeBattleReview b)

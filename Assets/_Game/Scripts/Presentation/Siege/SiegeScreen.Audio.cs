@@ -147,7 +147,9 @@ namespace PokerDungeon.Presentation.Siege
             if (strike != _heardEliteStrike)
             {
                 _heardEliteStrike = strike;
-                if (strike != 0)
+                // An interrupted battle resumes paused and already contains its opening strike.
+                // Mark it as heard without replaying the sound from before the checkpoint.
+                if (strike != 0 && !_paused)
                 {
                     if (_run.VolleyActive && strike>0) SkillAudio("bolt");
                     else

@@ -6,6 +6,7 @@ namespace PokerDungeon.Presentation.Siege
     {
         private const int DifficultiesPerPage=3;
         private int _difficultyPage;
+        private bool _difficultyIntroSeen;
         private readonly Flipbook[] _portraitsBySlot=new Flipbook[DifficultiesPerPage];
         private readonly bool[] _animatedSlot=new bool[DifficultiesPerPage];
 
@@ -49,7 +50,10 @@ namespace PokerDungeon.Presentation.Siege
 
         private void DifficultyPage()
         {
-            var panel=ArchivePanel("난이도 선택",null);
+            // Browsing a fresh profile needs no saved flag. A run or a record already implies a prior visit.
+            bool intro=!_difficultyIntroSeen && _difficultyPage==0 && _codex.HighestDifficulty==0 &&
+                _history.Records.Count==0 && !HasResume && _retryOpening==null;
+            var panel=ArchivePanel("난이도 선택",intro ? "50라운드에서 승리하면 다음 난이도가 열려요." : null);
             var row=Pic(panel,null,774,440,1248,550,"#00000000");
             row.name="DifficultyRow";
             row.GetComponent<UnityEngine.UI.Image>().raycastTarget=true;
@@ -72,11 +76,9 @@ namespace PokerDungeon.Presentation.Siege
             for (int slot=0;slot<DifficultiesPerPage;slot++) DifficultyCard(row,first+slot,slot);
             DifficultyArrow(panel,-1,_difficultyPage>0);
             DifficultyArrow(panel,1,_difficultyPage+1<DifficultyPages);
-            int firstHell=first-2;
-            string range=first==0 ? "기본" : $"지옥 {firstHell}~{firstHell+DifficultiesPerPage-1}";
-            Label(panel,$"{range}    {_difficultyPage+1}/{DifficultyPages}쪽",774,747,376,42,27,Gold).name="DifficultyRange";
-            for (int side=-1;side<=1;side+=2) Pic(panel,null,774+side*318,747,246,2,"#836448");
-            Label(panel,$"총 {_data.DifficultyLife.Length}단계     50라운드를 깨면 다음 난이도가 열려요.",774,793,1420,46,26,Lilac);
+            ArchiveTitle(panel,774,768,658,156);
+            Label(panel,$"{_difficultyPage+1}/{DifficultyPages}쪽",774,768,143,55,30,Gold).name="DifficultyRange";
+            _difficultyIntroSeen=true;
         }
 
         private void DifficultyArrow(RectTransform panel,int step,bool enabled)

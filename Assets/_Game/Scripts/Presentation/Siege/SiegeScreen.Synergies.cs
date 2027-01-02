@@ -118,7 +118,9 @@ namespace PokerDungeon.Presentation.Siege
         {
             var tags=_data.RelicSynergies[id];
             bool preview=!_run.BoughtRelic && !_run.Relics.Contains(id);
-            bool selectable=card.GetComponent<SiegeButton>().interactable;
+            var button=card.GetComponent<SiegeButton>();
+            bool selectable=button.interactable;
+            if (_run.IsMarket && preview) BindMarketAction(card,button);
             for (int slot=0;slot<tags.Length;slot++)
             {
                 int tag=tags[slot];
@@ -147,7 +149,8 @@ namespace PokerDungeon.Presentation.Siege
                     Pic(badge,null,146,6,91,4,selectable ? "#FFF0AD" : "#D6C4AB");
                 }
                 else Pic(badge,null,98,31,2,23,ink+"55");
-                Label(badge,SynergyNames[tag],53,31,89,43,26,SynergyColors[tag]).name="SynergyName";
+                string nameColor=_run.IsMarket && !unlocked ? "#DFD4E8" : SynergyColors[tag];
+                Label(badge,SynergyNames[tag],53,31,89,43,26,nameColor).name="SynergyName";
                 Label(badge,progress,146,31,88,43,unlocked ? 28 : 26,unlocked ? "#371E2C" : ink,true).name="SynergyProgress";
                 string info=preview ? OfferSetInfo(tag,owned,after,ink) : SetSummary(tag,owned);
                 Tip(badge,()=>info,kind:TipKind.OfferSet);

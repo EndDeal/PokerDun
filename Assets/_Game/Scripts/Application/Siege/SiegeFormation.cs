@@ -12,6 +12,58 @@ namespace PokerDungeon.Application.Siege
         private readonly List<SiegeUnit> _settled = new();
         private readonly List<SiegeUnit> _displaced = new();
         private Dictionary<int, SiegeUnit> _moveGroup;
+        private List<(SiegeUnit Unit, double X, double Y, bool Pinned)> _lastMove;
+        private SiegeBattleReview _moveAttempt;
+        private int _moveWave;
+
+        // A new battle replaces LastBattle even when the feather returns to this same wave.
+        // Undo is local to the current preparation and is never part of a checkpoint.
+        public bool CanUndoFormation => Phase == "prepare" && _lastMove?.Count > 0 &&
+            _moveWave == Wave && _moveAttempt == LastBattle;
+
+        private void BeginMove()
+        {
+            if (IsPractice) return;
+            (_lastMove ??= new()).Clear();
+            _moveWave = Wave;
+            _moveAttempt = LastBattle;
+        }
+
+        private void RememberFoot(SiegeUnit unit) =>
+            _lastMove?.Add((unit, unit.PosX, unit.PosY, IsPlaced(unit.Id)));
+
+        public bool UndoFormation()
+        {
+            if (!CanUndoFormation) return false;
+            foreach (var foot in _lastMove)
+            {
+                var unit = foot.Unit;
+                unit.PosX = foot.X;
+                unit.PosY = foot.Y;
+                if (foot.Pinned) _placements[unit.Id] = (unit, foot.X, foot.Y);
+                else _placements.Remove(unit.Id);
+            }
+            _lastMove.Clear();
+            return true;
+        }
+
+        public bool ThreatensAlly(SiegeUnit unit) => unit != null && unit.Ally && unit.Hp > 0 &&
+            InOpeningAttack(unit.PosX, unit.PosY);
+
+        public SiegeUnit NextThreatenedAlly(int afterId)
+        {
+            if (Phase != "prepare" || IsPractice) return null;
+            SiegeUnit first = null;
+            bool past = false;
+            foreach (var unit in _units)
+            {
+                if (unit.Id == afterId) past = true;
+                if (!ThreatensAlly(unit)) continue;
+                first ??= unit;
+                if (past && unit.Id != afterId) return unit;
+            }
+            return first;
+        }
 
         public bool IsPlaced(int unitId) =>
             _placements.TryGetValue(unitId, out var position) && position.Unit.Hp > 0;
@@ -55,6 +107,8 @@ namespace PokerDungeon.Application.Siege
         public bool PlaceUnit(int unitId, double x, double y)
         {
             if (!InspectDrop(unitId, x, y, out var moving)) return false;
+            BeginMove();
+            RememberFoot(moving);
             PinUnit(moving, x, y);
             return true;
         }
@@ -101,7 +155,14 @@ namespace PokerDungeon.Application.Siege
 
                 // No pin is changed until all feet pass. Use the same pins as individual drops and checkpoints.
                 if (commit)
-                    foreach (var unit in group.Values) PinUnit(unit, unit.PosX + dx, unit.PosY + dy);
+                {
+                    BeginMove();
+                    foreach (var unit in group.Values)
+                    {
+                        RememberFoot(unit);
+                        PinUnit(unit, unit.PosX + dx, unit.PosY + dy);
+                    }
+                }
                 return true;
             }
             finally { group.Clear(); }
@@ -117,6 +178,9 @@ namespace PokerDungeon.Application.Siege
         public bool ResetFormation()
         {
             if (Phase != "prepare" || !HasPlacements) return false;
+            BeginMove();
+            foreach (var unit in _units)
+                if (unit.Ally && unit.Hp > 0) RememberFoot(unit);
             _placements.Clear();
             Deploy();
             return true;

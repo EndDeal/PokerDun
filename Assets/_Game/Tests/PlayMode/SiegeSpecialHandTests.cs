@@ -113,15 +113,23 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.PotionAt(1), Is.EqualTo(item));
             string face = "♥♣♦♠"["hcds".IndexOf(preview[1])] + (preview[0] == 'T' ? "10" : preview[0].ToString());
             Assert.That(_host.GetComponentsInChildren<TMP_Text>().Any(t => t.text.Contains(face)), Is.True, face);
+            var snapshot=run.CaptureProgress();
             Tap("SpecialChoice" + choice);
+            Assert.That(run.CaptureProgress(), Is.EqualTo(snapshot));
+            Assert.That(run.SpecialUsed, Is.EqualTo(SiegePotion.None));
+            Assert.That(run.PotionAt(1), Is.EqualTo(item));
+            Assert.That(run.Cards[target], Is.EqualTo(original));
+            Assert.That(run.AwaitingSummon, Is.True);
+            Assert.That(run.Survivors, Is.Zero);
+            Assert.That(_host.GetComponentsInChildren<TMP_Text>().Any(label=>label.name=="ForecastLevel" && label.text.Contains("Lv.")), Is.True);
+            Assert.That(_host.GetComponentsInChildren<TMP_Text>().Any(label=>label.name=="PendingFace" && label.text.Contains(face)), Is.True);
+            if (item==SiegePotion.Joker) CaptureForecast("V32Selected");
+            Tap("소환 확정");
             Assert.That(run.Summons, Is.EqualTo(predicted));
             Assert.That(run.Cards[target], Is.EqualTo(preview));
             Assert.That(run.SpecialUsed, Is.EqualTo(item));
             Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.None));
             Assert.That(Find("SpecialSlot2"), Is.Null);
-            Assert.That(run.AwaitingSummon, Is.True);
-            Assert.That(run.Survivors, Is.Zero);
-            Tap("소환 확정");
             Assert.That(run.Phase, Is.EqualTo("prepare"));
             int survivors = run.Survivors;
             Assert.That(survivors, Is.Positive);
@@ -154,6 +162,52 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.Phase, Is.EqualTo("prepare"));
             Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.Stone));
             Assert.That(run.PotionAt(2), Is.EqualTo(SiegePotion.Joker));
+        }
+
+        [Test]
+        public void SignedChoiceIsCancelableAndOnlyThePinnedCandidateCanBeCommitted()
+        {
+            var run=Hand(SiegePotion.Stone);
+            var snapshot=run.CaptureProgress();
+            Tap("SpecialSlot1");
+            Tap("SpecialTarget2");
+            Tap("SpecialChoice-1");
+            Invoke("HandleBack");
+            Assert.That(run.CaptureProgress(), Is.EqualTo(snapshot));
+            Assert.That(Find("SpecialSlot1"), Is.Not.Null);
+            Tap("SpecialSlot1");
+            Tap("SpecialTarget2");
+            Tap("SpecialChoice1");
+            Tap("SpecialChoice-1");
+            Find("SpecialChoice1").OnPointerEnter(new PointerEventData(EventSystem.current));
+            Assert.That(Find("SpecialChoice-1").transform.Find("ForecastCursor"), Is.Not.Null);
+            Invoke("Redraw");
+            Assert.That(run.CaptureProgress(), Is.EqualTo(snapshot));
+            Tap("소환 확정");
+            Assert.That(run.Cards[2], Is.EqualTo("4c"));
+            Assert.That(run.Phase, Is.EqualTo("prepare"));
+            Assert.That(run.PotionAt(1), Is.EqualTo(SiegePotion.None));
+        }
+
+        [Test]
+        public void FirstDealWaitsForAnArmyAndResultOwnsDesktopHelp()
+        {
+            var run=Hand(SiegePotion.Joker);
+            Assert.That(_host.GetComponentsInChildren<TMP_Text>().Any(t=>t.name=="ArmyPercent"), Is.False);
+            Tap("SpecialSlot1");
+            Tap("SpecialTarget2");
+            Tap("JokerSuit3");
+            Tap("SpecialChoice51");
+            Tap("소환 확정");
+            Assert.That(_host.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="ArmyPercent").text, Is.EqualTo("100%"));
+            int Count(string name)=>_host.GetComponentsInChildren<RectTransform>().Count(t=>t.name==name);
+            Assert.That(Count("PlayedCard"), Is.EqualTo(_touch ? 5 : 0));
+            Assert.That(Count("GroupPlacementHelp"), Is.Zero);
+            if (!_touch) Assert.That(Count("DismissHand"), Is.EqualTo(1));
+            Invoke("DismissResult");
+            Assert.That(Count("PlayedCard"), Is.EqualTo(5));
+            Assert.That(Count("DismissHand"), Is.Zero);
+            if (!_touch && run.Survivors>1) Assert.That(Count("GroupPlacementHelp"), Is.EqualTo(1));
         }
 
         [Test]
@@ -328,11 +382,11 @@ namespace PokerDungeon.Tests.PlayMode
             var labels = Find("물약 구매 3").GetComponentsInChildren<TMP_Text>();
             Assert.That(labels.Single(t => t.name == "ManaCost").text, Is.EqualTo(price.ToString()));
             Assert.That(labels.Any(t => t.text == "-25%"), Is.EqualTo(sale));
-            Assert.That(labels.Any(t => t.text == "→"), Is.EqualTo(sale));
+            Assert.That(Find("물약 구매 3").transform.Find("OldPriceStrike") != null, Is.EqualTo(sale));
             if (sale)
             {
                 Assert.That(labels.Single(t => t.name == "BeforeSale").text, Is.EqualTo(visit.ToString()));
-                Assert.That(labels.Single(t => t.name == "AfterSale").text, Is.EqualTo(price.ToString()));
+                Assert.That(labels.Count(t => t.text == price.ToString()), Is.EqualTo(1));
             }
             var potion = Find("물약 구매").GetComponentsInChildren<TMP_Text>();
             Assert.That(potion.Any(t => t.text == "-25%"), Is.False);

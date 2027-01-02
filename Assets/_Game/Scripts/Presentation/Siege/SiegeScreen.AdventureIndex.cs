@@ -40,9 +40,15 @@ namespace PokerDungeon.Presentation.Siege
         private void AdventureIndex()
         {
             bool cards=_section==4;
-            ArchiveTitle(_slots,441,46,818,538);
+            bool legend=!cards && _codex.Career.VisitedEvents<SiegeRun.EncounterCount;
+            ArchiveTitle(_slots,441,46,818,cards || legend ? 538 : 326);
             Label(_slots,cards ? "다섯 장 공개 후 한 패에 한 장" : "10라운드마다 한 번",
-                441,46,522,58,26,Gold);
+                legend ? 345 : 441,46,legend ? 310 : 522,58,26,Gold);
+            if (legend)
+            {
+                Pic(_slots,null,511,46,2,29,ArchiveBrass);
+                Label(_slots,"◇ 방문 전",610,46,170,58,26,Lilac).name="VisitLegend";
+            }
             _selectedCell=null;
             int offset=_page*PageSize;
             for (int i=0; i<PageSize && offset+i<_results.Length; i++)
@@ -56,10 +62,17 @@ namespace PokerDungeon.Presentation.Siege
                 Pic(cell,null,213,56,418,104,"#2D233D");
                 Pic(cell,null,62,56,90,90,ArchiveInk);
                 AdventureIcon(cell,id,62,56,80);
-                Label(cell,title,262,36,300,47,27,tint);
-                string status=count>0 ? (cards ? $"사용 {count:N0}회" : $"방문 {count:N0}회") :
-                    cards ? "사용 전" : "방문 전";
-                Label(cell,status,262,79,300,39,22,count>0 ? AchievementGreen : Lilac);
+                if (!cards && count==0)
+                {
+                    Label(cell,"◇",134,56,40,44,26,Lilac).name="Unvisited";
+                    Label(cell,title,281,56,256,50,28,tint);
+                }
+                else
+                {
+                    Label(cell,title,262,36,300,47,27,tint);
+                    string status=!cards ? $"방문 {count:N0}회" : count>0 ? $"사용 {count:N0}회" : "사용 전";
+                    Label(cell,status,262,79,300,39,22,count>0 ? AchievementGreen : Lilac);
+                }
                 if (id==_entry) SelectAdventure(id,cell);
             }
             if (cards) Label(_slots,"가방 3칸   물약과 특수 카드 공용",441,632,826,60,25,Lilac);
@@ -101,48 +114,64 @@ namespace PokerDungeon.Presentation.Siege
                 Label(_detail,"쓰지 않은 카드는 가방에 보관",270,610,480,52,23,Lilac);
                 return;
             }
-            var (offer,reward,risk)=EncounterGuide(id);
-            Label(_detail,offer,270,287,480,58,26,Gold).name="GuideOffer";
-            Label(_detail,reward,270,371,482,101,24,AchievementGreen).lineSpacing=6;
-            Label(_detail,risk,270,485,482,112,24,id<7 || id is 17 or 19 or 20 ? Lilac : "#FFADA0")
-                .lineSpacing=6;
+            var (offer,reward,risk,note)=EncounterGuide(id);
+            Label(_detail,offer,270,280,480,54,28,Gold).name="GuideOffer";
+            // A potion swap and a new recruit are guaranteed. The wheel has four equal outcomes.
+            var (first,second)=id switch
+            {
+                15 => ("성공","실패"),
+                17 => ("확정","조건"),
+                19 => ("확정","종류"),
+                20 => ("성공 1/3","실패 2/3"),
+                _ => ("성공 50%","실패 50%")
+            };
+            EncounterRow("GuideReward",first,reward,359,AchievementGreen);
+            EncounterRow("GuideRisk",second,risk,446,id<7 || id is 17 or 19 or 20 ? Lilac : "#FFADA0");
+            if (note!=null) Label(_detail,note,270,519,486,51,25).name="GuideNote";
             ArchiveRule(_detail,270,560,454);
             Label(_detail,"지나가면 보상도 손해도 없어요.",270,609,484,53,23,Lilac).name="GuidePass";
         }
 
-        private (string Offer,string Reward,string Risk) EncounterGuide(int id)
+        private void EncounterRow(string name,string condition,string effect,float y,string tint)
         {
-            string feast=$"마력 {_data.FeastMana}";
-            string miss="50%  꽝";
-            string toll=$"50%  마력 +{(id==8 ? _data.PlagueToll : _data.EventToll)}";
-            string duration=$"{_data.EventDuration}라운드 동안";
-            string curse=$"아군 공격력 {_data.EventCursePercent}% 감소";
-            string knight="50%  이번 전투에 검사 한 명 추가";
-            string stake=$"판돈   마력 {_data.GambleCost}";
+            var row=Pic(_detail,null,270,y,488,74,ArchiveInk);
+            row.name=name;
+            Label(row,condition,76,37,146,56,27,tint).name="Condition";
+            Pic(row,null,153,37,2,38,IndexEdge);
+            Label(row,effect,321,37,322,56,27).name="Effect";
+        }
+
+        private (string Offer,string Reward,string Risk,string Note) EncounterGuide(int id)
+        {
+            string feast=$"마력 +{_data.FeastMana}";
+            string toll=$"마력 +{(id==8 ? _data.PlagueToll : _data.EventToll)}";
+            string duration=$"{_data.EventDuration}라운드";
+            string curse=$"공격력 −{_data.EventCursePercent}%";
+            const string knight="이번 전투 적 검사 +1명";
             return id switch
             {
-                0 => ("회복 또는 마력 선택",$"50%  아군의 최대 체력 {_data.FeastHealPercent}% 회복\n또는 {feast} 획득",miss),
-                1 => ("유물 3개 중 하나 선택","50%  고른 유물 획득",miss),
-                2 => ("특수 카드 3장 중 한 장 선택",$"50%  고른 카드 획득\n가방이 가득 차면 대신 {feast}",miss),
-                3 => ("동료 되살리기",$"50%  마지막에 쓰러진 아군 부활\n쓰러진 아군이 없다면 {feast}",miss),
-                4 => ("황금 쿠폰 뽑기",$"50%  다음 보부상에서\n모든 상품 {_data.EventShopPercent}% 할인",miss),
-                5 => ("샘에 손 담그기","50%  무작위 종족 하나의\n강화 단계 +1",miss),
-                6 => ("알 품기",$"50%  {_data.HatchDelay}라운드 뒤 용 한 마리 합류",miss),
-                7 => ("도적과 내기",toll,knight),
-                8 => ("마을 수색",toll,$"50%  기존 아군의 최대 체력 {_data.PlaguePercent}%만큼 피해\n체력은 최소 1 남음"),
-                9 => ("불타는 창고 수색",toll,$"50%  {duration}\n전체 회복 비용 +{_data.EventHealTax}마력"),
-                10 => ("검 또는 샘 선택",toll,$"50%  {duration} 저주\n검을 걸면 공격력 {_data.EventCursePercent}% 감소\n샘을 걸면 정비 중 전체 회복 봉인"),
-                11 => ("지름길로 가기",toll,$"50%  다음 보부상에서\n모든 상품 가격 +{_data.EventShopPercent}%"),
-                12 => ("마도서 펼치기",toll,$"50%  {duration} 특수 카드 봉인"),
-                13 => (stake,$"50%  마력 {_data.GambleWin} 획득\n순이익 +{_data.GambleWin-_data.GambleCost}","50%  판돈 잃음"),
-                14 => ("상자 열기","50%  유물 한 개 획득",knight),
-                15 => ("룰렛 돌리기",$"25%  마력 +{_data.GambleWin}\n25%  마력 +{_data.FeastMana}",$"25%  꽝\n25%  공격력 {_data.EventCursePercent}% 감소 ({_data.EventDuration}라운드)"),
-                16 => ($"계약금   마력 {_data.GambleCost}","50%  에픽 이상 유물 한 개 획득","50%  계약금 잃음"),
-                17 => ("첫 번째 물약 교환","다른 물약 1병 획득","물약 1병 필요   특수 카드는 제외"),
-                18 => ("동전 던지기",$"50%  이번 전투 아군 공격력\n평소의 {_data.CoinBoost}%",$"50%  이번 전투 아군 공격력\n평소의 {_data.CoinPenalty}%"),
-                19 => ("알 깨기","아군 1마리 즉시 합류","종족과 등급은 무작위"),
-                20 => ("잔 3개 중 하나 선택",$"한 잔은 마력 +{_data.GambleWin}","나머지 두 잔은 꽝"),
-                _ => ("카드 한 장 뒤집기",$"50%  마력 +{_data.FeastMana}",$"50%  {duration}\n{curse}")
+                0 => ("회복 또는 마력 선택",$"전체 회복 또는 {feast}","꽝",$"아군마다 최대 체력의 {_data.FeastHealPercent}% 회복"),
+                1 => ("유물 3개 중 하나 선택","고른 유물 획득","꽝",null),
+                2 => ("특수 카드 3장 중 한 장 선택","고른 카드 획득","꽝",$"가방이 가득 차면 대신 {feast}"),
+                3 => ("동료 되살리기","마지막 전사자 부활","꽝",$"쓰러진 아군이 없으면 {feast}"),
+                4 => ("황금 쿠폰 뽑기",$"다음 보부상 {_data.EventShopPercent}% 할인","꽝","모든 상품에 적용"),
+                5 => ("샘에 손 담그기","무작위 종족 강화 +1","꽝",null),
+                6 => ("알 품기",$"{_data.HatchDelay}라운드 뒤 용 합류","꽝",null),
+                7 => ("도적과 내기",toll,knight,null),
+                8 => ("마을 수색",toll,$"최대 체력의 {_data.PlaguePercent}% 피해","기존 아군만 피해 · 최소 체력 1"),
+                9 => ("불타는 창고 수색",toll,$"전체 회복 비용 +{_data.EventHealTax}마력",$"회복 비용은 {duration} 동안 증가"),
+                10 => ("검 또는 샘 걸기",toll,$"선택한 저주 {duration}",$"검  {curse}   샘  전체 회복 봉인"),
+                11 => ("지름길로 가기",toll,$"다음 보부상 {_data.EventShopPercent}% 할증","모든 상품에 적용"),
+                12 => ("마도서 펼치기",toll,$"특수 카드 {duration} 봉인",null),
+                13 => ($"판돈   마력 {_data.GambleCost}",$"마력 {_data.GambleWin} 획득","판돈 잃음",$"성공 시 순이익   마력 +{_data.GambleWin-_data.GambleCost}"),
+                14 => ("상자 열기","유물 1개 획득",knight,null),
+                15 => ("룰렛 돌리기 · 네 칸 각 25%",$"마력 +{_data.GambleWin} 또는 +{_data.FeastMana}",$"꽝 또는 {curse}",$"공격력 감소는 {duration} 동안 유지"),
+                16 => ($"계약금   마력 {_data.GambleCost}","에픽 이상 유물 1개","계약금 잃음",null),
+                17 => ("첫 번째 물약 교환","다른 물약 1병 획득","물약 1병 필요","특수 카드는 교환 불가"),
+                18 => ("동전 던지기",$"아군 공격력 {_data.CoinBoost}%",$"아군 공격력 {_data.CoinPenalty}%","이번 전투에만 적용"),
+                19 => ("알 깨기","아군 1마리 즉시 합류","종족과 등급 무작위",null),
+                20 => ("잔 3개 중 하나 선택",$"마력 +{_data.GambleWin}","꽝",null),
+                _ => ("카드 한 장 뒤집기",feast,$"{duration} {curse}",null)
             };
         }
     }

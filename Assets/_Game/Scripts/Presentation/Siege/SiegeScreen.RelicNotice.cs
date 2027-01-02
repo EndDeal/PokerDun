@@ -26,9 +26,34 @@ namespace PokerDungeon.Presentation.Siege
         private SiegeRun _returnNotice;
         private string _noticePhase;
         private int _noticeWave;
+        private float _noticeHoldAt=-1;
+        private float NoticeClock => _noticeHoldAt>=0 ? _noticeHoldAt : _fxTime;
+
+        // Only the text queue waits. Effects and simulation events still fire at the hit.
+        private void HoldKingNotices()
+        {
+            _noticeHoldAt=_fxTime;
+            foreach (var slot in _noticeSlots)
+                if (slot.Fade) slot.Fade.gameObject.SetActive(false);
+        }
+
+        private void ResumeKingNotices()
+        {
+            if (_noticeHoldAt<0) return;
+            float elapsed=_fxTime-_noticeHoldAt;
+            _noticeHoldAt=-1;
+            foreach (var slot in _noticeSlots)
+                if (slot.Id>=0) slot.Start+=elapsed;
+            for (int i=0;i<_waitingNotices.Count;i++)
+            {
+                var queued=_waitingNotices[i];
+                _waitingNotices[i]=(queued.Id,queued.At+elapsed);
+            }
+        }
 
         private void ClearRelicNotices()
         {
+            _noticeHoldAt=-1;
             _waitingNotices.Clear();
             _announcedModifiers.Clear();
             foreach (var slot in _noticeSlots)
@@ -69,17 +94,17 @@ namespace PokerDungeon.Presentation.Siege
             if (id==9 || _noticePhase is not ("prepare" or "battle")) return;
             if (OngoingModifier(id) && _announcedModifiers.Contains(id)) return;
             foreach (var slot in _noticeSlots)
-                if (slot.Id==id && _fxTime-slot.Start<NoticeSeconds) return;
+                if (slot.Id==id && NoticeClock-slot.Start<NoticeSeconds) return;
             foreach (var pending in _waitingNotices)
                 if (pending.Id==id) return;
             // Keep up to one follow-up group. Do not replay old hits over a later fight.
             if (_waitingNotices.Count>=2*_noticeSlots.Length) return;
-            _waitingNotices.Add((id,_fxTime));
+            _waitingNotices.Add((id,NoticeClock));
         }
 
         private void PresentRelicNotices()
         {
-            if (_noticePhase is not ("prepare" or "battle") || _settings || _guide) return;
+            if (_noticePhase is not ("prepare" or "battle") || _settings || _guide || _noticeHoldAt>=0) return;
             bool battle=_noticePhase=="battle";
             bool hide=!battle && DraggingArmy;
             for (int i=0;i<_noticeSlots.Length;i++)

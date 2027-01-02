@@ -376,6 +376,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void HideTip()
         {
+            ClearBattleUnitTip();
             FitDealCaptions(false);
             _touchUntil = 0;
             _getTip = null;
@@ -576,6 +577,7 @@ namespace PokerDungeon.Presentation.Siege
         private void ShowTip(Vector2 position)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_root,position,null,out var p);
+            if (TryBattleUnitTip(p)) return;
             string text = _getTip();
             if (_hint.text!=text) _hint.text=text;
             bool service=_focus>=0 && _run?.Phase=="prepare";

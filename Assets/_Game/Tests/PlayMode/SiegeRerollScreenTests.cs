@@ -315,7 +315,7 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(band.transform.Find("ActionFace")!=null,Is.EqualTo(ready));
                 Assert.That(status.text,Is.EqualTo(ready ? "구매" : "부족"),card.name);
                 Assert.That(cost.text,Is.EqualTo(price.ToString()),card.name);
-                Assert.That(ColorUtility.ToHtmlStringRGB(status.color),Is.EqualTo(ready ? "401C23" : "FFACA9"));
+                Assert.That(ColorUtility.ToHtmlStringRGB(status.color),Is.EqualTo(ready ? "1E0E36" : "FFACA9"));
                 Assert.That(ColorUtility.ToHtmlStringRGB(cost.color),Is.EqualTo(ready ? "B3F3FF" : "FFACA9"));
                 Assert.That(ColorUtility.ToHtmlStringRGB(gem.color),Is.EqualTo(ready ? "FFFFFF" : "AC95A0"));
                 Assert.That(ColorUtility.ToHtmlStringRGB(band.color),Is.EqualTo(ready ? "FFFFFF" : "9E89AE"));

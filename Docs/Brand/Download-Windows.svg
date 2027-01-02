@@ -1,15 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="324" height="68" viewBox="0 0 324 68" role="img" aria-labelledby="title">
-  <title id="title">Windows ZIP v34 다운로드</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="324" height="76" viewBox="0 0 324 76" role="img" aria-labelledby="title">
+  <title id="title">Windows v35 ZIP 다운로드</title>
   <g shape-rendering="crispEdges">
-    <path fill="#25152e" d="M8 0H316V4H320V8H324V60H320V64H316V68H8V64H4V60H0V8H4V4H8Z"/>
-    <path fill="#3668a9" d="M8 4H316V8H320V56H316V64H8V56H4V8H8Z"/>
-    <path fill="#d7f8ff" d="M8 4H316V8H320V52H316V56H8V52H4V8H8Z"/>
-    <path fill="#72caff" d="M8 12H316V52H8Z"/>
-    <path fill="#98e0ff" d="M8 12H316V32H8Z"/>
-    <path fill="#385584" d="M56 12H58V52H56Z"/>
-    <path fill="#22203c" fill-rule="evenodd" d="M14 16H50V42H35V46H42V49H22V46H29V42H14ZM18 20V38H46V20Z"/>
-    <path fill="#22203c" d="M30 22H34V28H40V30H38V32H36V34H34V36H30V34H28V32H26V30H24V28H30Z"/>
-    <path fill="#f2fdff" d="M302 14H306V18H310V22H306V26H302V22H298V18H302Z"/>
+    <path fill="#171227" d="M8 0H316V4H320V8H324V68H320V72H316V76H8V72H4V68H0V8H4V4H8Z"/>
+    <path fill="#394090" d="M8 4H316V8H320V64H316V72H8V68H4V8H8Z"/>
+    <path fill="#498ada" d="M8 4H316V8H320V60H316V68H8V64H4V8H8Z"/>
+    <path fill="#e2fcff" d="M8 4H316V8H320V56H316V62H8V58H4V8H8Z"/>
+    <path fill="#80cef9" d="M8 11H316V62H8Z"/>
+    <path fill="#b1f3ff" d="M8 10H316V31H8ZM8 31H67V62H8Z"/>
+    <path fill="#498ada" d="M67 11h3v51h-3Z"/>
+    <path fill="#e2fcff" d="M70 11h2v50h-2Z M296 15h4v5h5v4h-5v5h-4v-5h-5v-4h5Z"/>
+    <path fill="#291b35" fill-rule="evenodd" d="M17 17h40v4h3v27h-3v4H40v3h9v4H25v-4h9v-3H17v-4h-3V21h3ZM19 22v24h36V22Z M35 25h4v9h6v3h-3v3h-3v3h-4v-3h-3v-3h-3v-3h6Z"/>
   </g>
-  <text x="180" y="40" fill="#22203c" text-anchor="middle" font-size="18" font-weight="bold" font-family="Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">Windows ZIP v34 다운로드</text>
+  <g text-anchor="middle" fill="#231933" font-family="Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" font-weight="bold">
+    <text x="191" y="34" font-size="21">Windows 다운로드</text>
+    <text x="191" y="54" font-size="13" letter-spacing="1.6">ZIP　 64 BIT　 v35</text>
+  </g>
 </svg>

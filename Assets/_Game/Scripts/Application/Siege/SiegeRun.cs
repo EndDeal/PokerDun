@@ -181,6 +181,7 @@ namespace PokerDungeon.Application.Siege
             InterestEarned = 0;
             _kingDefeated = _timeUsed = CrownActive = false;
             EliteStrikeState = 0;
+            OpeningMissed = false;
             if (Wave == 1) _offer.AddRange(Opening);
             if (Wave % 5 == 0)
             {

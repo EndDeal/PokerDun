@@ -13,10 +13,12 @@ namespace PokerDungeon.Presentation.Siege
         private readonly int[] _drinkSteps = new int[BeltSize];
         private readonly int[] _drinkSlots = new int[BeltSize];
         private int _savedStep, _drinkCount;
+        private bool _openingSeenOnResume;
 
         private void ResetBattleCursor()
         {
             _beforeBattle = null;
+            _openingSeenOnResume = false;
             _drinkCount = _savedStep = 0;
         }
 
@@ -96,6 +98,7 @@ namespace PokerDungeon.Presentation.Siege
                 if (decision) return _run.ResumeDefeat(_savedStep);
                 if (!_run.ResumeSteps(_savedStep, remainder)) return false;
                 _clock = (float)((_savedStep / 60d + remainder) / 1.2d);
+                _openingSeenOnResume = _run.OpeningMissed || _run.EliteStrikeState != 0 || _run.VolleyState != 0;
                 _paused = true;
                 return true;
             }

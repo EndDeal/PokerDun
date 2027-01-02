@@ -35,11 +35,12 @@ namespace PokerDungeon.Tests.EditMode
             return u;
         }
 
-        private void Arrange(int wave, bool veterans = true)
+        private void Arrange(int wave, bool veterans = true, bool percent = false)
         {
             _casts.Clear();
             _run = SiegeRun.CreateForProfile(678, _json, null, null).EnableAdventures();
             if (veterans) _run.EnableVeterans();
+            if (percent) _run.EnableTactics().EnablePercentOpenings();
             _run.Choose(_run.Offer[0]);
             _run.Reveal(-1);
             Field<List<int>>("_relics").Clear();
@@ -48,6 +49,131 @@ namespace PokerDungeon.Tests.EditMode
             Set(_run, "Wave", wave);
             _king = Spawn(301, 65, "king");
             _run.Cue += c => { if (c.Kind == "lance" || c.Kind == "sun") _casts.Add(c); };
+        }
+
+        private void ResolveOpening()
+        {
+            _run.Fight();
+            if (_run.Wave != 30) _run.Tick(.014f);
+            else
+            {
+                for (int i = 0; i < 71; ++i) Call("AdvanceBoss");
+                Assert.That(_run.OpeningMissed, Is.False);
+                Call("AdvanceBoss");
+                Assert.That(_run.RearAmbush, Is.False);
+            }
+        }
+
+        [TestCase(10, 40)]
+        [TestCase(20, 70)]
+        [TestCase(30, 75)]
+        [TestCase(40, 80)]
+        public void EachMarkedAllyLosesItsOwnMaxHpShareOnlyOnce(int wave, int rate)
+        {
+            Arrange(wave, percent: true);
+            var first = Spawn(92, 68, "s4");
+            var second = Spawn(106, 68, "s9");
+            var safe = Spawn(48, 14, "s4");
+            Set(second, "Hp", second.MaxHp - 12);
+            int hp = second.Hp;
+            Assert.That(_run.OpeningHpPercent, Is.EqualTo(rate));
+            Assert.That(first.MaxHp, Is.Not.EqualTo(second.MaxHp));
+            ResolveOpening();
+            Assert.That(_run.OpeningMissed, Is.False);
+            Assert.That(first.Hp, Is.EqualTo(first.MaxHp - (int)Math.Floor(first.MaxHp * rate / 100d + .5)));
+            Assert.That(second.Hp, Is.EqualTo(hp - (int)Math.Floor(second.MaxHp * rate / 100d + .5)));
+            Assert.That(safe.Hp, Is.EqualTo(safe.MaxHp));
+            int taken = second.DamageTaken;
+            _run.Tick(.05f);
+            Assert.That(second.DamageTaken, Is.EqualTo(taken));
+            if (wave != 30) return;
+
+            // Regular lances still use the king's attack after the opening ambush.
+            Call("AimPattern", false);
+            int before = second.Hp, fragile = first.Hp, previous = first.DamageTaken;
+            for (int i = 0; i < 72; ++i) Call("AdvanceBoss");
+            int lance = (int)Math.Floor(.65 * _king.Attack + .5);
+            Assert.That(second.Hp, Is.EqualTo(before - lance));
+            Assert.That(first.DamageTaken - previous, Is.EqualTo(Math.Min(fragile, lance)));
+        }
+
+        [TestCase(10)]
+        [TestCase(20)]
+        [TestCase(30)]
+        [TestCase(40)]
+        public void AnEmptyZoneMustActuallyFireAndGrantsNothing(int wave)
+        {
+            Arrange(wave, percent: true);
+            var safe = Spawn(48, 14, "s4");
+            int mana = _run.Mana;
+            double attack = safe.Attack;
+            ResolveOpening();
+            Assert.That(_run.OpeningMissed, Is.True);
+            Assert.That(_run.Mana, Is.EqualTo(mana));
+            Assert.That(safe.Attack, Is.EqualTo(attack));
+            Assert.That(safe.Hp, Is.EqualTo(safe.MaxHp));
+            Assert.That(_run.LastBattle.DangerHits, Is.Zero);
+
+            Arrange(wave, percent: true);
+            Spawn(48, 14, "s4");
+            Field<SiegePotion[]>("_potions")[0] = SiegePotion.Frost;
+            Assert.That(_run.TogglePotionReservation(0), Is.True);
+            _run.Fight();
+            _run.Tick(1.1f);
+            Assert.That(wave == 30 ? _run.AmbushCancelled : _run.EliteStrikeState == -1, Is.True);
+            Assert.That(_run.OpeningMissed, Is.False);
+        }
+
+        [TestCase(20, 70, .5)]
+        [TestCase(30, 75, 1)]
+        public void OpeningKeepsGuardAndOnlyReducesSwordDamageForScarShield(int wave, int rate, double shield)
+        {
+            Arrange(wave, percent: true);
+            var ally = Spawn(92, 68, "s4");
+            Field<List<int>>("_relics").Add(59);
+            Field<SiegePotion[]>("_potions")[0] = SiegePotion.Guard;
+            Assert.That(_run.TogglePotionReservation(0), Is.True);
+            ResolveOpening();
+            double baseHit = ally.MaxHp * (rate / 100d);
+            int damage = (int)Math.Floor(baseHit * shield * .7 + .5);
+            Assert.That(ally.DamageTaken, Is.EqualTo(damage));
+            Assert.That(ally.DamageBlocked + damage, Is.EqualTo((int)Math.Floor(baseHit + .5)));
+            Assert.That(_run.OpeningMissed, Is.False);
+        }
+
+        [TestCase(true, 7)]
+        [TestCase(false, 6)]
+        public void OpeningRulesSurviveEveryCheckpointWithoutUpgradingOldSaves(bool percent, int version)
+        {
+            var run = SiegeRun.Create(19, _json).EnableAdventures().EnableVeterans().EnableTactics();
+            if (percent) run.EnablePercentOpenings();
+            foreach (string phase in new[] { "offer", "draw", "prepare" })
+            {
+                Assert.That(run.Phase, Is.EqualTo(phase));
+                var bytes = run.CaptureProgress();
+                Assert.That(bytes[3], Is.EqualTo(version));
+                Assert.That(SiegeRun.TryRestoreProgress(_json, bytes, out var restored), Is.True);
+                Assert.That(restored.PercentOpenings, Is.EqualTo(percent));
+                Assert.That(restored.TacticsEnabled, Is.True);
+                CollectionAssert.AreEqual(bytes, restored.CaptureProgress());
+                run = restored;
+                if (phase == "offer") run.Choose(run.Offer[0]);
+                else if (phase == "draw") run.Reveal(-1);
+            }
+            run.EnablePercentOpenings();
+            Assert.That(run.PercentOpenings, Is.EqualTo(percent));
+            foreach (int wave in new[] { 1, 15, 25, 35, 45, 50 })
+            {
+                Set(run, "Wave", wave);
+                Assert.That(run.OpeningHpPercent, Is.Zero);
+            }
+        }
+
+        [Test]
+        public void MissingOrUnsafeOpeningRatesAreRejected()
+        {
+            foreach (string value in new[] { "null", "[]", "[40,70,75]", "[40,70,75,80,90]", "[0,70,75,80]", "[40,70,75,101]" })
+                Assert.Throws<InvalidDataException>(() => SiegeRun.Create(19, _json.Replace("[40, 70, 75, 80]", value)));
         }
 
         [TestCase(20, 93, 94, 94.001)]
@@ -237,9 +363,13 @@ namespace PokerDungeon.Tests.EditMode
         [TestCase(20)]
         [TestCase(30)]
         [TestCase(40)]
-        public void RetryRestoresTheOpeningOnceAndAllowsASecondPlacement(int wave)
+        [TestCase(10, true)]
+        [TestCase(20, true)]
+        [TestCase(30, true)]
+        [TestCase(40, true)]
+        public void RetryRestoresTheOpeningOnceAndAllowsASecondPlacement(int wave, bool percent = false)
         {
-            Arrange(wave);
+            Arrange(wave, percent: percent);
             _run.EnableMobileRewards();
             var ally = Spawn(92, 68);
             Set(ally, "Hp", 1);
@@ -260,6 +390,7 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(_run.AmbushHits, Is.Zero);
             Assert.That(_run.LastBattle.DangerHits, Is.Zero);
             Assert.That(ally.Hp, Is.EqualTo(1));
+            Assert.That(_run.OpeningMissed, Is.EqualTo(percent));
             Assert.That(_casts.Count, Is.EqualTo(wave == 30 ? 2 : 0));
         }
 

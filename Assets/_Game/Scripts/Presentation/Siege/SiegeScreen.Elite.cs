@@ -14,7 +14,9 @@ namespace PokerDungeon.Presentation.Siege
         private bool? _eliteShielded;
         private int OpeningPattern => _run.VolleyActive || _run.VeteranPattern==30 ? _run.Wave : _run.ElitePattern;
         private SiegeVeteranZone _veteranPreview, _veteranImpact;
-        private int _warningVariant;
+        private int _warningVariant, _warningPercent;
+        private RectTransform _enemyStrikePlate, _dodgePlate;
+        private TextMeshProUGUI _dodgedAttack;
         private bool _warningIsVolley;
         private RectTransform _shooterPointer;
         private CanvasGroup _eliteFade, _impactFade;
@@ -191,7 +193,7 @@ namespace PokerDungeon.Presentation.Siege
             if (preview)
             {
                 _eliteNotice=notice;
-                _eliteRisk=Label(plate,"",145,26,280,47,24,Gold);
+                _eliteRisk=Label(plate,"",139,26,266,47,24,Gold);
                 _eliteRisk.name="EliteRisk";
                 Pic(plate,null,310,26,2,29,"#905F63");
                 _eliteDamageHint=Label(plate,"",545,26,458,47,22);
@@ -202,6 +204,7 @@ namespace PokerDungeon.Presentation.Siege
             else
             {
                 _eliteImpact=notice;
+                _enemyStrikePlate=plate;
                 _impactFade=notice.gameObject.AddComponent<CanvasGroup>();
                 _impactFade.blocksRaycasts=false;
                 _eliteResult=Label(plate,"",218,26,422,46,26);
@@ -212,19 +215,59 @@ namespace PokerDungeon.Presentation.Siege
             return floor;
         }
 
+        private static string OpeningName(int wave) => wave switch
+        {
+            20=>"부채꼴 검기", 30=>"후열 기습", 40=>"낙뢰", _=>"선제 검기"
+        };
+
+        // Keep the miss at the same height as the hostile cast. It grants no status effect.
+        private void ShowDodgePlate(int pattern)
+        {
+            if (!_dodgePlate)
+            {
+                _dodgePlate=Pic(_eliteImpact,null,870,170,384,52,"#0D1B2AF5");
+                _dodgePlate.name="OpeningDodge";
+                Pic(_dodgePlate,null,192,1,376,3,"#77F4D0");
+                Pic(_dodgePlate,null,192,51,376,2,"#39897F");
+                for (int edge=0;edge<2;edge++)
+                {
+                    float x=edge==0 ? 5 : 379;
+                    Pic(_dodgePlate,null,x,26,5,38,"#428D8B");
+                    Pic(_dodgePlate,null,x,26,11,11,Gold).localEulerAngles=new Vector3(0,0,45);
+                }
+                _dodgedAttack=Label(_dodgePlate,"",98,26,160,46,23,"#CEF0EF");
+                Pic(_dodgePlate,null,186,26,2,26,"#48777F");
+                Label(_dodgePlate,"전원 회피!",279,26,176,46,30,"#8FFFD4");
+            }
+            _dodgedAttack.text=OpeningName(pattern);
+            _dodgePlate.gameObject.SetActive(true);
+        }
+
         private void RefreshEliteDamageHint()
         {
             // The persistent warning can outlive both an offer and the previous run.
-            if (_warningIsVolley!=_run.VolleyActive || _warningVariant!=_run.VeteranPattern)
+            if (_warningIsVolley!=_run.VolleyActive || _warningVariant!=_run.VeteranPattern ||
+                _warningPercent!=_run.OpeningHpPercent)
             {
                 _warningIsVolley=_run.VolleyActive;
                 _warningVariant=_run.VeteranPattern;
+                _warningPercent=_run.OpeningHpPercent;
                 _eliteCount=-1;
                 _eliteShielded=null;
             }
             if (_warningIsVolley)
             {
                 _eliteDamageHint.text="붉은 띠 밖으로 옮기세요";
+                return;
+            }
+            if (_warningPercent>0)
+            {
+                bool reduced=_warningVariant!=30 && _run.Relics.Contains(59);
+                if (_eliteShielded==reduced) return;
+                _eliteShielded=reduced;
+                double rate=_warningPercent*(reduced ? 1-_data.EliteStrikeReduction : 1);
+                string cue=_warningVariant==30 ? $"{_data.LanceWindup:0.#}초 뒤" : reduced ? "검흔 방패 적용" : "전투 시작 시";
+                _eliteDamageHint.text=$"{cue}   최대 체력의 {rate:0.#}% 피해";
                 return;
             }
             if (_warningVariant==30)
@@ -339,6 +382,11 @@ namespace PokerDungeon.Presentation.Siege
             if (_eliteCount==count) return;
             _eliteCount=count;
             _eliteRisk.color=Ink(count>0 ? "#FFAF91" : "#94FFD7");
+            if (count==0 && _run.OpeningHpPercent>0)
+            {
+                _eliteRisk.text=OpeningName(OpeningPattern)+"   안전";
+                return;
+            }
             _eliteRisk.SetText(_run.VeteranPattern switch
             {
                 20=>"부채꼴 검기   위험 {0}마리",
@@ -386,8 +434,9 @@ namespace PokerDungeon.Presentation.Siege
                 _riskControls.gameObject.SetActive(preview && _deployedRisk>0);
             if (preview) EliteSpeech(pattern,formationChanged);
 
-            int state=pattern!=0 && _run.Phase=="battle"
-                ? (_run.VolleyActive ? _run.VolleyState : _run.EliteStrikeState) : 0;
+            bool dodge=_run.OpeningMissed;
+            int state=pattern!=0 && _run.Phase=="battle" && !_openingSeenOnResume
+                ? (dodge ? SiegeEliteLane.Dodged : _run.VolleyActive ? _run.VolleyState : _run.EliteStrikeState) : 0;
             if (state==0) _elitePlayed=0;
             else if (_elitePlayed!=pattern)
             {
@@ -395,7 +444,10 @@ namespace PokerDungeon.Presentation.Siege
                 _eliteStart=_fxTime;
                 if (!_eliteStrike) _eliteStrike=EliteFloor(false);
                 EliteLanes(_eliteStrike,state);
-                if (_run.VolleyActive)
+                _enemyStrikePlate.gameObject.SetActive(!dodge);
+                if (_dodgePlate) _dodgePlate.gameObject.SetActive(dodge);
+                if (dodge) ShowDodgePlate(pattern);
+                else if (_run.VolleyActive)
                 {
                     _eliteResult.text=state<0 ? "후열 사격   빙결로 무효" :
                         _run.VolleyHits==0 ? "후열 사격   회피 성공" : $"후열 사격   {_run.VolleyHits}마리 피격";
@@ -412,12 +464,20 @@ namespace PokerDungeon.Presentation.Siege
                 _eliteResult.color=Ink(state<0 ? "#96EEFF" : Gold);
             }
             if (!_eliteStrike) return;
-            float age=(_fxTime-_eliteStart)/EliteDuration;
+            float age=(_fxTime-_eliteStart)/(dodge ? 1f : EliteDuration);
             bool visible=state!=0 && age<1 && !_guide && !_settings;
             if (_eliteStrike.gameObject.activeSelf!=visible) _eliteStrike.gameObject.SetActive(visible);
             if (_eliteImpact.gameObject.activeSelf!=visible) _eliteImpact.gameObject.SetActive(visible);
             if (!visible) return;
-            _impactFade.alpha=_eliteFade.alpha=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,age));
+            _impactFade.alpha=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,age));
+            if (dodge)
+            {
+                float scale=age<.10f ? Mathf.SmoothStep(.86f,1.06f,age*10) :
+                    Mathf.SmoothStep(1.06f,1,Mathf.InverseLerp(.10f,.24f,age));
+                _dodgePlate.localScale=Vector3.one*scale;
+                age=Mathf.Min(1,age/EliteDuration);
+            }
+            _eliteFade.alpha=dodge ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,1,age)) : _impactFade.alpha;
             if (_run.VeteranPattern is 20 or 40) { _veteranImpact.Advance(age); return; }
             for (int i=0;i<(pattern is 20 or 40 ? 2 : 1);i++)
                 _eliteSlashes[i].Advance(age);

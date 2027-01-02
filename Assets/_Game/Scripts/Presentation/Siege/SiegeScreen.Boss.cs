@@ -68,7 +68,7 @@ namespace PokerDungeon.Presentation.Siege
             _castBar.color=Ink(frozen ? "#84DFFF" : sun ? "#FF8280" : "#FFE093");
             _castState.color=frozen ? _castBar.color : Ink("#FFF1CE");
             if (_run.RearAmbush)
-                _castState.text=_danger.MarkCount==0 ? "기습 회피" : $"후열 기습  {_danger.MarkCount}마리";
+                _castState.text=_danger.MarkCount==0 ? "표적 없음" : $"후열 기습  {_danger.MarkCount}마리";
             else _castState.text=frozen ? "시전 정지" : !sun ? "직선 관통" :
                     _run.BossHit==2 ? "범위 확대" : _run.BossHit==1 ? "2타" : "1타";
             if (sun)

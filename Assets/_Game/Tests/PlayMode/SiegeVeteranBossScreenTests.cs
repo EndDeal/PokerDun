@@ -59,6 +59,78 @@ namespace PokerDungeon.Tests.PlayMode
             Canvas.ForceUpdateCanvases();
         }
 
+        [UnityTest] public IEnumerator LineDodge() => CheckDodge(10,40);
+        [UnityTest] public IEnumerator FanDodge() => CheckDodge(20,70);
+        [UnityTest] public IEnumerator RearDodge() => CheckDodge(30,75);
+        [UnityTest] public IEnumerator StormDodge() => CheckDodge(40,80);
+
+        private IEnumerator CheckDodge(int wave,int percent)
+        {
+            var run=SiegeRun.Create(678,Resources.Load<TextAsset>("SiegeBalance").text)
+                .EnableAdventures().EnableVeterans().EnableTactics().EnablePercentOpenings();
+            run.Choose(run.Offer[0]);
+            typeof(SiegeRun).GetProperty("Wave").SetValue(run,wave);
+            typeof(SiegeRun).GetMethod("BeginWave",Private).Invoke(run,null);
+            run.Choose(-1);
+            run.Reveal(-1);
+            var first=run.Units.First(u=>u.Ally);
+            // Use a free cell at the rear edge of the first storm circle.
+            Assert.That(run.PlaceUnit(first.Id,70,68),Is.True);
+            Assert.That(run.InOpeningAttack(first.X,first.Y),Is.True);
+            Set("_run",run);
+            Call("Redraw");
+            Refresh();
+            yield return null;
+            var root=_canvas.transform.Find("SafeArea");
+            var notice=root.Find("EliteNotice");
+            var hint=notice.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="EliteDamageHint");
+            var risk=notice.GetComponentsInChildren<TMP_Text>().Single(t=>t.name=="EliteRisk");
+            Assert.That(hint.text,Does.Contain($"최대 체력의 {percent}%"));
+            Assert.That(hint.isTextOverflowing,Is.False);
+            Assert.That(risk.text,Does.Not.Contain("안전"));
+            Capture($"Dodge35-{wave}-Risk");
+            foreach (var u in run.Units.Where(u=>u.Ally && run.InOpeningAttack(u.X,u.Y)).ToArray())
+            {
+                bool placed=false;
+                for (int x=48;x<=232 && !placed;x+=16)
+                    if (!run.InOpeningAttack(x,14)) placed=run.PlaceUnit(u.Id,x,14);
+                Assert.That(placed,Is.True);
+            }
+            Set("_formationDirty",true);
+            Refresh();
+            Assert.That(risk.text,Does.Contain("안전"));
+            Set("_speed",wave is 30 or 40 ? 4 : 1);
+            Set("_battleStart",run.Mana);
+            run.Fight();
+            Call("Redraw");
+            run.Tick(.06f);
+            Refresh();
+            if (wave==30)
+            {
+                Assert.That(run.OpeningMissed,Is.False);
+                Assert.That(root.Find("EliteImpact/OpeningDodge"),Is.Null);
+                run.Tick(.96f);
+                Refresh();
+            }
+            Assert.That(run.OpeningMissed,Is.True);
+            Set("_fxTime",.24f);
+            Refresh();
+            var badge=root.Find("EliteImpact/OpeningDodge");
+            Assert.That(badge.gameObject.activeInHierarchy,Is.True);
+            Assert.That(badge.GetComponentsInChildren<TMP_Text>().Single(t=>t.text=="전원 회피!").isTextOverflowing,Is.False);
+            Assert.That(badge.GetComponentsInChildren<Graphic>().Any(g=>g.raycastTarget),Is.False);
+            Assert.That(root.Find("EliteStrike").gameObject.activeInHierarchy,Is.True);
+            Capture($"Dodge35-{wave}-Clear");
+            Set("_fxTime",1.1f);
+            Refresh();
+            Assert.That(badge.gameObject.activeInHierarchy,Is.False);
+            Assert.That(root.Find("EliteStrike").gameObject.activeSelf,Is.False);
+            Set("_openingSeenOnResume",true);
+            Call("ResetEliteFloor");
+            Refresh();
+            Assert.That(root.Find("EliteImpact").gameObject.activeSelf,Is.False);
+        }
+
         private IEnumerator Check(int wave,string title)
         {
             var run=SiegeRun.Create(678,Resources.Load<TextAsset>("SiegeBalance").text)
@@ -183,7 +255,10 @@ namespace PokerDungeon.Tests.PlayMode
                 string folder=Path.Combine(UnityEngine.Application.dataPath,"../Logs/QA-20270101-Release28/02");
                 Directory.CreateDirectory(folder);
                 string device=Touch ? "Touch" : "PC";
-                File.WriteAllBytes(Path.Combine(folder,$"VeteranBoss-{device}-{stage}.png"),frame.EncodeToPNG());
+                string path=stage.StartsWith("Dodge35-")
+                    ? Path.Combine(UnityEngine.Application.dataPath,"../Logs",device+stage+".png")
+                    : Path.Combine(folder,$"VeteranBoss-{device}-{stage}.png");
+                File.WriteAllBytes(path,frame.EncodeToPNG());
             }
             finally
             {

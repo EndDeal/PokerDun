@@ -56,9 +56,10 @@ namespace PokerDungeon.Presentation.Siege
         }
 
         private static readonly Color32 Shadow=new(41,12,39,218);
-        private Color32 Edge => _state<0 ? new Color32(100,222,255,255) : new Color32(255,105,76,255);
-        private Color32 Light => _state<0 ? new Color32(227,255,255,255) : new Color32(255,232,157,255);
-        private Color32 Wash => _state<0 ? new Color32(68,189,255,68) : new Color32(224,29,57,92);
+        private bool Missed => _state==SiegeEliteLane.Dodged && _age>=.20f;
+        private Color32 Edge => Missed ? new Color32(71,223,201,244) : _state<0 ? new Color32(100,222,255,255) : new Color32(255,105,76,255);
+        private Color32 Light => Missed ? new Color32(211,255,240,255) : _state<0 ? new Color32(227,255,255,255) : new Color32(255,232,157,255);
+        private Color32 Wash => Missed ? new Color32(52,197,212,32) : _state<0 ? new Color32(68,189,255,68) : new Color32(224,29,57,92);
 
         protected override void OnPopulateMesh(VertexHelper mesh)
         {

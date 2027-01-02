@@ -61,6 +61,23 @@ namespace PokerDungeon.Tests.PlayMode
             try
             {
                 Time.captureFramerate=25;
+                if (Environment.GetCommandLineArgs().Contains("-siegeOpeningClip"))
+                {
+                    // Use local, unwrapped CaptureProgress() fixtures from the balance runner.
+                    // Record the exact same board before moving, after moving and at impact.
+                    foreach (int wave in new[] { 40, 20, 30 })
+                    {
+                        var bytes=File.ReadAllBytes($"Logs/SiegeShowcase/Opening{wave}.dat");
+                        Assert.That(SiegeRun.TryRestoreProgress(_json,bytes,out var run),Is.True);
+                        Assert.That(run.Wave,Is.EqualTo(wave));
+                        Assert.That(run.Phase,Is.EqualTo("prepare"));
+                        Assert.That(run.OpeningHpPercent,Is.Positive);
+                        yield return Shot(0,wave,"opening"+wave,5.2f,replay:run);
+                    }
+                    yield return Shot(902,2,"royal",5.68f);
+                    Debug.Log("[SiegeReel] "+_directory);
+                    yield break;
+                }
                 if (Environment.GetCommandLineArgs().Contains("-siegeArtClip"))
                 {
                     // Ordinary seeded fights bookend isolated first strikes. No player profile.
@@ -126,9 +143,29 @@ namespace PokerDungeon.Tests.PlayMode
             Add("mage",317,64);
         }
 
-        private IEnumerator Shot(int seed,int wave,string name,float duration,float start=-1,string signature=null)
+        private static void MoveOut(SiegeRun run,SiegeUnit unit)
         {
-            var run=SelectWave(seed,wave);
+            double best=double.PositiveInfinity,bx=0,by=0;
+            for (int y=10;y<=126;y+=4)
+            for (int x=44;x<=240;x+=4)
+            {
+                double dx=unit.X-x,dy=unit.Y-y,cost=dx*dx+dy*dy;
+                if (cost>=best || run.InOpeningAttack(x,y) || !run.CanPlaceUnit(unit.Id,x,y)) continue;
+                best=cost;
+                bx=x;
+                by=y;
+            }
+            Assert.That(double.IsInfinity(best),Is.False);
+            Assert.That(run.PlaceUnit(unit.Id,bx,by),Is.True);
+        }
+
+        private IEnumerator Shot(int seed,int wave,string name,float duration,float start=-1,
+            string signature=null,SiegeRun replay=null)
+        {
+            var run=replay ?? SelectWave(seed,wave);
+            var risk=replay?.Units.Where(u=>u.Ally && u.Hp>0 && run.InOpeningAttack(u.X,u.Y))
+                .OrderBy(u=>u.Id).ToArray();
+            if (risk!=null) Assert.That(risk,Is.Not.Empty);
             int funds=run.Mana;
             if (start>=0)
             {
@@ -137,7 +174,7 @@ namespace PokerDungeon.Tests.PlayMode
                 if (signature!=null) StageFirstStrike(run,signature);
                 run.Tick(start);
             }
-            else if (wave==10 || wave==40) run.Reveal(-1);
+            else if (replay==null && (wave==10 || wave==40)) run.Reveal(-1);
             else if (seed==2) for(int i=0;i<4;i++) run.Reveal(i);
 
             var host=new GameObject("Siege capture");
@@ -145,7 +182,12 @@ namespace PokerDungeon.Tests.PlayMode
             var screen=host.AddComponent<SiegeScreen>();
             var type=typeof(SiegeScreen);
             type.GetField("_run",Private).SetValue(screen,run);
-            if (signature!=null) type.GetField("_coach",Private).SetValue(screen,false);
+            if (signature!=null || replay!=null) type.GetField("_coach",Private).SetValue(screen,false);
+            if (replay!=null)
+            {
+                type.GetField("_sound",Private).SetValue(screen,false);
+                type.GetField("_music",Private).SetValue(screen,false);
+            }
             type.GetField("_battleStart",Private).SetValue(screen,funds);
             type.GetMethod("Redraw",Private).Invoke(screen,null);
             var canvas=host.GetComponentInChildren<Canvas>();
@@ -164,7 +206,7 @@ namespace PokerDungeon.Tests.PlayMode
                 canvas.planeDistance=1;
                 canvas.transform.Find("SafeArea").localScale=Vector3.one*.5f;
                 // Let the first shader/font upload settle before timing the card reveal.
-                if (seed==2)
+                if (seed==2 || replay!=null)
                 {
                     Canvas.ForceUpdateCanvases();
                     camera.Render();
@@ -175,14 +217,29 @@ namespace PokerDungeon.Tests.PlayMode
                 int index=0;
                 bool focused=false;
                 int used=0;
-                if (wave==30 || wave==50)
+                if (replay==null && (wave==30 || wave==50))
                 {
                     Assert.That(run.Potions,Is.EqualTo(3));
                     Assert.That(run.PotionAt(2),Is.EqualTo(wave==30 ? SiegePotion.Lightning : SiegePotion.Frost));
                 }
                 while (Time.unscaledTime-from<duration && index<Mathf.CeilToInt(duration*120))
                 {
-                    if (wave==30 || wave==50)
+                    if (replay!=null)
+                    {
+                        float time=Mathf.Min(index*.04f,Time.unscaledTime-from);
+                        while (used<risk.Length && time>=.56f+used*1.12f/risk.Length)
+                        {
+                            MoveOut(run,risk[used++]);
+                            type.GetField("_formationDirty",Private).SetValue(screen,true);
+                        }
+                        if (time>=2 && run.Phase=="prepare" && !focused)
+                        {
+                            Assert.That(used,Is.EqualTo(risk.Length));
+                            type.GetMethod("BeginBattle",Private).Invoke(screen,null);
+                            focused=true;
+                        }
+                    }
+                    else if (wave==30 || wave==50)
                     {
                         float elapsed=Time.unscaledTime-from;
                         int slot=wave==30 ? (used==0 ? 0 : 2) : (used==0 ? 2 : 1);
@@ -247,8 +304,9 @@ namespace PokerDungeon.Tests.PlayMode
                     Assert.That(run.Levels[3],Is.EqualTo(1));
                     Assert.That(run.Phase,Is.Not.EqualTo("prepare"));
                 }
-                if (wave==30 || wave==50) Assert.That(used,Is.EqualTo(2));
-                if (wave==20) Assert.That(run.Relics,Does.Contain(9));
+                if (replay!=null) Assert.That(run.OpeningMissed,Is.True);
+                else if (wave==30 || wave==50) Assert.That(used,Is.EqualTo(2));
+                else if (wave==20) Assert.That(run.Relics,Does.Contain(9));
             }
             finally
             {

@@ -7,6 +7,7 @@ namespace PokerDungeon.Presentation.Siege
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class SiegeEliteLane : MaskableGraphic
     {
+        internal const int Dodged=2;
         private Vector2 _a,_b,_c,_d;
         private int _state;
         private float _age;
@@ -57,8 +58,15 @@ namespace PokerDungeon.Presentation.Siege
             bool ice=_state<0, warning=_state==0;
             var edge=ice ? new Color32(97,223,255,255) : new Color32(255,104,75,255);
             var light=ice ? new Color32(228,255,255,255) : new Color32(255,230,157,255);
+            bool missed=_state==Dodged && _age>=.20f;
+            if (missed)
+            {
+                edge=new Color32(71,223,201,244);
+                light=new Color32(211,255,240,255);
+            }
             var shadow=new Color32(42,13,37,214);
             var fill=ice ? new Color32(68,189,255,68) : new Color32(224,29,57,90);
+            if (missed) fill=new Color32(52,197,212,32);
             Quad(mesh,_a,_b,_c,_d,fill);
             // Inset the brighter bevel into the dangerous side of the exact projected boundary.
             var bevel=edge;

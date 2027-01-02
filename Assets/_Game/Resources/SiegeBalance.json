@@ -105,6 +105,7 @@
   "GuardTime": 3.7,
   "MeleeWaitSeconds": 0.4,
   "BlockedReach": 4,
+  "BossOpeningHpPercent": [40, 70, 75, 80],
   "EliteStrikeDamage": 0.35,
   "LanceWindup": 1.2,
   "LanceHalfWidth": 13,

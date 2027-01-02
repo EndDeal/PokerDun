@@ -9,6 +9,20 @@ namespace PokerDungeon.Application.Siege
         public const double EliteFrontX = 196, EliteHalfWidth = 10;
         public int ElitePattern => !IsPractice && (Wave == 10 || Wave == 20 || Wave == 40) ? Wave : 0;
         public int EliteStrikeState { get; private set; }
+        public bool PercentOpenings { get; private set; }
+        public int OpeningHpPercent => PercentOpenings && (ElitePattern != 0 || VeteranPattern == 30)
+            ? _balance.BossOpeningHpPercent[Wave / 10 - 1] : 0;
+        public bool OpeningMissed { get; private set; }
+
+        public SiegeRun EnablePercentOpenings()
+        {
+            if (TacticsEnabled && !IsPractice && Wave == 1 && Phase == "offer") PercentOpenings = true;
+            return this;
+        }
+
+        private double OpeningDamage(SiegeUnit king, SiegeUnit victim, double attackFactor) =>
+            OpeningHpPercent > 0 ? victim.MaxHp * (OpeningHpPercent / 100.0) : king.Damage * attackFactor;
+
         // A delayed ambush is a cast, never an extra time-zero elite strike.
         public int VeteranPattern => Veterans && !IsPractice && Wave is 20 or 30 or 40 ? Wave : 0;
         public bool RearAmbush { get; private set; }
@@ -67,6 +81,8 @@ namespace PokerDungeon.Application.Siege
             EliteStrikeState = Frozen(king) ? -1 : 1;
             if (EliteStrikeState < 0) return;
 
+            // A shield or a frozen caster is not a successful dodge.
+            OpeningMissed = PercentOpenings;
             // Check the formation once. Fallen can add new skeletons while resolving hits.
             int count = _units.Count;
             for (int i = 0; i < count; i++)
@@ -75,7 +91,8 @@ namespace PokerDungeon.Application.Siege
                 if (ally.Ally && ally.Hp > 0 && InEliteStrike(ally.PosX, ally.PosY))
                 {
                     // Preserve the original hit in the ledger, even when the relic absorbs half.
-                    double hit = king.Damage * _balance.EliteStrikeDamage;
+                    OpeningMissed = false;
+                    double hit = OpeningDamage(king, ally, _balance.EliteStrikeDamage);
                     double damage = ally.Front ? hit * _balance.FrontDamage : hit;
                     if (Has(59))
                     {
@@ -114,6 +131,7 @@ namespace PokerDungeon.Application.Siege
         private void StartBoss()
         {
             EndPattern();
+            OpeningMissed = false;
             AmbushHits = 0;
             AmbushCancelled = false;
             _thrustDue = false;
@@ -190,6 +208,8 @@ namespace PokerDungeon.Application.Siege
             }
             if (--_castTicks > 0) return true;
 
+            // Only an empty initial target set counts, never a fallen or revived mark.
+            if (RearAmbush) OpeningMissed = PercentOpenings && _ambushTargets.Count == 0;
             _boss.Swing = .2;
             _boss.LastAttack = _elapsed;
             Cue?.Invoke(new SiegeCue(BossTelegraph, _boss, _bossTarget, BossHit + 1, BossTargetX, BossTargetY));
@@ -229,7 +249,7 @@ namespace PokerDungeon.Application.Siege
 
         private void BossDamage(SiegeUnit king, SiegeUnit victim, double factor)
         {
-            double amount = king.Damage * factor;
+            double amount = RearAmbush ? OpeningDamage(king, victim, factor) : king.Damage * factor;
             ApplyHit(victim, victim.Front ? amount * _balance.FrontDamage : amount, amount);
             if (victim.Hp <= 0) Fallen(king, victim);
         }

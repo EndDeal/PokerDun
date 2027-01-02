@@ -151,6 +151,7 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public double MeleeWaitSeconds { get; private set; }
         [DataMember(IsRequired = true)] public double BlockedReach { get; private set; }
         [DataMember(IsRequired = true)] public double GuardTime { get; private set; }
+        [DataMember(IsRequired = true)] public int[] BossOpeningHpPercent { get; private set; }
         [DataMember(IsRequired = true)] public double EliteStrikeDamage { get; private set; }
         [DataMember(IsRequired = true)] public double LanceWindup { get; private set; }
         [DataMember(IsRequired = true)] public double LanceHalfWidth { get; private set; }
@@ -315,6 +316,8 @@ namespace PokerDungeon.Domain.Siege
                 throw new InvalidDataException("Invalid AllySplashRadius");
             if (!(AllySplash > 0 && AllySplash <= 1))
                 throw new InvalidDataException("Invalid AllySplash");
+            if (BossOpeningHpPercent?.Length != 4 || BossOpeningHpPercent.Any(percent => percent is < 1 or > 100))
+                throw new InvalidDataException("Invalid BossOpeningHpPercent");
             if (!(EliteStrikeDamage > 0 && EliteStrikeDamage <= 1))
                 throw new InvalidDataException("Invalid EliteStrikeDamage");
             if (!(LanceWindup > 0 && LanceWindup <= 10 && LanceRecovery > 0 && LanceRecovery <= 10 &&

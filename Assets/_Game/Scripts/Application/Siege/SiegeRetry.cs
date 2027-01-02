@@ -138,6 +138,7 @@ namespace PokerDungeon.Application.Siege
             _kingDefeated = CrownActive = _timeUsed = _survivorUsed = false;
             _accumulator = _elapsed = _endDelay = 0;
             EliteStrikeState = 0;
+            OpeningMissed = false;
             AssignVolley();
             _boss = null;
             EndPattern();

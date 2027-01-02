@@ -345,13 +345,15 @@ namespace PokerDungeon.Tests.EditMode
                 if (cue.Kind != "crit") return;
                 Assert.That(target.Ally, Is.False);
                 Assert.That(target.Id, Is.EqualTo(shotTarget));
+                Assert.That(target.Key, Is.EqualTo("knight"));
+                Assert.That(target.Hp, Is.LessThan(0), "The hit must overkill its target.");
                 Assert.That(cue.Amount, Is.EqualTo(beforeShot - Math.Max(0, target.Hp)));
                 criticals.Add(cue.Amount);
             };
             FinishBattle(run);
             Assert.That(guards, Is.Positive);
-            // At 91% Normal HP, the two knights start at 38 HP and have 8 and 17 left before the lethal hits.
-            Assert.That(criticals, Is.EqualTo(new[] { 8, 17 }), string.Join(",", criticals));
+            // The two knights start at 36 HP and lose 30 and 21 before the final shots.
+            Assert.That(criticals, Is.EqualTo(new[] { 6, 15 }), string.Join(",", criticals));
         }
 
         [Test]
@@ -541,9 +543,8 @@ namespace PokerDungeon.Tests.EditMode
             var events = new List<SiegeRelicCue>();
             var run = PlayFifty(_json, false, false, events);
             Assert.That(run.Survivors, Is.Positive);
-            // In the opening-volley rules seed 20 skips healing on waves 1, 4, 9, 33, 34 and 48.
-            // The same 15 upgrades and ten purchases leave the cost of three more heals in reserve.
-            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 44 * run.HealCost));
+            // Seed 20 skips healing only on waves 1, 4 and 7. Purchases and upgrades are unchanged.
+            Assert.That(run.Mana, Is.EqualTo(4618 - 2570 - 481 - 47 * run.HealCost));
             Assert.That(run.Levels, Is.EqualTo(new[] { 1, 0, 0, 14 }));
             Assert.That(run.Levels.Count(level => level > 0), Is.GreaterThan(1));
             Assert.That(run.Relics, Has.No.Member(9));

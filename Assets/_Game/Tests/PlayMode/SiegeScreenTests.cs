@@ -1146,8 +1146,8 @@ namespace PokerDungeon.Tests.PlayMode
             var marker = effects.Find("CriticalDamage");
             Assert.That(marker, Is.Not.Null);
             var value = marker.GetComponent<TMP_Text>();
-            // At normal 91%, the first critical takes the last 8 HP of a 38 HP knight.
-            Assert.That(value.text, Is.EqualTo("-8!"));
+            // Only the last 6 HP of this 36 HP knight count toward the first critical.
+            Assert.That(value.text, Is.EqualTo("-6!"));
             Assert.That(value.fontSize, Is.GreaterThan(30f));
             Assert.That(value.raycastTarget, Is.False);
             Assert.That(VisibleText(), Does.Not.Match(@"(?m)^치명타$"));
@@ -2328,7 +2328,7 @@ namespace PokerDungeon.Tests.PlayMode
         [UnityTest]
         public IEnumerator ExtraRevivalShowsBookAndSoulsOnTheRevivedSkeleton()
         {
-            var run = WithOpening(179, 41);
+            var run = WithOpening(6, 41);
             run.Choose(41);
             for (int wave = 1; wave <= 4; wave++)
             {

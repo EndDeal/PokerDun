@@ -51,8 +51,10 @@ namespace PokerDungeon.Application.Siege
             }
             else
             {
-                unit.Hp = unit.MaxHp = (int)Math.Ceiling(stats.Hp * _balance.LifeScale[Wave - 1] * (_balance.DifficultyLife[Difficulty] / 100.0));
-                unit.Damage = Math.Ceiling(stats.Attack * _balance.PowerScale[Wave - 1] * (_balance.DifficultyPower[Difficulty] / 100.0));
+                int life = IsPractice ? _balance.PracticeEnemyPercent : _balance.DifficultyLife[Difficulty];
+                int power = IsPractice ? _balance.PracticeEnemyPercent : _balance.DifficultyPower[Difficulty];
+                unit.Hp = unit.MaxHp = (int)Math.Ceiling(stats.Hp * _balance.LifeScale[Wave - 1] * (life / 100.0));
+                unit.Damage = Math.Ceiling(stats.Attack * _balance.PowerScale[Wave - 1] * (power / 100.0));
             }
             _units.Add(unit);
             return unit;

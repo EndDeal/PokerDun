@@ -50,12 +50,14 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         // Recreate the two v23 automatic deployments without a developer's save files.
-        private SiegeRun Deployment(int target)
+        private SiegeRun Deployment(int target,bool archived=false)
         {
             var picks=target==45 ? new[]{20,13,4,0,15,35,1,38,21,43,31,23,57,17} :
                 new[]{1,15,57,13,8,7,17,37,2,43,38};
             int seed=target==45 ? 611786475 : 1224360612;
-            var run=SiegeRun.CreateForProfile(seed,Read<string>("_json"),null,new SiegeCodex(),difficulty:0);
+            var json=Read<string>("_json");
+            if (archived) json=SiegeFormationBenchmark.WithEasyPercent(json,78);
+            var run=SiegeRun.CreateForProfile(seed,json,null,new SiegeCodex(),difficulty:0);
             run.Choose(picks[0]);
             for (int wave=1;wave<=target;wave++)
             {
@@ -128,10 +130,16 @@ namespace PokerDungeon.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator FourVolleyGripsPickTheirOwnAllies() => EveryVolleyGripPicksItsOwnAlly(35,17,4,268,54,55);
+        public IEnumerator FourVolleyGripsPickTheirOwnAllies() => EveryVolleyGripPicksItsOwnAlly(35,17,4,268,54,55,archived:true);
 
         [UnityTest]
-        public IEnumerator NineteenVolleyGripsPickTheirOwnAllies() => EveryVolleyGripPicksItsOwnAlly(45,96,19,63,96,55);
+        public IEnumerator NineteenVolleyGripsPickTheirOwnAllies() => EveryVolleyGripPicksItsOwnAlly(45,96,19,63,96,55,archived:true);
+
+        [UnityTest]
+        public IEnumerator CurrentWave35GripsPickTheirOwnAllies() => EveryVolleyGripPicksItsOwnAlly(35,35,7,352,54,55);
+
+        [UnityTest]
+        public IEnumerator CurrentWave45GripsPickTheirOwnAllies() => EveryVolleyGripPicksItsOwnAlly(45,105,19,63,96,55);
 
         [UnityTest]
         public IEnumerator TouchThatCrossesAnotherImpBeforeUiUpdateKeepsTheFirstImp()
@@ -190,7 +198,7 @@ namespace PokerDungeon.Tests.PlayMode
         [UnityTest]
         public IEnumerator VolleyPreviewTracksOnlyTheFingerAndRestoresOriginalRisk()
         {
-            var run=Deployment(45);
+            var run=Deployment(45,archived:true);
             yield return null;
             var first=run.Units.Single(u=>u.Id==84);
             var pointer=new PointerEventData(EventSystem.current)
@@ -248,9 +256,9 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.HasPlacements,Is.False);
         }
 
-        private IEnumerator EveryVolleyGripPicksItsOwnAlly(int wave,int army,int count,int moveId,int moveX,int moveY)
+        private IEnumerator EveryVolleyGripPicksItsOwnAlly(int wave,int army,int count,int moveId,int moveX,int moveY,bool archived=false)
         {
-            var run=Deployment(wave);
+            var run=Deployment(wave,archived);
             // Newly created UnitInfo graphics need a rendered canvas before GraphicRaycaster
             // can see them. ForceUpdateCanvases alone does not guarantee a nonnegative depth.
             yield return null;

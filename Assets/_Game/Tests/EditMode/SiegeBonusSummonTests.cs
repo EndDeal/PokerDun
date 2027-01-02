@@ -155,11 +155,12 @@ namespace PokerDungeon.Tests.EditMode
             Assert.That(seen, Is.True);
         }
 
-        [Test]
-        public void FirstDeathCreatesOnlyOneScaledSkeletonWhereTheAllyFell()
+        [TestCase(33, 1)]
+        [TestCase(38, 2)]
+        public void FirstDeathCreatesOnlyOneScaledSkeletonWhereTheAllyFell(int seed, int fallen)
         {
-            // Wave five offers relic 8 at full price and kills three original allies.
-            var run = SiegeRun.Create(33, _json);
+            // Both shops offer relic 8 at full price. A second death must not grant a second summon.
+            var run = SiegeRun.Create(seed, _json);
             run.Choose(run.Offer[0]);
             for (int w = 1; w < 5; w++)
             {
@@ -188,7 +189,7 @@ namespace PokerDungeon.Tests.EditMode
             };
             run.Fight();
             run.Tick(120);
-            Assert.That(originals.Count(u => u.Hp <= 0), Is.GreaterThanOrEqualTo(2));
+            Assert.That(originals.Count(u => u.Hp <= 0), Is.EqualTo(fallen));
             Assert.That(count, Is.EqualTo(1));
         }
 

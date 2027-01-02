@@ -24,7 +24,16 @@ namespace PokerDungeon.Tests.PlayMode
             json = Regex.Replace(json, @"(""AllySplash""\s*:\s*)[\d.]+", "${1}0.6");
             json = Regex.Replace(json, @"(""DiscoveryRelics""\s*:\s*)\[[^\]]+\]",
                 "${1}[48,49,50,51,52,53,54,55,56,57,58,59]");
-            return Regex.Replace(json, @"(""Difficulty(?:Life|Power)""\s*:\s*\[\s*)\d+", "${1}" + percent);
+            return WithEasyPercent(json, percent);
+        }
+
+        // Only these recorded formations depend on a specific historical easy multiplier.
+        // At 85% it equals v34 Normal, so keep the adjacent test slot strictly higher.
+        internal static string WithEasyPercent(string json, int percent)
+        {
+            return Regex.Replace(json, @"(""Difficulty(?:Life|Power)""\s*:\s*\[\s*)\d+(\s*,\s*)(\d+)",
+                m => m.Groups[1].Value + percent + m.Groups[2].Value +
+                    System.Math.Max(percent + 1, int.Parse(m.Groups[3].Value)));
         }
     }
 }

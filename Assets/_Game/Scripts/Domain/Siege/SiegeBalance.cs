@@ -127,6 +127,7 @@ namespace PokerDungeon.Domain.Siege
         [DataMember(IsRequired = true)] public string PracticeLayout { get; private set; }
         [DataMember(IsRequired = true)] public int PracticeKingHp { get; private set; }
         [DataMember(IsRequired = true)] public int PracticeKingAttack { get; private set; }
+        [DataMember(IsRequired = true)] public int PracticeEnemyPercent { get; private set; }
         [DataMember(IsRequired = true)] public string[] Layouts { get; private set; }
         [DataMember(IsRequired = true)] public double[] LifeScale { get; private set; }
         [DataMember(IsRequired = true)] public double[] PowerScale { get; private set; }
@@ -414,7 +415,7 @@ namespace PokerDungeon.Domain.Siege
                 !(BlockedReach >= 0) || double.IsInfinity(BlockedReach))
                 throw new InvalidDataException("Invalid MeleeWaitSeconds or BlockedReach");
             if (string.IsNullOrEmpty(PracticeLayout) || PracticeLayout.Count(c => c == 'r') != 1 ||
-                PracticeKingHp <= 0 || PracticeKingAttack <= 0)
+                PracticeKingHp <= 0 || PracticeKingAttack <= 0 || PracticeEnemyPercent is < 1 or > 300)
                 throw new InvalidDataException("Expected one practice king and positive practice stats");
             if (Layouts?.Length != 50 || LifeScale?.Length != 50 || PowerScale?.Length != 50 ||
                 Layouts.Where((s,i) => string.IsNullOrEmpty(s) || s.Count(c => c == 'r') != ((i+1)%10 == 0 ? 1 : 0)).Any() ||

@@ -56,7 +56,8 @@ namespace PokerDungeon.Tests.PlayMode
             const int target=45;
             var picks= new[]{20,13,4,0,15,35,1,38,21,43,31,23,57,17};
             const int seed=611786475;
-            var run=SiegeRun.CreateForProfile(seed,Read<string>("_json"),null,new SiegeCodex(),difficulty:0);
+            var json=SiegeFormationBenchmark.WithEasyPercent(Read<string>("_json"),78);
+            var run=SiegeRun.CreateForProfile(seed,json,null,new SiegeCodex(),difficulty:0);
             run.Choose(picks[0]);
             for (int wave=1;wave<=target;wave++)
             {

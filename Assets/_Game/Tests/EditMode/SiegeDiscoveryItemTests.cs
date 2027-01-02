@@ -68,11 +68,56 @@ namespace PokerDungeon.Tests.EditMode
         public void DifficultyAndDiscoveryTablesHaveTheApprovedSteps()
         {
             var b = SiegeBalance.Parse(_json);
-            Assert.That(b.DifficultyLife, Is.EqualTo(new[] { 78,91,98,101,103,104,105,106,107,108,109,110,113 }));
-            Assert.That(b.DifficultyPower, Is.EqualTo(new[] { 78,91,98,100,102,103,104,105,106,107,108,109,112 }));
+            Assert.That(b.DifficultyLife, Is.EqualTo(new[] { 77,85,90,94,97,100,102,106,107,108,109,110,113 }));
+            Assert.That(b.DifficultyPower, Is.EqualTo(new[] { 77,85,90,94,97,99,102,105,106,107,108,109,112 }));
             Assert.That(b.DiscoveryRelics, Is.EqualTo(new[] { 48,49,50,51,52,53,54,55,26,28,58,59 }));
             Assert.That(b.UnlockGoals.Skip(8), Is.EqualTo(new[] { 6,10,14,18 }));
             Assert.That(b.Prices.Skip(56), Is.EqualTo(new[] { 50,60,60,50 }));
+        }
+
+        [Test]
+        public void PracticeDoesNotInheritNormalDifficulty()
+        {
+            var practice = SiegeRun.CreatePractice(_json);
+            var knight = practice.Units.Single(u => u.Key == "knight");
+            var king = practice.Units.Single(u => u.Key == "king");
+            Assert.That((knight.MaxHp, knight.Attack), Is.EqualTo((38, 9f)));
+            Assert.That((king.MaxHp, king.Attack), Is.EqualTo((1450, 48f)));
+        }
+
+        [TestCase(0)]
+        [TestCase(301)]
+        public void RejectInvalidPracticeEnemyPercent(int value)
+        {
+            string changed = System.Text.RegularExpressions.Regex.Replace(_json,
+                @"(""PracticeEnemyPercent""\s*:\s*)\d+", "${1}" + value);
+            Assert.That(changed, Is.Not.EqualTo(_json));
+            Assert.Throws<InvalidDataException>(() => SiegeBalance.Parse(changed));
+        }
+
+        [Test]
+        public void ExistingEnemiesKeepTheirSavedStatsUntilNextWave()
+        {
+            // Load the previous normal multipliers without changing any current item or card data.
+            string previous = System.Text.RegularExpressions.Regex.Replace(_json,
+                @"(""Difficulty(?:Life|Power)""\s*:\s*\[)[^\]]+\]", match => match.Groups[1].Value +
+                    (match.Groups[1].Value.Contains("Life")
+                        ? "78,91,98,101,103,104,105,106,107,108,109,110,113]"
+                        : "78,91,98,100,102,103,104,105,106,107,108,109,112]"));
+            var run = SiegeRun.CreateForProfile(17, previous, null, null, difficulty: 1);
+            run.Choose(run.Offer[0]);
+            run.Reveal(-1);
+            var save = run.CaptureProgress();
+            Assert.That(SiegeRun.TryRestoreProgress(_json, save, out var restored), Is.True);
+            Assert.That(restored.CaptureProgress(), Is.EqualTo(save));
+            Assert.That(restored.Difficulty, Is.EqualTo(1));
+            var oldKnight = restored.Units.First(u => u.Key == "knight");
+            Assert.That((oldKnight.MaxHp, oldKnight.Attack), Is.EqualTo((38, 9f)));
+            restored.Fight();
+            restored.Tick(240);
+            Assert.That(restored.Wave, Is.EqualTo(2));
+            var nextKnight = restored.Units.First(u => u.Key == "knight");
+            Assert.That((nextKnight.MaxHp, nextKnight.Attack), Is.EqualTo((42, 9f)));
         }
 
         [TestCase(26, 6)]

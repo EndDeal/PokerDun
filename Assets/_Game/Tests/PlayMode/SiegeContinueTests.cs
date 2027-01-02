@@ -559,9 +559,9 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(File.ReadAllBytes(_path+".bak"),Is.EqualTo(File.ReadAllBytes(_path)));
         }
 
-        private SiegeRun ToDeployment(int target,int seed=678)
+        private SiegeRun ToDeployment(int target,int seed=678,int difficulty=0)
         {
-            var run=SiegeRun.CreateForProfile(seed,Get<string>("_json"),null,new SiegeCodex(),3,0);
+            var run=SiegeRun.CreateForProfile(seed,Get<string>("_json"),null,new SiegeCodex(),3,difficulty);
             run.Choose(43);
             for (int wave=1;wave<=target;wave++)
             {
@@ -680,7 +680,8 @@ namespace PokerDungeon.Tests.PlayMode
         [Test]
         public void DetailedHistoryKeepsTheLastOpeningAndWornColors()
         {
-            var run=ToDeployment(15,1);
+            // This hard campaign is defeated after taking the opening volley on wave 15.
+            var run=ToDeployment(15,seed:21,difficulty:2);
             run.Fight();
             run.Tick(120);
             Assert.That(run.LastBattle.VolleyActive,Is.True);

@@ -26,8 +26,14 @@ namespace PokerDungeon.Tests.PlayMode
             Run.Tick(.1f);
             int state=Run.VolleyActive ? Run.VolleyState : Run.EliteStrikeState;
             Assert.That(state, Is.EqualTo(1));
+            // This synchronous fixture normally disables the screen to control simulation time.
+            // A disabled screen must drop pending impacts, so test the live audio path here.
+            Assert.That(AudioListener.volume,Is.Zero);
+            _screen.enabled=true;
             Set("_sound",true);
             Call("LateUpdate");
+            string cue=wave==10 ? "FirstSlash" : "Bolt";
+            Assert.That(Get<AudioSource[]>("_voices").Count(v=>v.clip && v.clip.name==cue),Is.EqualTo(1));
             string timer=wave==10 ? "_duckUntil" : "_nextCombatSound";
             Assert.That(Get<float>(timer),Is.Positive,"New battle still announces its opening");
             SaveTitle();

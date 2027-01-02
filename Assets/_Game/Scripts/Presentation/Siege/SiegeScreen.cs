@@ -181,12 +181,15 @@ namespace PokerDungeon.Presentation.Siege
 
         private RectTransform Layer(string label) => Node(_root,label,800,450,1600,900);
 
+        private static readonly Type[] RectComponents = { typeof(RectTransform) };
+
         private static RectTransform Node(RectTransform parent,string label,float x,float y,float w,float h)
         {
-            var rect = (RectTransform)new GameObject(label,typeof(RectTransform)).transform;
+            var rect = (RectTransform)new GameObject(label,RectComponents).transform;
             rect.SetParent(parent,false);
             rect.sizeDelta = new Vector2(w,h);
-            rect.anchoredPosition = new Vector2(x - parent.sizeDelta.x/2, parent.sizeDelta.y/2 - y);
+            var bounds = parent.sizeDelta;
+            rect.anchoredPosition = new Vector2(x - bounds.x/2, bounds.y/2 - y);
             return rect;
         }
 
@@ -333,6 +336,7 @@ namespace PokerDungeon.Presentation.Siege
             void Inspect()
             {
                 if (_waveLine) _waveLine.gameObject.SetActive(false);
+                ClearRelicLinks();
                 _inspecting=target;
                 _getTip=value;
                 _tipKind=kind;
@@ -377,6 +381,7 @@ namespace PokerDungeon.Presentation.Siege
         private void HideTip()
         {
             ClearBattleUnitTip();
+            ClearRelicLinks();
             FitDealCaptions(false);
             _touchUntil = 0;
             _getTip = null;
@@ -425,6 +430,7 @@ namespace PokerDungeon.Presentation.Siege
 
         private void Update()
         {
+            if (_resumeTracePending) TraceResumeCost();
             if (_progressWrite!=null && _progressWrite.IsCompleted) FinishProgressWrite();
             if (_profileWrite!=null && _profileWrite.IsCompleted) FinishProfileWrite();
             if (_historyWrite!=null && _historyWrite.IsCompleted)
@@ -620,6 +626,7 @@ namespace PokerDungeon.Presentation.Siege
                 float gap=_tipKind==TipKind.Unit ? 26 : 37;
                 float y=p.y>0 ? p.y-half-gap : p.y+half+gap;
                 _tip.anchoredPosition=new Vector2(Mathf.Clamp(p.x,-xLimit,xLimit),Mathf.Clamp(y,half-435,435-half));
+                if (_tipKind==TipKind.Unit && _run?.Phase=="prepare") FitPreparationTip(p,width*scale,half);
             }
             _tip.gameObject.SetActive(true);
             FitDealCaptions(true);

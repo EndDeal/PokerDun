@@ -120,6 +120,7 @@ namespace PokerDungeon.Presentation.Siege
             bool preview=!_run.BoughtRelic && !_run.Relics.Contains(id);
             var button=card.GetComponent<SiegeButton>();
             bool selectable=button.interactable;
+            if (preview && !Practice) BindOfferLinks(card,button,id);
             if (_run.IsMarket && preview) BindMarketAction(card,button);
             for (int slot=0;slot<tags.Length;slot++)
             {

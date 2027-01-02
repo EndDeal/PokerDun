@@ -109,6 +109,7 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     double started=Time.realtimeSinceStartupAsDouble;
                     DrawAndLayout();
+                    if (_drawingResume) _resumeCost.Layout=Time.realtimeSinceStartupAsDouble;
                     TraceSlowOperation("redraw",started);
                     Presented();
                     return;
@@ -219,9 +220,11 @@ namespace PokerDungeon.Presentation.Siege
                 _wired.RelicTriggered+=QueueRelic;
                 ResetEffects();
             }
+            if (_drawingResume) _resumeCost.Setup=Time.realtimeSinceStartupAsDouble;
             UpdateCastle();
             _relicIcons.Clear();
-            SyncUnits();
+            if (_drawingResume) SyncResumedUnits();
+            else SyncUnits();
             if (_confirmQuit) { QuitPrompt(); return; }
             if (_run.CanMobileRevive)
             {
@@ -254,12 +257,14 @@ namespace PokerDungeon.Presentation.Siege
                 return;
             }
             Hud();
+            if (_drawingResume) _resumeCost.Hud=Time.realtimeSinceStartupAsDouble;
             switch (_run.Phase)
             {
                 case "draw": case "prepare": Hand(); break;
                 case "battle": Battle(); break;
                 default: Result(); break;
             }
+            if (_drawingResume) _resumeCost.Hand=Time.realtimeSinceStartupAsDouble;
             if (_settings) Settings();
             else if (_coach) CoachLine();
             if (_settings || _run.Phase=="won" || _run.Phase=="lost")

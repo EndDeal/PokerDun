@@ -44,6 +44,7 @@ namespace PokerDungeon.Presentation.Siege
         private Sprite _shadow;
         private readonly List<RectTransform> _floatingText = new(14);
         private bool _denseFight, _lanesReady;
+        private bool FastCrowd => _denseFight && _speed>=4;
         // One 32-bit vertical mask per 32 px column, built lazily only on crowded hit frames.
         private readonly uint[] _occupiedLanes=new uint[50];
 
@@ -63,10 +64,13 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     if (a.Unit.Hp<=0) continue;
                     float barY=450-a.BarPoint.y;
-                    uint body=LaneMask(a.Point.y-VisibleHeight(a),a.Point.y+10);
-                    if (ShowTrack(a)) body|=LaneMask(barY-4,barY+4);
-                    int left=Mathf.Clamp((int)((a.Point.x-30)/32),0,49);
-                    int right=Mathf.Clamp((int)((a.Point.x+30)/32),0,49);
+                    bool selected=a==_battleTarget;
+                    bool heal=a.Bar.Healing(_fxTime) || a.Unit.Hp>a.Health;
+                    float radius=selected ? a.Root.sizeDelta.x*.5f+10 : 30;
+                    uint body=LaneMask(a.Point.y-VisibleHeight(a)-(selected ? 22 : 0),a.Point.y+10);
+                    if (ShowTrack(a)) body|=LaneMask(barY-(heal ? 12 : 4),barY+(heal ? 12 : 4));
+                    int left=Mathf.Clamp((int)((a.Point.x-(heal ? Mathf.Max(45,radius) : radius))/32),0,49);
+                    int right=Mathf.Clamp((int)((a.Point.x+radius)/32),0,49);
                     for (int i=left;i<=right;i++) _occupiedLanes[i]|=body;
                 }
                 _lanesReady=true;
@@ -83,7 +87,10 @@ namespace PokerDungeon.Presentation.Siege
         private static bool CrossesSkillLabel(Vector2 gap,float width,bool critical) =>
             Mathf.Abs(gap.x)<212+width*.59f && gap.y<110 && gap.y>-(critical ? 145 : 120);
 
-        private bool TextWouldOverlap(float x,float y,float width,bool priority=false)
+        private bool TextWouldOverlap(float x,float y,float width,bool priority=false) =>
+            BlockedLabel(x,y,width,priority,null);
+
+        private bool BlockedLabel(float x,float y,float width,bool priority,RectTransform replaced)
         {
             var at=new Vector2(x-800,450-y);
             if (CrossesEnemyCast(at,width,priority)) return true;
@@ -113,11 +120,15 @@ namespace PokerDungeon.Presentation.Siege
             {
                 var other=_floatingText[i];
                 if (!other) { _floatingText.RemoveAt(i); continue; }
+                if (other==replaced) continue;
                 var gap=other.anchoredPosition-at;
-                if (Mathf.Abs(gap.x)<(width+other.sizeDelta.x)*.5f+10 && Mathf.Abs(gap.y)<(_denseFight ? 84 : 59))
+                // At the opening pulse a critical is 118% wide, including its gold
+                // glints. Keep the plus sign of a simultaneous heal visibly separate.
+                float clearance=(width+other.sizeDelta.x)*(_denseFight ? .59f : .5f)+(_denseFight ? 14 : 10);
+                if (Mathf.Abs(gap.x)<clearance && Mathf.Abs(gap.y)<(_denseFight ? 84 : 59))
                     return true;
             }
-            return _floatingText.Count>=(priority ? 14 : 10);
+            return _floatingText.Count-(replaced ? 1 : 0)>=(priority ? 14 : 10);
         }
 
         // Damage uses two fixed styles. Each pool grows only to its concurrent high-water mark.
@@ -126,8 +137,9 @@ namespace PokerDungeon.Presentation.Siege
             public TMPro.TextMeshProUGUI Text;
             public CanvasGroup Fade;
             public SiegeCombatTrim Glints;
-            public bool Critical;
-            public float Start, Drift;
+            public bool Critical, Healing;
+            public int UnitId;
+            public float Start, Drift, Duration;
             public Vector2 Origin;
 
             // Shape the Galmuri quads once when the number changes, not every frame.
@@ -254,9 +266,17 @@ namespace PokerDungeon.Presentation.Siege
             for(int i=_numbers.Count-1;i>=0;i--)
             {
                 var number=_numbers[i];
-                float t=(now-number.Start)/(number.Critical ? .59f : .48f);
+                float t=(now-number.Start)/number.Duration;
                 if (t>=1) { RetireNumber(i); continue; }
                 PoseNumber(number,t);
+                // An inspection can start (or move) after this number was placed.
+                if (!_denseFight || _battleTarget==null) continue;
+                var rect=number.Text.rectTransform;
+                var gap=rect.anchoredPosition-CanvasPoint(_battleTarget.Point);
+                if (Mathf.Abs(gap.x)>rect.sizeDelta.x*.59f+_battleTarget.Root.sizeDelta.x*.5f+10) continue;
+                float half=number.Critical ? 42 : 31;
+                if (gap.y>=-half-10 && gap.y<=VisibleHeight(_battleTarget)+22+half ||
+                    Mathf.Abs(rect.anchoredPosition.y-_battleTarget.BarPoint.y)<half+6) RetireNumber(i);
             }
         }
 
@@ -277,16 +297,43 @@ namespace PokerDungeon.Presentation.Siege
             if (critical) number.Glints.SetPhase(t);
         }
 
+        // Reserve space for a heal and a critical even during a single, party-wide tick.
+        // The inspected fighter can take the oldest ordinary slot if necessary.
+        private bool CrowdSlot(SiegeUnit unit,bool critical,bool heal,out int replace)
+        {
+            replace=-1;
+            bool selected=_battleTarget?.Unit==unit;
+            int cap=FastCrowd ? 5 : 6;
+            if (!selected && !critical && !heal && _numbers.Count>=(FastCrowd ? 2 : 4)) return false;
+            int similar=0;
+            for (int i=0;i<_numbers.Count;i++)
+            {
+                var n=_numbers[i];
+                if (n.Critical==critical && n.Healing==heal)
+                {
+                    if (n.UnitId==unit.Id) return false;
+                    similar++;
+                }
+                if (replace<0 && !n.Critical && !n.Healing && n.UnitId!=_battleTarget?.Unit.Id) replace=i;
+            }
+            if (!selected && similar>=2 && (critical || heal)) return false;
+            if (_numbers.Count<cap) replace=-1;
+            return _numbers.Count<cap || replace>=0;
+        }
+
         private void DamageNumber(SiegeUnit unit,float x,float y,int diff,bool critical=false)
         {
-            if (_denseFight && _numbers.Count>=(critical ? 6 : 4)) return;
+            int replace=-1;
+            if (_denseFight && !CrowdSlot(unit,critical,diff>0,out replace)) return;
+            var replaced=replace<0 ? null : _numbers[replace].Text.rectTransform;
+            bool priority=_denseFight && (critical || diff>0 || _battleTarget?.Unit==unit);
             int side=unit.Ally ? -1 : 1;
             int width=(critical ? 150 : 86)+(diff>=1000 || diff<=-1000 ? 20 : 0);
             float ceiling=(_eliteStrike && _eliteStrike.gameObject.activeSelf || _bossSign && _bossSign.gameObject.activeSelf)
                 ? (_denseFight ? 300 : 293) : _denseFight ? 236 : 222;
             bool found=false;
             Vector2 best=default;
-            for (int i=0;i<12;i++)
+            for (int i=0;i<(priority ? 36 : 12);i++)
             {
                 int direction=side;
                 // Look above the target before falling back to a side slot for critical hits.
@@ -298,13 +345,22 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     // Try the nearest open lane above a congested row. Never use the fallback
                     // over a face, or float through either portrait rail or the relic strip.
-                    left=Mathf.Clamp(left,185+width*.6f,1490-width*.6f);
-                    if (i>=10)
+                    if (i>=12)
                     {
-                        left=Mathf.Clamp(x+(i==10 ? 0 : side*104),185+width*.6f,1490-width*.6f);
+                        // A packed rear rank can reach the HUD. Probe both flanks at the
+                        // level of the strike, then above and below it, using the same mask.
+                        int probe=i-12;
+                        left=x+(probe%2==0 ? side : -side)*(110+84*(probe/6));
+                        top=y+(probe%6/2-1)*122;
+                    }
+                    else if (i>=10)
+                    {
+                        left=x+(i==10 ? 0 : side*104);
                         top=ceiling;
                     }
-                    if (AcrossFighters(left,top,width,critical) || TextWouldOverlap(left,top,width,critical))
+                    left=Mathf.Clamp(left,185+width*.6f,1490-width*.6f);
+                    top=Mathf.Clamp(top,ceiling,critical ? 626 : 637);
+                    if (AcrossFighters(left,top,width,critical) || BlockedLabel(left,top,width,critical,replaced))
                         continue;
                     best=new Vector2(left-800,450-top);
                     found=true;
@@ -337,7 +393,11 @@ namespace PokerDungeon.Presentation.Siege
                 if (!coversFace) { best=spot; found=true; break; }
             }
             if (!found) return;
+            if (replace>=0) RetireNumber(replace);
             var number=TakeNumber(critical);
+            number.UnitId=unit.Id;
+            number.Healing=diff>0;
+            number.Duration=critical ? .59f : FastCrowd && diff<0 && _battleTarget?.Unit!=unit ? .32f : .48f;
             var text=number.Text;
             int amount=Mathf.Abs(diff);
             text.fontSize=amount>=10000 ? (critical ? 30 : 23) : amount>=1000 ? (critical ? 36 : 27) : text.fontSizeMax;
@@ -616,6 +676,7 @@ namespace PokerDungeon.Presentation.Siege
                 string metal=u.Survived>=20 ? "#FFDA77" : u.Survived>=10 ? "#C5EDFF" : "#ABF3CD";
                 detail+=$"\n<color={metal}><size=87%>{u.Survived}라운드 생존</size></color>";
             }
+            detail+=PrepareRelicLine(u);
             // Leave room for a copied dragon's name and four-digit HP on a narrow touch tooltip.
             int statSize=u.MaxHp>=1000 ? 87 : 94;
             return $"<color={color}>{UnitName(key)}</color><size=85%>{origin}  {race}</size>\n"+
@@ -750,7 +811,6 @@ namespace PokerDungeon.Presentation.Siege
 
         private void Animate()
         {
-            AdvanceNumbers();
             if (_hitSparks && _hitSparks.gameObject.activeSelf) _hitSparks.Advance(_fxTime);
             bool inBattle=_run.Phase=="battle";
             bool live=inBattle && !_paused && !_settings && !_guide;
@@ -800,6 +860,7 @@ namespace PokerDungeon.Presentation.Siege
                         PositionTrack(i,actor,inBattle);
                 }
             }
+            AdvanceNumbers();
             foreach (var a in _actors)
             {
                 var u = a.Unit;
@@ -826,6 +887,8 @@ namespace PokerDungeon.Presentation.Siege
                     if(diff!=0) DamageNumber(u,x,y-size*.77f,diff);
                     a.Health=u.Hp;
                 }
+                // Never apply a blocked shot's bearing to a later, unrelated HP change.
+                a.Motion.Incoming=default;
                 if (u.Hp<=0)
                 {
                     a.Root.gameObject.SetActive(false);

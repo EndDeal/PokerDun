@@ -7,7 +7,7 @@ namespace PokerDungeon.Presentation.Siege
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class SiegeHudInlay : MaskableGraphic
     {
-        internal enum Part { Army, Round, Route, Purse, Gear, Foe, King, Merchant, Hint, Boundary, Landing }
+        internal enum Part { Army, Round, Route, Purse, Gear, Foe, King, Merchant, Hint, Boundary, Landing, Link }
         private Part _part;
         private int _step, _totalSteps;
         private static readonly Color32 Brass=new(177,120,72,255);
@@ -53,6 +53,21 @@ namespace PokerDungeon.Presentation.Siege
             {
                 Block(x-2,y-5,4,10,tint);
                 Block(x-5,y-2,10,4,tint);
+            }
+            if (_part==Part.Link)
+            {
+                // Keep the rarity stripe along the lower edge visible.
+                for (int i=0;i<4;i++)
+                {
+                    bool right=(i&1)!=0, lower=i>=2;
+                    float x=right ? w-4 : 0, y=lower ? h-4 : 0;
+                    float left=right ? w-14 : 0, top=lower ? h-14 : 0;
+                    Block(left-1,y-1,16,6,Plum);
+                    Block(x-1,top-1,6,16,Plum);
+                    Block(left,y,14,4,color);
+                    Block(x,top,4,14,color);
+                }
+                return;
             }
             if (_part==Part.Boundary)
             {

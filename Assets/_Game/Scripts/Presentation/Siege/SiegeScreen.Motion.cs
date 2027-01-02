@@ -15,6 +15,7 @@ namespace PokerDungeon.Presentation.Siege
             public bool Flying, Heavy, Bounding, Ranged, Charging;
             public float BraceUntil, BraceReady;
             public Sprite BracePose;
+            public Vector2 Incoming, Recoil;
             public float ArrivalTime;
             public Vector2 Departure;
         }
@@ -173,8 +174,8 @@ namespace PokerDungeon.Presentation.Siege
                 float hit=recoil*recoil;
                 if (!frozen)
                 {
-                    offset.x=offset.x*(1-hit)-facing*kick*(hit-.14f*4*settle*(1-settle));
-                    offset.y+=kick*hit*(m.Flying ? .55f : m.Heavy ? .10f : .33f);
+                    offset.x=offset.x*(1-hit)+m.Recoil.x*kick*(hit-.14f*4*settle*(1-settle));
+                    offset.y+=kick*hit*((m.Flying ? .55f : m.Heavy ? .10f : .33f)+.58f*m.Recoil.y);
                 }
                 tint=Color.Lerp(tint,new Color32(255,145,123,255),Mathf.Max(0,1-t*2));
                 if (braced) tint=new Color32(255,205,144,255);

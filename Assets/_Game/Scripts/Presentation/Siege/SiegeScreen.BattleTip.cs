@@ -82,7 +82,8 @@ namespace PokerDungeon.Presentation.Siege
 
             // Below the notice row (ends at 751), left of pause and speed (begin at 1136).
             // The contribution button and a low king finish have priority at the left edge.
-            bool low=_kingPlaque && _kingPlaque.anchoredPosition.y<0;
+            bool low=(_kingPlaque && _kingPlaque.anchoredPosition.y<0) ||
+                (_majorCue && _majorCue.gameObject.activeSelf && _majorCue.anchoredPosition.y < -300);
             float left=low ? 500 : _paused && !Practice ? 326 : 24;
             const float right=1116;
             float width=right-left;

@@ -27,6 +27,8 @@ namespace PokerDungeon.Presentation.Siege
         private bool _rewardShown;
         private int _heardEliteStrike;
         private float _nextSignatureSound;
+        private float _nextLightImpact;
+        private (SiegeRun Run, int Frame, string Name, float Gain, int Rank) _pendingImpact;
         private static readonly string[] Deals = { "Deal0", "Deal1", "Deal2" };
         private static readonly string[] Flips = { "Flip0", "Flip1", "Flip2" };
         private static readonly string[] Hits = { "Hit0", "Hit1", "Hit2" };
@@ -137,7 +139,7 @@ namespace PokerDungeon.Presentation.Siege
                 _warning = null;
                 _rewardShown = false;
                 _heardEliteStrike = 0;
-                _nextSignatureSound = _nextCombatSound = 0;
+                _nextSignatureSound = _nextCombatSound = _nextLightImpact = 0;
                 _duckUntil = 0;
             }
             SelectMusic(Track());
@@ -176,6 +178,7 @@ namespace PokerDungeon.Presentation.Siege
                 }
             }
 
+            if (_pendingImpact.Name != null) FlushImpact();
             float dt = Time.unscaledDeltaTime;
             float target = quiet ? .42f : Time.unscaledTime < _duckUntil ? .53f : 1f;
             _duck = Mathf.MoveTowards(_duck, target, dt * (target < _duck ? 12 : 1.65f));
@@ -262,25 +265,63 @@ namespace PokerDungeon.Presentation.Siege
             Fx(effect, .082f);
         }
 
-        // Collapse coincident HP changes, guards and spell impacts into one audible event.
+        private bool ImpactsEnabled => _sound && !_paused && !_guide && !_settings && !_confirmQuit &&
+            !_savedOnPause && !_screenRecovery && isActiveAndEnabled;
+
+        // A projectile and its critical hit can arrive in either order during one tick.
+        // Keep one candidate until this frame's boss tells have had first refusal.
         private void CombatSound(string name, float gain)
         {
-            if (Time.unscaledTime < _nextCombatSound) return;
+            if (Time.unscaledTime < _nextCombatSound || !ImpactsEnabled) return;
+            if (_run == null)
+            {
+                PlayImpact(name, gain);
+                return;
+            }
+            if (_run.Phase != "battle") return;
+            int rank = name switch
+            {
+                "Crit" or "Revive" => 5,
+                "Cleave" or "Breath" or "RoyalBomb" => 4,
+                "Guard" or "GuardAlt" or "Combo" or "Charge" or "Plate" => 3,
+                "Bolt" or "RoyalBolt" or "Area" => 2,
+                _ => 1
+            };
+            if (rank <= 2 && Time.unscaledTime < _nextLightImpact) return;
+            if (_pendingImpact.Run == _run && _pendingImpact.Frame == Time.frameCount &&
+                _pendingImpact.Rank >= rank) return;
+            _pendingImpact = (_run, Time.frameCount, name, gain, rank);
+        }
+
+        private void FlushImpact()
+        {
+            var impact = _pendingImpact;
+            _pendingImpact = default;
+            if (impact.Frame != Time.frameCount || impact.Run != _run || _run?.Phase != "battle" ||
+                !ImpactsEnabled || Time.unscaledTime < _nextCombatSound) return;
+            PlayImpact(impact.Name, impact.Gain);
+        }
+
+        private void PlayImpact(string name, float gain)
+        {
             _nextCombatSound = Time.unscaledTime + .19f;
+            _nextLightImpact = _nextCombatSound + .02f * (_speed - 1);
+            if (name == Hits[0]) name = Hits[_hitIndex++ % Hits.Length];
+            else if (name == "Crit" && _accentIndex++ % 2 != 0) name = "CritAlt";
             Fx(name, gain);
         }
 
         private void PlayHit()
         {
-            if (Time.unscaledTime >= _nextCombatSound)
-                CombatSound(Hits[_hitIndex++ % Hits.Length], .068f);
+            if (Time.unscaledTime >= _nextLightImpact)
+                CombatSound(Hits[0], .068f);
         }
 
         private void SignatureAudio(string key)
         {
             // One distinctive first attack can rise above ordinary hits. Simultaneous
             // signatures share a cooldown and cannot take a reserved boss voice.
-            if (!_sound || Time.unscaledTime < _nextSignatureSound) return;
+            if (!ImpactsEnabled || Time.unscaledTime < _nextSignatureSound) return;
             string effect = key switch
             {
                 "h7" => "Fang", "h8" => "Arc", "h9" => "Roar",
@@ -300,7 +341,7 @@ namespace PokerDungeon.Presentation.Siege
             if (Time.unscaledTime < _nextCombatSound) return;
             string effect = kind switch
             {
-                "crit" => _accentIndex++ % 2 == 0 ? "Crit" : "CritAlt",
+                "crit" => "Crit",
                 "combo" => "Combo", "revive" => "Revive", "breath" => "Breath",
                 "royalBolt" => "RoyalBolt", "royalBomb" => "RoyalBomb",
                 "charge" => "Charge", "plate" => "Plate",
@@ -353,6 +394,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!UnityEngine.Application.isBatchMode) PlayerPrefs.SetInt(FxPref, _sound ? 1 : 0);
             if (!_sound)
             {
+                _pendingImpact = default;
                 foreach (var voice in _voices) voice.Stop();
                 _duckUntil = 0;
             }

@@ -34,6 +34,9 @@ namespace PokerDungeon.Presentation.Siege
             if (target.Unit.Key=="king") force*=.58f;
             // Never displace the actor root, the inspection target or its health bar.
             ref var motion=ref target.Motion;
+            float side=target.Unit.Ally ? -1 : 1;
+            var direction=motion.Incoming==default ? new Vector2(side,0) : motion.Incoming;
+            if (motion.BraceUntil<=_fxTime || critical) motion.Recoil=direction;
             bool final=target.Unit.Hp<=0;
             if (heavy && !final && _fxTime>=motion.BraceReady &&
                 (target.Unit.Ally || _run.FrostSecondsLeft<=0) &&
@@ -52,9 +55,9 @@ namespace PokerDungeon.Presentation.Siege
                 _hitSparks=plane.gameObject.AddComponent<SiegeHitSparks>();
                 _hitSparks.raycastTarget=false;
             }
-            float side=target.Unit.Ally ? -1 : 1;
-            var point=new Vector2(x-800-side*size*.12f,450-y+size*.46f);
-            _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense,final);
+            var point=new Vector2(x-800,450-y+size*.46f)-direction*(size*.12f);
+            _hitSparks.Burst(point,_fxTime,target.Unit.Id,side,heavy,critical,dense,final,
+                direction,FastCrowd,target==_battleTarget);
         }
 
         private float _nextWardLink;
@@ -125,7 +128,8 @@ namespace PokerDungeon.Presentation.Siege
                     if (_denseFight && flash.Covers(_signatureImpact)) { _signatureImpact=default; return; }
                     active++;
                 }
-            if (active>=(_denseFight ? 2 : _actors.Count>20 ? 3 : 5)) { _signatureImpact=default; return; }
+            if (active>=(FastCrowd && source!=_battleTarget ? 1 : _denseFight ? 2 : _actors.Count>20 ? 3 : 5))
+            { _signatureImpact=default; return; }
             var key=source.Unit.Key;
             string tint=SignatureTint(key);
             var start=SkillPoint(source);
@@ -270,6 +274,16 @@ namespace PokerDungeon.Presentation.Siege
             }
             if (!_actorById.TryGetValue(cue.ActorId,out var actor) ||
                 !_actorById.TryGetValue(cue.TargetId,out var target)) return;
+            // Use the displayed contact line, including a flanking leap. Team colour is
+            // independent of travel direction. Ordinary melee has no directional cue.
+            if (actor.Unit.Ally!=target.Unit.Ally && target.PendingCritical==0 &&
+                cue.Kind is "crit" or "signature" or "chain" or "bolt" or "area" or "combo" or "cleave" or "breath")
+            {
+                var from=cue.Kind=="chain" && _signatureSource==actor && _signatureImpact!=default
+                    ? _signatureImpact : SkillPoint(actor);
+                var line=SkillPoint(target)-from;
+                if (line.sqrMagnitude>4) target.Motion.Incoming=new Vector2(line.x,-line.y).normalized;
+            }
             if (cue.Kind is "leap" or "charge")
             {
                 bool leap=cue.Kind=="leap";
@@ -339,8 +353,13 @@ namespace PokerDungeon.Presentation.Siege
             };
             SkillAudio(effect);
             bool limited=_nextCue.TryGetValue(effect,out float next) && next>_clock;
-            if (limited && !major && cue.Kind!="revive") return;
-            _nextCue[effect]=_clock+(cue.Kind=="bolt" ? .065f : major ? .54f : .34f);
+            bool thin=FastCrowd && actor!=_battleTarget && target!=_battleTarget;
+            if (limited && (!major || thin && cue.Kind=="breath") && cue.Kind!="revive") return;
+            float cooldown=cue.Kind=="bolt" ? .065f : major ? .54f : .34f;
+            // The combat clock runs four times faster than the mesh lifetime. Keep
+            // enemy projectiles on independent channels and never skip a boss strike.
+            if (thin && cue.Kind is "bolt" or "area" or "breath") cooldown*=_speed;
+            _nextCue[effect]=_clock+cooldown;
 
             var start=SkillPoint(actor);
             var end=SkillPoint(target);

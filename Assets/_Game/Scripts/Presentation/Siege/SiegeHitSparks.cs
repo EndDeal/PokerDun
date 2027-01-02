@@ -9,11 +9,10 @@ namespace PokerDungeon.Presentation.Siege
     {
         private struct Hit
         {
-            public Vector2 Point;
+            public Vector2 Point, Direction;
             public float Start, Duration, Scale, Side;
-            public int Actor;
-            public bool Critical, Heavy, Dense, Final;
-            public int Priority => Final ? 3 : Critical ? 2 : Heavy ? 1 : 0;
+            public int Actor, Priority;
+            public bool Critical, Heavy, Dense, Final, Compact;
         }
 
         private readonly Hit[] _hits=new Hit[12];
@@ -26,10 +25,11 @@ namespace PokerDungeon.Presentation.Siege
             gameObject.SetActive(false);
         }
 
-        internal void Burst(Vector2 point,float time,int actor,float side,bool heavy,bool critical,bool dense,bool final)
+        internal void Burst(Vector2 point,float time,int actor,float side,bool heavy,bool critical,bool dense,bool final,
+            Vector2 direction,bool compact,bool selected)
         {
             int index=_count, weakest=0;
-            int priority=final ? 3 : critical ? 2 : heavy ? 1 : 0;
+            int priority=(selected ? 4 : 0)+(critical ? 3 : final ? 2 : heavy ? 1 : 0);
             for (int i=0;i<_count;i++)
             {
                 if (_hits[i].Priority<_hits[weakest].Priority ||
@@ -40,7 +40,8 @@ namespace PokerDungeon.Presentation.Siege
                 index=i;
                 break;
             }
-            if (index==_hits.Length)
+            // Let contacts already on screen expire naturally when switching to 4x.
+            if (index==_count && _count>=(compact ? 6 : _hits.Length))
             {
                 if (_hits[weakest].Priority>=priority) return;
                 index=weakest;
@@ -48,8 +49,9 @@ namespace PokerDungeon.Presentation.Siege
             if (index==_count) _count++;
             _hits[index]=new Hit
             {
-                Point=point, Start=time, Duration=heavy ? .24f : .18f, Side=side, Actor=actor,
-                Scale=(critical ? 1.36f : heavy ? 1.1f : .88f)*(dense ? .76f : 1),
+                Point=point, Direction=direction, Start=time, Side=side, Actor=actor, Priority=priority,
+                Duration=heavy ? .24f : compact ? .13f : .18f, Compact=compact,
+                Scale=(critical ? 1.36f : heavy ? 1.1f : .88f)*(compact && !selected ? .61f : dense ? .76f : 1),
                 Critical=critical, Heavy=heavy, Dense=dense, Final=final
             };
             _now=time;
@@ -136,10 +138,17 @@ namespace PokerDungeon.Presentation.Siege
                 var edge=hit.Side<0 ? new Color32(187,41,93,opacity) : new Color32(238,81,27,opacity);
                 if (flash>0)
                 {
-                    // Two short cut directions so simultaneous hits do not form a repeating grid.
-                    var axis=new Vector2(.81f*hit.Side,(hit.Actor&1)==0 ? .59f : -.59f)*flash;
+                    var axis=hit.Direction*flash;
                     var normal=Vector2.Perpendicular(axis);
                     float length=hit.Heavy ? 34 : 23;
+                    if (hit.Heavy && !hit.Compact)
+                    {
+                        // The narrow tail points back to the striker. The white core
+                        // lands at contact and the chips carry on in the same direction.
+                        var tail=hit.Point-axis*29;
+                        Shard(mesh,tail,axis*30,normal*5,edge);
+                        Shard(mesh,tail,axis*26,normal*2,bright);
+                    }
                     Shard(mesh,hit.Point,axis*(length+3),normal*10,edge);
                     Shard(mesh,hit.Point,normal*21,axis*8,edge);
                     Shard(mesh,hit.Point,axis*length,normal*7,tint);
@@ -151,7 +160,7 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     // A small afterglow appears beyond the contact as the first cut collapses.
                     float size=hit.Scale*Mathf.Max(0,1-Mathf.Abs(t-.42f)*3.75f);
-                    var center=hit.Point+new Vector2(hit.Side*16,14+9*travel)*hit.Scale;
+                    var center=hit.Point+(hit.Direction*16+Vector2.up*(14+9*travel))*hit.Scale;
                     var vertical=Vector2.up*size;
                     var horizontal=Vector2.right*size;
                     Shard(mesh,center,vertical*17,horizontal*5,tint);
@@ -159,12 +168,11 @@ namespace PokerDungeon.Presentation.Siege
                     Shard(mesh,center,vertical*13,horizontal*3,bright);
                     Shard(mesh,center,horizontal*9,vertical*2,bright);
                 }
-                int fragments=hit.Dense ? (hit.Critical ? 4 : 2) : hit.Critical ? 6 : 4;
+                int fragments=hit.Compact ? (hit.Critical ? 3 : 1) : hit.Dense ? (hit.Critical ? 4 : 2) : hit.Critical ? 6 : 4;
                 for (int j=0;j<fragments;j++)
                 {
-                    // Alternate the fan by target so adjacent hits do not look mirrored.
-                    float angle=(j-1)*1.14f+(hit.Actor%5)*.17f;
-                    var dir=new Vector2(Mathf.Cos(angle)*hit.Side,Mathf.Sin(angle));
+                    float angle=((j+.5f)/fragments-.5f)*2.6f+(hit.Actor%5-2)*.08f;
+                    var dir=hit.Direction*Mathf.Cos(angle)+Vector2.Perpendicular(hit.Direction)*Mathf.Sin(angle);
                     var p=hit.Point+dir*(6+(32+j*2)*travel)*hit.Scale+Vector2.down*(14*t*t);
                     float size=hit.Scale*(1-t*t);
                     var across=Vector2.Perpendicular(dir);

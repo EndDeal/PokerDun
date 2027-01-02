@@ -23,7 +23,7 @@ namespace PokerDungeon.Presentation.Siege
         private void OpenProgress(string path)
         {
             _progressStore = new SiegeProgressStore(path);
-            _resumeSlot = _progressStore.Load(_json, out _savedRun);
+            ReadResumeSlot();
             if (_progressStore.UsedBackup) TraceState("continue-backup");
             if (_progressStore.Unreadable) TraceState("continue-unreadable");
         }
@@ -119,7 +119,7 @@ namespace PokerDungeon.Presentation.Siege
             FlushProgress();
             if (!_progressFailed)
             {
-                _resumeSlot = _progressStore.Load(_json, out _savedRun);
+                ReadResumeSlot();
                 if (!HasResume || _progressStore.UsedBackup) _progressFailed = true;
             }
             if (_progressFailed) { Redraw(); return; }
@@ -132,6 +132,7 @@ namespace PokerDungeon.Presentation.Siege
         private void ResumeProgress()
         {
             if (!HasResume || _run != null || _replacePrompt) return;
+            double started = Time.realtimeSinceStartupAsDouble;
             var frame = _resumeSlot;
             _run = _savedRun;
             ClearEventDisplay();
@@ -174,12 +175,16 @@ namespace PokerDungeon.Presentation.Siege
             _resumeSlot = null;
             _progressFailed = false;
             _seenUnits = _run.Units.Count;
-            Redraw();
+            bool prepare = _run.Phase == "prepare";
+            if (prepare) DrawResume(started);
+            else Redraw();
             // A backup may be a few actions older than the profile. Never award those hits twice.
             for (int i = 0; i < 4; i++) _seenTraits[i] = -1;
             CaptureCombatProgress();
-            RecordDiscoveries();
+            // CaptureCombatProgress already observes and queues the profile outside battle and retry.
+            if (_run.Phase == "battle" || _run.RetryPending) RecordDiscoveries();
             TraceState("continued");
+            if (prepare) FinishResumeTrace();
         }
 
         private void ConfirmReplacement(RectTransform panel)

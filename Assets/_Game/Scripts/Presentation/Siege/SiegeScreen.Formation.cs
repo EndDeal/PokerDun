@@ -26,7 +26,9 @@ namespace PokerDungeon.Presentation.Siege
         // The same ground remains under the actors when the hand tray disappears.
         // Fit the full depth between the back parapet and the near edge above the controls.
         private const float FieldLeft=246, FieldStep=3.68f, FieldSkew=.35f, FieldSlope=.26f;
-        private float PreparationTop => _desktop ? 292 : 252;
+        // On touch the slanted back edge otherwise puts the upper rank under the
+        // opening warning's counter. Keep the original projection on unmarked waves.
+        private float PreparationTop => _desktop || (_run!=null && OpeningPattern!=0) ? 292 : 252;
         private float PreparationBottom => _desktop ? 700 : 626;
         private float PreparationHeight => (PreparationBottom-PreparationTop)/(126-10);
         private int _formationWave;
@@ -204,6 +206,7 @@ namespace PokerDungeon.Presentation.Siege
             if (unit==null || !_run.PreviewTactic(unit,unit.X,unit.Y,_heldTactic)) return;
             HideTip();
             _tacticPointer=e.pointerId;
+            ShowRelicLinks(unit);
             ShowTacticArt(_heldTactic);
         }
 
@@ -216,6 +219,7 @@ namespace PokerDungeon.Presentation.Siege
         private void EndTacticPreview()
         {
             HideTacticArt();
+            ClearRelicLinks();
             _tacticPointer=NoPointer;
         }
 
@@ -234,6 +238,7 @@ namespace PokerDungeon.Presentation.Siege
             _picked=actor.Unit.Id;
             ShowDropZone(actor);
             PickGroup(actor.Unit.Id);
+            if (!_movingGroup) ShowRelicLinks(actor.Unit);
             PreviewPlacement(e);
         }
 

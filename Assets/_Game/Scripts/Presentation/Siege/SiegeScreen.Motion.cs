@@ -52,7 +52,9 @@ namespace PokerDungeon.Presentation.Siege
             var delta=at-m.LastPosition;
             m.LastPosition=at;
             if (frozen) return;
-            m.Time+=dt;
+            // Keep the short wing strokes readable even at 4x and continuous across takeoff.
+            if (IsBat(unit.Key)) m.Time=_fxTime+unit.Id*.347f;
+            else m.Time+=dt;
             // Count distance in simulation units. Camera spacing and crowd separation on screen
             // must not cause a stationary fighter to walk. Ease out the last step at contact.
             float distance=delta.magnitude;
@@ -89,18 +91,29 @@ namespace PokerDungeon.Presentation.Siege
             return actor.Frames[foot];
         }
 
+        private static bool IsBat(string key) => key is "s2" or "s5";
+
         private static Sprite FlightPose(Actor actor,float size,ref Vector2 offset)
         {
             ref var m=ref actor.Motion;
-            // Bats alternate quickly. The large winged units glide between downstrokes.
-            bool bat=actor.Unit.Key is "s2" or "s5";
-            float flap=Mathf.Repeat(m.Time*(bat ? 3.2f : 1.65f),1);
+            // Idle has both horizontal passes between the raised and lowered wings.
+            if (IsBat(actor.Unit.Key))
+            {
+                offset.y=Mathf.Sin(m.Time*3.5f)*.025f*size;
+                return RestPose(actor,size,ref offset);
+            }
+            float flap=Mathf.Repeat(m.Time*1.65f,1);
             float height=Mathf.Sin((flap-.16f)*2*Mathf.PI);
             offset.y=(Mathf.Sin(m.Time*3.5f)*.034f+height*.017f)*size;
             if (m.Travel<=.15f) return RestPose(actor,size,ref offset);
             offset.x=(1+height)*m.Travel;
-            return actor.Frames[flap<(bat ? .5f : .66f) ? 0 : 1];
+            return actor.Frames[flap<.66f ? 0 : 1];
         }
+
+        // The last cell of these two leaps ends at the neck. Use the fully
+        // extended stride and move the whole figure, including in victory poses.
+        private static bool LeapsFromStride(string key) => key is "h2" or "h5";
+        private static Sprite StrikePose(Actor actor) => actor.Frames[LeapsFromStride(actor.Unit.Key) ? 1 : 3];
 
         private Sprite AttackPose(Actor actor,float remaining,ref Vector2 offset)
         {
@@ -117,11 +130,17 @@ namespace PokerDungeon.Presentation.Siege
             }
             float strike=(t-ready)/(1-ready);
             float extension=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.23f,1,strike));
+            if (LeapsFromStride(actor.Unit.Key))
+            {
+                offset.x=extension*16;
+                offset.y=extension*4+Mathf.Sin(strike*Mathf.PI)*5;
+                return strike<.83f ? StrikePose(actor) : actor.Frames[0];
+            }
             offset.x=extension*(m.Flying ? 5 : m.Ranged ? 2 : m.Heavy ? 6 : m.Bounding ? 8 : 5);
             if (m.Flying) offset.y=-3*extension;
             else if (m.Bounding) offset.y=2*extension;
             else if (m.Ranged) offset.y=2*Mathf.Sin(strike*Mathf.PI);
-            return actor.Frames[strike<.83f ? 3 : 0];
+            return strike<.83f ? StrikePose(actor) : actor.Frames[0];
         }
 
         private void AnimateBody(Actor actor,float size,float scale,bool inBattle,Color tint)

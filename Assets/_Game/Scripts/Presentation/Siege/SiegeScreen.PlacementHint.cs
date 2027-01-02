@@ -9,7 +9,6 @@ namespace PokerDungeon.Presentation.Siege
     {
         private RectTransform _placementOrigin, _placementHint;
         private SiegePlacementMark _placementSign, _placementPlate;
-        private Outline _checkRim;
         private Image _hintFigure;
         private TextMeshProUGUI _placementWord;
 
@@ -27,39 +26,29 @@ namespace PokerDungeon.Presentation.Siege
                 _placementPlate=_placementHint.gameObject.AddComponent<SiegePlacementMark>();
                 _placementSign=Node(_placementHint,"LandingSign",30,30,36,36)
                     .gameObject.AddComponent<SiegePlacementMark>();
-                _checkRim=_placementSign.gameObject.AddComponent<Outline>();
-                _checkRim.effectColor=new Color32(18,9,32,255);
-                _checkRim.effectDistance=new Vector2(3,-3);
                 _placementWord=Label(_placementHint,"",134,29,164,42,28);
                 _placementWord.name="LandingState";
             }
-            if (!_placementHint.gameObject.activeSelf)
-            {
-                _placementOrigin.gameObject.SetActive(true);
-                _placementHint.gameObject.SetActive(true);
-            }
+            if (!_placementOrigin.gameObject.activeSelf) _placementOrigin.gameObject.SetActive(true);
             _placementOrigin.anchoredPosition=CanvasPoint(held.Point);
             _placementOrigin.localScale=held.Point.y<238 ? new Vector3(1,-1,1) : Vector3.one;
-            bool safe=valid && !exposed;
-            string word=!valid ? "배치 불가" : exposed ? "피격 위험" : "";
-            if (_placementWord.text!=word || _placementPlate.enabled==safe)
+            // The gold footprint already shows a legal, safe landing. Only warnings
+            // need a separate plate, which otherwise floats over unrelated units.
+            if (valid && !exposed)
             {
-                // Keep the origin pin, danger rail and tactic art visible while dragging.
-                // Only a warning needs the wide plate and its caption.
-                _placementPlate.enabled=!safe;
-                // Without a backing plate, a mint check can disappear into an ally's health bar.
-                _checkRim.enabled=safe;
-                _placementSign.rectTransform.localScale=Vector3.one*(safe ? 1.18f : 1);
-                _placementWord.gameObject.SetActive(!safe);
-                _placementHint.sizeDelta=safe ? new Vector2(40,40) : new Vector2(224,60);
-                _placementSign.rectTransform.anchoredPosition=safe ? Vector2.zero : Vector2.left*82;
-                Color32 tone=!valid ? new Color32(255,139,161,255) :
-                    exposed ? new Color32(255,195,117,255) : new Color32(151,255,216,255);
-                _placementSign.Set(!valid ? Shape.Blocked : exposed ? Shape.Warning : Shape.Check,tone);
+                if (_placementHint.gameObject.activeSelf) _placementHint.gameObject.SetActive(false);
+                return;
+            }
+            string word=valid ? "피격 위험" : "배치 불가";
+            if (_placementWord.text!=word)
+            {
+                Color32 tone=valid ? new Color32(255,195,117,255) : new Color32(255,139,161,255);
+                _placementSign.Set(valid ? Shape.Warning : Shape.Blocked,tone);
                 _placementPlate.Set(Shape.Plate,tone);
                 _placementWord.text=word;
                 _placementWord.color=tone;
             }
+            if (!_placementHint.gameObject.activeSelf) _placementHint.gameObject.SetActive(true);
 
             var body=_dragFigure.rectTransform;
             float size=body.sizeDelta.y*Mathf.Abs(body.localScale.y);

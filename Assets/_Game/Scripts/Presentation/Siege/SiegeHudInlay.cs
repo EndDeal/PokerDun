@@ -85,6 +85,10 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     float x=i==0 ? 0 : w-4;
                     float tab=i==0 ? 3 : w-11;
+                    // Keep both tips readable against bright health bars and spell effects.
+                    Block(x-2,h*.5f-6,8,12,Plum);
+                    Block(tab-2,h*.5f-10,12,8,Plum);
+                    Block(tab-2,h*.5f+2,12,8,Plum);
                     Block(x,h*.5f-5,4,10,mark);
                     Block(tab,h*.5f-8,8,4,mark);
                     Block(tab,h*.5f+4,8,4,mark);

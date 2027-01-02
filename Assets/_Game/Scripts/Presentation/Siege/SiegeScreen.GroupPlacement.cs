@@ -13,7 +13,6 @@ namespace PokerDungeon.Presentation.Siege
         private readonly List<GroupView> _groupViews=new();
         private RectTransform _groupGround, _groupTools, _selectionBox;
         private TextMeshProUGUI _groupHelp;
-        private SiegePlacementMark _groupCheck;
         private Vector2 _boxStart;
         private bool _movingGroup, _usedBox;
         private const string SelectHelp="빈 땅 드래그   여러 아군 선택";
@@ -52,7 +51,6 @@ namespace PokerDungeon.Presentation.Siege
         private void ReleaseGroupPlacement()
         {
             _riskCursor=0;
-            _groupCheck=null;
             if (_groupGround) { _groupGround.gameObject.SetActive(false); Destroy(_groupGround.gameObject); }
             if (_groupTools) { _groupTools.gameObject.SetActive(false); Destroy(_groupTools.gameObject); }
             _groupGround=_groupTools=_selectionBox=null;
@@ -134,7 +132,6 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ClearSelection()
         {
-            if (_groupCheck) _groupCheck.gameObject.SetActive(false);
             if (_selectionBox) _selectionBox.gameObject.SetActive(false);
             for (int i=0;i<_selectedAllies.Count;i++)
             {
@@ -220,13 +217,6 @@ namespace PokerDungeon.Presentation.Siege
                     hit ? new Color32(255,200,101,255) : new Color32(112,255,220,255);
             }
             bool safe=valid && !exposed;
-            if (safe && !_groupCheck)
-            {
-                _groupCheck=Node(_groupTools,"GroupLandingCheck",0,0,44,44).gameObject.AddComponent<SiegePlacementMark>();
-                _groupCheck.Set(SiegePlacementMark.Shape.Check,new Color32(112,255,220,255));
-            }
-            if (_groupCheck) _groupCheck.gameObject.SetActive(safe);
-            if (safe) _groupCheck.rectTransform.anchoredPosition=CanvasPoint(p+new Vector2(40,0));
             _groupHelp.transform.parent.gameObject.SetActive(!safe);
             string hint=!valid ? "배치 불가     Esc  취소" : "피격 위험     Esc  취소";
             if (!safe && _groupHelp.text!=hint)

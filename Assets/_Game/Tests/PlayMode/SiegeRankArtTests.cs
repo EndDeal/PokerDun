@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using NUnit.Framework;
+using PokerDungeon.Application.Siege;
 using PokerDungeon.Presentation.Siege;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -73,6 +74,8 @@ namespace PokerDungeon.Tests.PlayMode
                     {
                         int index = y * sheet.width + frame * Side + x;
                         Color32 a = before[index], b = after[index];
+                        if (key.EndsWith("/s5") && a.a==0 && b.a!=0 && x>32)
+                            Assert.Fail(label+" added a second wing in front of the bat");
                         if (a.a > 0) visible++;
                         if (a.a == 0 && b.a == 255) added++;
                         if (b.a < a.a) lost++;
@@ -96,7 +99,8 @@ namespace PokerDungeon.Tests.PlayMode
             }
             string folder = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "../Logs"));
             Directory.CreateDirectory(folder);
-            string prefix = Path.Combine(folder, (Touch ? "Touch" : "PC") + "-RankArt-");
+            InspectEnemies(screen);
+            string prefix = ReportPrefix();
             first[0].Save(prefix + "Units.png");
             first[1].Save(prefix + "Idle.png");
             original.Save(prefix + "Original.png");
@@ -105,6 +109,98 @@ namespace PokerDungeon.Tests.PlayMode
             TestContext.WriteLine($"Rank art: {lower} lower and {upper} upper frames. Reports at {prefix}*");
             Assert.That(lower + upper, Is.EqualTo(404));
             Assert.That(errors, Is.Empty, string.Join("\n", errors));
+        }
+
+        [UnityTest]
+        public IEnumerator FlightAndStrikeUseCompletePoses()
+        {
+            if (!UnityEngine.Application.isBatchMode || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
+                Assert.Ignore("Requires the isolated graphics test profile.");
+            _host=new GameObject("Flight and strike");
+            if (!Object.FindAnyObjectByType<AudioListener>()) _host.AddComponent<AudioListener>();
+            var screen=_host.AddComponent<SiegeScreen>();
+            screen.enabled=false;
+            yield return null;
+
+            const BindingFlags instance=BindingFlags.Instance|BindingFlags.NonPublic;
+            const BindingFlags shared=BindingFlags.Static|BindingFlags.NonPublic;
+            var type=typeof(SiegeScreen);
+            var run=SiegeRun.Create(1001,(string)type.GetField("_json",instance).GetValue(screen));
+            var spawn=typeof(SiegeRun).GetMethod("Spawn",instance);
+            var actorType=type.GetNestedType("Actor",BindingFlags.NonPublic);
+            var flight=type.GetMethod("FlightPose",shared);
+            var attack=type.GetMethod("AttackPose",instance);
+            var grid=new Grid(6,4);
+            string[] keys={"s5","s2","h2","h5"};
+            for (int row=0;row<keys.Length;row++)
+            {
+                var key=keys[row];
+                var unit=spawn.Invoke(run,new object[]{key,-1});
+                var actor=System.Activator.CreateInstance(actorType,true);
+                var idle=(Sprite[])Strip.Invoke(screen,new object[]{"Idle/"+key});
+                var combat=(Sprite[])Strip.Invoke(screen,new object[]{"Units/"+key});
+                actorType.GetField("Unit").SetValue(actor,unit);
+                actorType.GetField("Idle").SetValue(actor,idle);
+                actorType.GetField("Frames").SetValue(actor,combat);
+                var motionField=actorType.GetField("Motion");
+                var motion=type.GetMethod("StartMotion",instance).Invoke(screen,new[]{unit});
+                var pixels=ImportedPixels(idle[0].texture);
+                var body=ImportedPixels(combat[0].texture);
+                for (int step=0;step<4;step++)
+                {
+                    if (row<2)
+                    {
+                        motion.GetType().GetField("Time").SetValue(motion,(step+.5f)*.09f);
+                        foreach (float travel in new[]{0f,1f})
+                        {
+                            motion.GetType().GetField("Travel").SetValue(motion,travel);
+                            motionField.SetValue(actor,motion);
+                            var pose=flight.Invoke(null,new object[]{actor,64f,Vector2.zero});
+                            Assert.That(pose,Is.SameAs(idle[step]),key+" wing "+step);
+                        }
+                    }
+                    grid.Place(pixels,idle[0].texture.width,step,step,row);
+                }
+                motionField.SetValue(actor,motion);
+                for (int i=0;i<2;i++)
+                {
+                    object[] args={actor,i==0 ? .19f : .12f,Vector2.zero};
+                    var pose=(Sprite)attack.Invoke(screen,args);
+                    int expected=i==0 ? 2 : row<2 ? 3 : 1;
+                    Assert.That(pose,Is.SameAs(combat[expected]),key);
+                    if (row>=2 && i==1) Assert.That(((Vector2)args[2]).x,Is.GreaterThan(8));
+                    grid.Place(body,combat[0].texture.width,expected,4+i,row);
+                }
+            }
+            grid.Save(ReportPrefix()+"Motion.png");
+        }
+
+        private static string ReportPrefix() => Path.GetFullPath(Path.Combine(
+            UnityEngine.Application.dataPath,"../Logs",Touch ? "Touch-RankArt-" : "PC-RankArt-"));
+
+        private static void InspectEnemies(SiegeScreen screen)
+        {
+            string[] keys={"knight","guard","mage","raider","bomber","bastion","king","midboss","finalboss"};
+            var grid=new Grid(8,keys.Length);
+            for (int row=0;row<keys.Length;row++)
+            for (int action=0;action<2;action++)
+            {
+                string key=(action==0 ? "Idle/" : "Units/")+keys[row];
+                var frames=(Sprite[])Strip.Invoke(screen,new object[]{key});
+                Assert.That(frames.Length,Is.EqualTo(4),key);
+                var sheet=frames[0].texture;
+                var src=SourcePixels(key,sheet.width);
+                var pixels=ImportedPixels(sheet);
+                for (int i=0;i<src.Length;i++)
+                    if (src[i].a!=pixels[i].a || src[i].a!=0 && !src[i].Equals(pixels[i]))
+                        Assert.Fail(key+" changed pixel "+i);
+                for (int i=0;i<4;i++)
+                {
+                    Assert.That(frames[i].rect,Is.EqualTo(new Rect(i*Side,0,Side,Side)),key);
+                    grid.Place(pixels,sheet.width,i,action*4+i,row);
+                }
+            }
+            grid.Save(ReportPrefix()+"Enemies.png");
         }
 
         private static Color32[] SourcePixels(string key, int width)

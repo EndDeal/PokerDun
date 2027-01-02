@@ -7,7 +7,7 @@ namespace PokerDungeon.Presentation.Siege
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class SiegePlacementMark : MaskableGraphic
     {
-        internal enum Shape { Origin, Check, Warning, Blocked, Selected, Plate }
+        internal enum Shape { Origin, Warning, Blocked, Selected, Plate }
         private Shape _shape;
 
         internal void Set(Shape shape, Color32 tint)
@@ -102,11 +102,6 @@ namespace PokerDungeon.Presentation.Siege
                     Block(i*4-4,i*4-4,8,8,face);
                     Block(i*4-4,-i*4-4,8,8,face);
                 }
-            }
-            else
-            {
-                for(int i=0;i<3;i++) Block(-18+i*4,-5-i*4,8,8,face);
-                for(int i=1;i<=5;i++) Block(-10+i*4,-13+i*4,8,8,face);
             }
         }
     }

@@ -57,7 +57,7 @@ namespace PokerDungeon.Presentation.Siege
             {
                 float side=attacker.Root.sizeDelta.x*attacker.Figure.rectTransform.localScale.x;
                 _attackerEcho=Pic(_kingFinish,null,from.x,from.y,side,side).GetComponent<Image>();
-                _attackerEcho.sprite=attacker.Frames[3];
+                _attackerEcho.sprite=StrikePose(attacker);
             }
             if (_attackerEcho) _attackerEcho.name="LastAttacker";
             _fracture=Node(_kingFinish,"BrokenCrown",800,450,1600,900).gameObject.AddComponent<SiegeVictoryArt>();
@@ -227,7 +227,7 @@ namespace PokerDungeon.Presentation.Siege
                 if (column>0) rect.localScale=new Vector3(-1,1,1);
                 _marchers[i]=new ParadeMember
                 {
-                    Body=body, Idle=actor.Idle, Salute=actor.Frames[3], Home=CanvasPoint(new Vector2(x,y)),
+                    Body=body, Idle=actor.Idle, Salute=StrikePose(actor), Home=CanvasPoint(new Vector2(x,y)),
                     Jump=Mathf.Min(31,pitch*.22f), Delay=.045f*row+Mathf.Abs(column)*.036f
                 };
                 i++;

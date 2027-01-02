@@ -10,7 +10,7 @@ namespace PokerDungeon.Editor
     internal sealed class SiegeRegalia : AssetPostprocessor
     {
         private const string Root = "Assets/_Game/Resources/SiegeArt/";
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 4;
 
         private void OnPostprocessTexture(Texture2D texture)
         {
@@ -34,6 +34,7 @@ namespace PokerDungeon.Editor
             private readonly bool[] _body=new bool[64*64];
             private readonly int _width,_start,_action,_beat,_lift;
             private int _top=63,_foot;
+            private readonly bool _idle;
             private bool _front;
             private const int Ink=0x171227, Gold=0xf9b342, Sun=0xffed8d, White=0xfffbe1;
             private const int Gem=0x54f9c2, Ice=0x73e8ff, Star=0xf8deff, Fire=0xff6636;
@@ -44,6 +45,7 @@ namespace PokerDungeon.Editor
                 _pixels=pixels;
                 _width=width;
                 _start=frame*64;
+                _idle=idle;
                 _action=idle ? 0 : frame;
                 _beat=frame%4;
                 _lift=_beat==1 ? 1 : _beat==3 ? -1 : 0;
@@ -340,39 +342,56 @@ namespace PokerDungeon.Editor
                 }
             }
 
+            // The side view already has a complete wing. Follow its leading edge in
+            // each pose instead of adding a second pair anchored to the lowest pixel.
             private void FireBat()
             {
-                int y=Math.Min(47,_foot-9);
-                for (int side=-1;side<=1;side+=2)
+                const int ember=0xa92329;
+                // Replace a thin strip of the membrane with a glowing seam. The face,
+                // feet and attack spark stay untouched. All four beats share one root.
+                _front=true;
+                void Trail(int x,int y,int ex,int ey)
                 {
-                    int high=Math.Max(3,y-24+_lift*4);
-                    int elbow=29+side*17,tip=29+side*29;
-                    // Three scalloped vanes, one shared leading edge.
-                    for (int i=1;i<=26;i++)
-                    {
-                        int x=29+i*side;
-                        int top=i<17 ? y-3+(high-y+3)*i/17 : high-(i-17)/2;
-                        int bottom=y-i/5-(int)Math.Round(6*Math.Abs(Math.Sin(Math.PI*i/9)));
-                        for (int j=top;j<=bottom;j++)
-                        {
-                            int d=j-top;
-                            Dot(x,j,d<2 || j==bottom ? Ink : d<4 ? Gold :
-                                j>bottom-4 ? 0x792038 : d<8 ? Fire : 0xbd2934);
-                        }
-                    }
-                    for (int i=1;i<=3;i++)
-                    {
-                        int dx=29+side*i*9,dy=y-i*2;
-                        Line(elbow,high+2,dx,dy,Ink,1);
-                        Line(elbow,high+2,dx,dy,Fire);
-                    }
-                    Line(29,y-4,elbow,high,Fire,1);
-                    Line(29,y-5,elbow,high-1,Sun);
-                    Line(elbow,high,tip,high-4,Gold);
-                    Crystal(elbow,high+1,2,3,0xb7233c,Sun);
-                    Dot(tip-side,high+6,Sun);
-                    Dot(tip-side*2,high+5,Gold);
+                    Line(x,y,ex,ey,ember,2);
+                    Line(x,y,ex,ey,Fire,1);
+                    Line(x,y,(x+ex)/2,(y+ey)/2,Gold);
+                    Dot(ex,ey,Gold);
                 }
+
+                if (_idle && (_beat==1 || _beat==3))
+                {
+                    Trail(20,39,10,41);
+                    Trail(15,38,4,34);
+                    Line(5,35,14,38,Gold);
+                    Line(10,37,16,39,Sun);
+                    Dot(3,41,Fire);
+                }
+                else if (_idle ? _beat==2 : _action==1)
+                {
+                    Trail(19,46,12,54);
+                    Trail(19,48,16,58);
+                    Line(18,44,17,54,Gold);
+                    Line(17,54,16,57,Sun);
+                    Dot(11,49,Fire);
+                }
+                else if (!_idle && _action==3)
+                {
+                    Trail(29,45,16,41);
+                    Trail(27,47,20,49);
+                    Line(20,43,28,45,Gold);
+                    Line(17,42,21,43,Sun);
+                    Dot(13,45,Fire);
+                }
+                else
+                {
+                    int x=_idle ? 17 : 15, y=_action==2 ? 8 : 14;
+                    Trail(x+4,y+16,x-4,y+7);
+                    Trail(x+3,y+13,x+2,y);
+                    Line(x+2,y+2,x+3,y+12,Gold);
+                    Line(x+3,y+7,x+4,y+12,Sun);
+                    Dot(x-6,y+13,Fire);
+                }
+                _front=false;
             }
 
             private void Demon(char rank)

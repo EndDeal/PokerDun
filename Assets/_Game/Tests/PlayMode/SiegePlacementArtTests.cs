@@ -174,34 +174,38 @@ namespace PokerDungeon.Tests.PlayMode
                 Assert.That(Read<int>("_eliteCount"),Is.EqualTo(risk));
                 var origin=(RectTransform)floor.Find("PlacementOrigin");
                 var hint=(RectTransform)floor.Find("PlacementHint");
-                Assert.That(origin.gameObject.activeInHierarchy && hint.gameObject.activeInHierarchy,Is.True);
+                bool safe=word.Length==0;
+                Assert.That(origin.gameObject.activeInHierarchy,Is.True);
                 Assert.That(Vector2.Distance(original,origin.anchoredPosition),Is.LessThan(.1f));
-                var gap=hint.anchoredPosition-original;
-                Assert.That(Mathf.Abs(gap.x)>=139 || Mathf.Abs(gap.y)>=70,Is.True,"Origin under landing label");
                 var figure=Read<Image>("_dragFigure").rectTransform;
                 Assert.That(origin.GetSiblingIndex(),Is.LessThan(figure.GetSiblingIndex()));
-                var delta=hint.anchoredPosition-Read<Image>("_dropShadow").rectTransform.anchoredPosition;
+                Assert.That(origin.GetComponent<Graphic>().raycastTarget,Is.False);
+                Assert.That(Read<TextMeshProUGUI>("_eliteDamageHint").gameObject.activeInHierarchy,Is.True);
+                var foot=Read<Image>("_dropShadow").rectTransform;
+                var marker=foot.Find("FootMarker").GetComponent<Graphic>();
+                Assert.That(marker.isActiveAndEnabled,Is.True);
+                Assert.That(marker.raycastTarget,Is.False);
+                Assert.That(marker.rectTransform.anchoredPosition,Is.EqualTo(Vector2.zero));
+                Assert.That(hint.gameObject.activeInHierarchy,Is.EqualTo(!safe));
+                var sign=hint.Find("LandingSign").GetComponent<SiegePlacementMark>();
+                Assert.That(sign.isActiveAndEnabled,Is.EqualTo(!safe));
+                if (safe) return;
+                var gap=hint.anchoredPosition-original;
+                Assert.That(Mathf.Abs(gap.x)>=139 || Mathf.Abs(gap.y)>=70,Is.True,"Origin under landing label");
+                var delta=hint.anchoredPosition-foot.anchoredPosition;
                 float height=figure.sizeDelta.y*Mathf.Abs(figure.localScale.y);
                 Assert.That(Mathf.Abs(delta.x)>=Mathf.Max(_touch ? 207 : 185,123+height*.5f) ||
                     delta.y>=Mathf.Max(_touch ? 147 : 119,height+41),Is.True,"Finger under landing label");
                 var label=hint.Find("LandingState").GetComponent<TMP_Text>();
                 Assert.That(label.text,Is.EqualTo(word));
-                var sign=hint.Find("LandingSign").GetComponent<SiegePlacementMark>();
-                bool safe=word.Length==0;
-                Assert.That(label.gameObject.activeInHierarchy,Is.EqualTo(!safe));
-                Assert.That(hint.GetComponent<SiegePlacementMark>().isActiveAndEnabled,Is.EqualTo(!safe));
-                Assert.That(sign.isActiveAndEnabled,Is.True);
-                Assert.That(sign.GetComponent<Outline>().isActiveAndEnabled,Is.EqualTo(safe));
-                if (safe) Assert.That(sign.rectTransform.anchoredPosition,Is.EqualTo(Vector2.zero));
+                Assert.That(label.gameObject.activeInHierarchy,Is.True);
+                Assert.That(hint.GetComponent<SiegePlacementMark>().isActiveAndEnabled,Is.True);
                 var icon=typeof(SiegePlacementMark).GetField("_shape",Private).GetValue(sign);
-                Assert.That(icon.ToString(),Is.EqualTo(word=="배치 불가" ? "Blocked" :
-                    word=="피격 위험" ? "Warning" : "Check"));
+                Assert.That(icon.ToString(),Is.EqualTo(word=="배치 불가" ? "Blocked" : "Warning"));
                 Assert.That(sign.color,Is.EqualTo(label.color));
                 Assert.That(hint.GetComponent<SiegePlacementMark>().color,Is.EqualTo(label.color));
                 Assert.That(hint.GetComponentsInChildren<Graphic>().Any(g=>g.raycastTarget),Is.False);
-                Assert.That(origin.GetComponent<Graphic>().raycastTarget,Is.False);
                 Assert.That(450-hint.anchoredPosition.y,Is.InRange(230f,_touch ? 596f : 668f));
-                Assert.That(Read<TextMeshProUGUI>("_eliteDamageHint").gameObject.activeInHierarchy,Is.True);
             }
 
             Begin(84);
@@ -212,6 +216,8 @@ namespace PokerDungeon.Tests.PlayMode
             yield return Capture("Risk");
             Preview(79,65,"배치 불가",19);
             yield return Capture("Blocked");
+            Preview(170,49,"",18);
+            Preview(79,65,"배치 불가",19);
             ExecuteEvents.Execute(target,pointer,ExecuteEvents.endDragHandler);
             Assert.That(run.HasPlacements,Is.False);
             Assert.That(pooled.gameObject.activeSelf,Is.False);

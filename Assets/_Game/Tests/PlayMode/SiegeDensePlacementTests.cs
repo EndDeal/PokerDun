@@ -149,7 +149,10 @@ namespace PokerDungeon.Tests.PlayMode
             e.position=At(Field(76,113));
             ExecuteEvents.Execute(e.pointerDrag,e,ExecuteEvents.beginDragHandler);
             ExecuteEvents.Execute(e.pointerDrag,e,ExecuteEvents.dragHandler);
-            Assert.That(Read<SiegePlacementMark>("_groupCheck").gameObject.activeInHierarchy,Is.True);
+            Assert.That(Read<RectTransform>("_groupTools").Find("GroupLandingCheck"),Is.Null);
+            var foot=Read<Image>("_dropShadow").rectTransform;
+            Assert.That(foot.Find("FootMarker").GetComponent<Graphic>().isActiveAndEnabled,Is.True);
+            Assert.That(foot.Find("FootMarker").GetComponent<RectTransform>().anchoredPosition,Is.EqualTo(Vector2.zero));
             Assert.That(Read<TextMeshProUGUI>("_groupHelp").gameObject.activeInHierarchy,Is.False);
             ExecuteEvents.Execute(e.pointerPress,e,ExecuteEvents.pointerUpHandler);
             ExecuteEvents.Execute(e.pointerDrag,e,ExecuteEvents.endDragHandler);

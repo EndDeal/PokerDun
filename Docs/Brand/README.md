@@ -1,5 +1,11 @@
 # PokerDun · 찢어진 카드
 
+## v31 게임 소개
+
+[첫 소환과 후반 전투](Showcase/FirstDraw.gif)는 v31 PC 화면을 무음으로 녹화한 세 장면이다. 시드 902의 두 번째 패에서 클로버 로열 플러시가 나와 불사의 군주를 소환한다. 이어서 [45라운드 후열 사격](Showcase/Battle.png)과 다른 판의 50라운드 태양 황제 전투를 붙였다. GIF에는 화면 전환 외에 별도의 타격 효과나 피해 수치를 넣지 않았다.
+
+[투페어](Showcase/FourCards.png), [화염룡의 사거리](Showcase/Flame.png), [보부상](Showcase/Cart.png), [승리한 군단](Showcase/Parade.png), [심연의 군주](Showcase/Arrival.png), [고블린의 야바위](Showcase/Cups.png)는 PC의 서로 다른 플레이 장면이다. 배치와 소환, 승리 화면은 해당 상황에 맞춘 화면 검사에서 촬영했다.
+
 ## v31 마술사와 숫돌
 
 [떠돌이 마술사](TutorialEvent.png), [다섯 장을 연 뒤 숫돌 고르기](TutorialStone.png), [로열 플러시 완성](TutorialRoyal.png)은 v31 APK를 설치한 Android 가상 기기에서 같은 연습 전투를 진행하며 촬영했다. 두 다운로드 버튼은 v31 설치 파일로 연결된다.

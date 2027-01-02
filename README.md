@@ -1,27 +1,31 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/Siege.svg" width="100%" alt="포커던전 · Poker Dungeon">
+  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Siege.svg" width="100%" alt="포커던전 · Poker Dungeon">
 </p>
 
 <p align="center">
   <strong>용사들이 쳐들어왔다. 일단 패부터 보자.</strong><br>
-  1인용 포커 디펜스 · 시험판 v31
+  1인용 포커 디펜스 · 시험판 v32
 </p>
 
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v31/PokerDun-Android-v31.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/Download-Android.svg" width="310" alt="Android APK v31 다운로드"></a>
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v31/PokerDun-Windows-v31.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/Download-Windows.svg" width="310" alt="Windows ZIP v31 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v32/PokerDun-Android-v32.apk"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Download-Android.svg" width="310" alt="Android APK v32 다운로드"></a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v32/PokerDun-Windows-v32.zip"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Download-Windows.svg" width="310" alt="Windows ZIP v32 다운로드"></a>
+</p>
+
+<p align="center">
+  <a href="#설치와-이어하기">설치 방법</a>　·　<a href="https://github.com/EndDeal/PokerDun/releases/tag/v32">v32에서 달라진 점</a>
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Battle.png">
-    <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/FirstDraw.gif" width="100%" alt="클로버 로열 플러시로 불사의 군주를 소환하는 장면, 45라운드의 후열 사격과 50라운드 태양 황제전">
+    <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/FirstDraw.gif" width="100%" alt="v31 플레이 영상. 클로버 로열 플러시로 불사의 군주를 소환하는 장면, 45라운드의 후열 사격과 50라운드 태양 황제전">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Arrival.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Arrival.png" alt="심연의 군주 강림" width="23%"></a>
-  <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Cart.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Cart.png" alt="고양이 보부상의 유물과 물약" width="23%"></a>
+  <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Merchant32.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Merchant32.png" alt="보부상의 할인 물약과 유물 세트" width="23%"></a>
   <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Flame.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Flame.png" alt="화염룡이 불을 뿜을 범위" width="23%"></a>
   <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Parade.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/dd4aa23b46515316a4b12ffa82750f462b61184e/Docs/Brand/Showcase/Parade.png" alt="50라운드를 지켜 낸 몬스터들" width="23%"></a>
 </p>
@@ -40,12 +44,18 @@
 <summary><strong>마지막 카드 뒤집기</strong></summary>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/FullHouse.svg" width="430" alt="스페이드 킹, 클로버 5, 하트 5, 클로버 킹, 하트 킹">
+  <img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/FullHouse.svg" width="430" alt="스페이드 킹, 클로버 5, 하트 5, 클로버 킹, 하트 킹">
 </p>
 
 **하트 킹!** 풀하우스가 됐습니다. 킹 세 장 중 맨 왼쪽은 스페이드, 5 두 장 중 맨 왼쪽은 클로버. 이번에 다리로 나갈 두 녀석은 **마장군과 리치**입니다.
 
 </details>
+
+이번 패는 하이카드. 마침 가방에 **조커**가 한 장 있네요. 클로버 5를 스페이드 A로 바꿔 보세요. 들개 대신 불꽃 임프를 소환할 수 있습니다. 다음 패를 노린다면 **선택 취소**를 누르세요. 조커는 가방에 남습니다.
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Joker32.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Joker32.png" alt="다른 판에서 클로버 5를 스페이드 A로 바꿔 원페어를 만든다. 소환 확정 전에 들개와 불꽃 임프를 비교할 수 있다." width="82%"></a>
+</p>
 
 ## 첫 라운드에 뽑은 늑대, 어디까지 데려갈 수 있을까?
 
@@ -54,9 +64,11 @@
 전투는 자동입니다. 싸우기 전에 지옥 사냥개를 끌어 보면 어느 적의 등 뒤로 뛰어들지 보입니다. 줄을 바꿔서 뒤에 숨은 마법사부터 노려 보세요.
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/Leap.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/Leap.png" width="49%" alt="마법사 뒤에 찍힌 지옥 사냥개의 착지점"></a>
-  <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/Ward.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v31/Docs/Brand/Ward.png" width="49%" alt="산맥 거인의 보호를 받을 아군에게 붙는 방패"></a>
+  <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Leap.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Leap.png" width="49%" alt="마법사 뒤에 찍힌 지옥 사냥개의 착지점"></a>
+  <a href="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Ward.png"><img src="https://raw.githubusercontent.com/EndDeal/PokerDun/v32/Docs/Brand/Ward.png" width="49%" alt="산맥 거인의 보호를 받을 아군에게 붙는 방패"></a>
 </p>
+
+다리에 아군이 가득 찼다면 화면 위의 **위험 표시**을 눌러 보세요. 적의 첫 공격에 맞을 아군을 한 마리씩 짚어 줍니다. 옮길 곳을 잘못 골랐다면 **되돌리기**로 마지막 배치를 취소할 수 있습니다.
 
 ## 다섯 라운드마다 오는 고양이
 
@@ -71,11 +83,11 @@
 ## 설치와 이어하기
 
 <p align="center">
-  <a href="https://github.com/EndDeal/PokerDun/releases/download/v31/PokerDun-Android-v31.apk">APK 82.4&nbsp;MB</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v31/PokerDun-Windows-v31.zip">ZIP 80.3&nbsp;MB</a>
+  <a href="https://github.com/EndDeal/PokerDun/releases/download/v32/PokerDun-Android-v32.apk">APK 82.5&nbsp;MB</a> · <a href="https://github.com/EndDeal/PokerDun/releases/download/v32/PokerDun-Windows-v32.zip">ZIP 80.3&nbsp;MB</a>
 </p>
 
-- **Windows 64비트**　ZIP을 모두 푼 뒤 폴더 안의 `PokerDun.exe`를 실행하세요.
-- **Android**　Android 8.0 이상, ARM64, OpenGL ES 3.1 이상이 필요합니다. 업데이트할 때는 전적과 도감이 남도록 기존 앱 위에 설치하세요.
+- **Windows 64비트**　ZIP 전체를 새 폴더에 풀고 그 안의 `PokerDun.exe`를 실행하세요. `PokerDun_Data`와 DLL 파일도 같은 곳에 두세요.
+- **Android**　Android 8.0 이상, ARM64, OpenGL ES 3.1 이상이 필요합니다. 기존 시험판 위에 설치하세요. 설치가 안 되면 앱을 지우거나 데이터를 초기화하기 전에 오류 문구를 확인해 주세요. 앱을 지우면 전적과 도감도 사라질 수 있습니다.
 
 첫 게임은 고양이 보부상과 함께 연습합니다. 다시 해 보려면 타이틀에서 **연습 전투**를 누르세요.
 
@@ -88,7 +100,7 @@ Android 시험판에서는 광고 없이 무료 보상을 받을 수 있고, 불
 
 </details>
 
-[v31 소식](https://github.com/EndDeal/PokerDun/releases/tag/v31)　·　[조작법과 가격표](#조작법과-게임-규칙)　·　[검증 기록](https://github.com/EndDeal/PokerDun/blob/v31/Docs/Testing/SiegeVerification.md)　·　[이전 버전](https://github.com/EndDeal/PokerDun/releases)
+[v32 소식](https://github.com/EndDeal/PokerDun/releases/tag/v32)　·　[조작법과 가격표](#조작법과-게임-규칙)　·　[검증 기록](https://github.com/EndDeal/PokerDun/blob/v32/Docs/Testing/SiegeVerification.md)　·　[이전 버전](https://github.com/EndDeal/PokerDun/releases)
 
 ## 조작법과 게임 규칙
 
@@ -96,7 +108,7 @@ Android 시험판에서는 광고 없이 무료 보상을 받을 수 있고, 불
 
 **패 공개**　카드를 한 장씩 뒤집거나 한 번에 펼칩니다. 금테를 두른 카드가 족보를 이룹니다. 족보에 따라 소환 수와 등급이 정해지고, 아래에 마름모가 붙은 카드의 문양이 종족을 결정합니다. 유물로 합류한 몬스터는 옆에 따로 나타납니다.
 
-**특수 카드**　다섯 장을 펼치면 가방에 있는 특수 카드를 고를 수 있습니다. 패를 바꾼 뒤 **소환 확정**을 누르세요. 카드를 아끼고 싶다면 그대로 확정해도 됩니다. 쓸 카드가 없으면 자동으로 소환합니다.
+**특수 카드**　다섯 장을 펼치면 가방에 있는 특수 카드를 고를 수 있습니다. 바꿀 패와 소환할 몬스터를 비교하세요. **소환 확정**을 누를 때만 특수 카드 한 장을 씁니다. 아껴 두려면 **선택 취소**를 누르고 원래 패로 확정하세요. 쓸 카드가 없으면 자동으로 소환합니다.
 
 | 특수 카드 | 쓰임새 | 정가 / 판매 마력 |
 | --- | --- | --- |
@@ -117,7 +129,7 @@ Android 시험판에서는 광고 없이 무료 보상을 받을 수 있고, 불
 
 **전멸과 재정비** 흑철 닻은 전투마다 한 번, 처음 쓰러질 아군을 체력 1로 살립니다. 불사조 깃털이 있으면 한 판에 한 번 전멸한 라운드의 정비로 돌아갑니다. Android에서는 깃털을 쓴 뒤에도 한 판에 한 번 더 무료로 재정비할 수 있습니다. 실패한 시도에서 주고받은 피해는 전적에서 제외합니다.
 
-**결산**　가장 큰 피해를 준 아군, 가장 많이 맞고 막은 아군과 자주 발동한 유물을 보여 줍니다. MVP 기여도는 준 피해, 받은 피해와 막은 피해를 합친 값입니다. 도감에는 몬스터별 소환 횟수와 누적 피해, 함께 이긴 판수, 업적 16개와 다음 유물의 해금 조건이 남습니다. 타이틀의 전적에서 최근 50판의 결과와 몬스터별로 주고받은 피해, 막은 피해를 확인하세요. 마지막 전투에서는 당시 배치와 첫 사망, 남은 자원을 확인할 수 있습니다. 연습은 기록에 포함되지 않습니다.
+**결산**　가장 큰 피해를 준 아군, 가장 많이 맞고 막은 아군과 자주 발동한 유물을 보여 줍니다. MVP 기여도는 준 피해, 받은 피해와 막은 피해를 합친 값입니다. 도감에는 몬스터별 소환 횟수와 누적 피해, 함께 이긴 판수, 업적 16개와 다음 유물의 해금 조건이 남습니다. 타이틀의 전적에서 최근 50판의 결과와 몬스터별로 주고받은 피해, 막은 피해를 확인하세요. 마지막 전투에서는 당시 배치와 먼저 쓰러진 아군의 시작 체력, 마지막 공격을 한 적과 정비 때 쓸 수 있던 자원을 확인할 수 있습니다. 연습은 기록에 포함되지 않습니다.
 
 | 라운드 | 침입자 | 주의할 기술 |
 | --- | --- | --- |
@@ -135,6 +147,8 @@ Android 시험판에서는 광고 없이 무료 보상을 받을 수 있고, 불
 | 남은 카드 공개 → 특수 카드가 있으면 소환 확정 → 결과창 닫기 → 전투 시작 | Space를 단계별로 한 번씩 |
 | 첫 기술 살펴보기 | 유니크 이상 아군을 마우스 왼쪽 버튼으로 누르고 있기 |
 | 아군 한 마리 옮기기 | 정비 중 빈자리로 끌어 놓기 |
+| 위험한 아군 옮기기 | 상단 위험 인원을 눌러 아군을 고르고 빈자리 클릭 |
+| 마지막 이동 취소 | 같은 정비에서 되돌리기 한 번. 단체 이동과 자동 배치도 가능 |
 | 아군 여럿 옮기기 | 빈 땅에서 드래그해 선택한 뒤, 선택한 아군을 끌어 이동 |
 | 선택 해제 | 빈 땅 클릭 또는 Esc |
 | 족보 | Tab |

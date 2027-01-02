@@ -87,6 +87,15 @@ namespace PokerDungeon.Tests.PlayMode
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerUpHandler);
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
             yield return null;
+            var exit=Read<CanvasGroup>("_lessonExit");
+            if (exit)
+            {
+                Assert.That(exit.blocksRaycasts,Is.False);
+                Assert.That(Read<CanvasGroup>("_lessonHands").alpha,Is.Zero);
+                Assert.That(Read<TMP_Text>("_practiceText").text,Does.Contain(name=="EventChoice0" ? "숫돌" : "획득"));
+                yield return Until(()=>!Read<CanvasGroup>("_lessonExit"),3,"Keep the chosen reward visible");
+                yield return null;
+            }
         }
 
         private static IEnumerator Until(System.Func<bool> ready, float seconds, string stage)
@@ -104,6 +113,12 @@ namespace PokerDungeon.Tests.PlayMode
             CheckMerchantHint();
             CheckPracticeStep(2);
             AssertGuide("EventChoice0");
+            var labels=_canvas.GetComponentsInChildren<TMP_Text>();
+            Assert.That(labels.Single(t=>t.name=="EventTitle").text,Is.EqualTo(run.EventTitle));
+            Assert.That(labels.Single(t=>t.name=="GiftName").text,Is.EqualTo("숫돌"));
+            Assert.That(labels.Single(t=>t.name=="EventAction").text,Is.EqualTo("숫돌 받기"));
+            Assert.That(_canvas.GetComponentsInChildren<RectTransform>().Any(t=>t.name=="EventVisitor"),Is.True);
+            Assert.That(Find("EventChoice1"),Is.Null);
             var emblem = _canvas.GetComponentsInChildren<SiegeSpecialIcon>().Single();
             Assert.That(emblem.raycastTarget, Is.False);
             var renderer = emblem.GetComponent<CanvasRenderer>();
@@ -194,6 +209,51 @@ namespace PokerDungeon.Tests.PlayMode
             Assert.That(run.OpeningPotionAt(2), Is.EqualTo(SiegePotion.None));
             Assert.That(run.FrostSecondsLeft, Is.Positive);
             CheckButton("PotionSlot2", false);
+        }
+
+        [UnityTest]
+        public IEnumerator PracticePickupRejectsTheNextClickAndSurvivesBack()
+        {
+            yield return Press("연습 전투");
+            var run=Read<SiegeRun>("_run");
+            int first=run.Offer[1];
+            var alternate=CheckButton("Relic0");
+            CheckButton("Relic1").onClick.Invoke();
+            Assert.That(Read<CanvasGroup>("_lessonExit"), Is.Not.Null);
+            alternate.onClick.Invoke();
+            Assert.That(run.Relics,Is.EqualTo(new[]{first}));
+            Assert.That(run.HasPendingEvent,Is.True);
+            Invoke("HandleBack");
+            Assert.That(Read<bool>("_settings"),Is.True);
+            Assert.That(Read<CanvasGroup>("_lessonExit"),Is.Null);
+            Invoke("CloseSettings");
+            yield return null;
+            var receive=CheckButton("EventChoice0");
+            Assert.That(receive.targetGraphic,Is.TypeOf<SiegeInlay>());
+            receive.onClick.Invoke();
+            receive.onClick.Invoke();
+            Assert.That(run.Potions,Is.EqualTo(2));
+            Assert.That(run.PotionAt(1),Is.EqualTo(SiegePotion.Stone));
+            Assert.That(Find("Card0"),Is.Null);
+            yield return Until(()=>Find("Card0"),3,"Leave the reward screen");
+            var card=CheckButton("Card0");
+            var early=new PointerEventData(EventSystem.current)
+            {
+                pointerId=Touch ? 0 : -1, button=PointerEventData.InputButton.Left, eligibleForClick=true
+            };
+            ExecuteEvents.Execute(card.gameObject,early,ExecuteEvents.pointerDownHandler);
+            yield return Until(()=>Read<CanvasGroup>("_lessonHands").alpha>=.99f,3,"First prompt");
+            ExecuteEvents.Execute(card.gameObject,early,ExecuteEvents.pointerUpHandler);
+            ExecuteEvents.Execute(card.gameObject,early,ExecuteEvents.pointerClickHandler);
+            Assert.That(run.Cards,Is.All.Null,"A press before the deal must not open a card on release");
+            card.onClick.Invoke();
+            Assert.That(run.Cards[0],Is.EqualTo("9s"));
+            Assert.That(Read<RectTransform>("_lessonFront").localScale.x,Is.Zero);
+            Assert.That(Read<CanvasGroup>("_lessonHands").alpha,Is.Zero);
+            yield return Until(()=>Read<CanvasGroup>("_lessonHands").alpha>=.99f,3,"Second prompt");
+            Assert.That(Read<RectTransform>("_lessonFront")==null,Is.True);
+            Assert.That(run.Cards.Skip(1),Is.All.Null);
+            AssertGuide("Card1");
         }
 
         [UnityTest]
@@ -756,6 +816,9 @@ namespace PokerDungeon.Tests.PlayMode
         private IEnumerator Capture(string stage)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) yield break;
+            var coach=Read<RectTransform>("_coachLine");
+            if (coach && coach.gameObject.activeInHierarchy && Read<CanvasGroup>("_lessonHands"))
+                yield return Until(()=>Read<CanvasGroup>("_lessonHands").alpha>=.99f,3,stage+" pointers");
             int w = Touch ? 844 : 1920, h = Touch ? 390 : 1080;
             var camera = new GameObject("Practice capture").AddComponent<Camera>();
             camera.enabled = false;
@@ -779,6 +842,17 @@ namespace PokerDungeon.Tests.PlayMode
                 Invoke("FitViewport", new Rect(0, 0, w, h), new Vector2(w, h));
                 Canvas.ForceUpdateCanvases();
                 AlignFinger();
+                var shade=_canvas.GetComponentsInChildren<SiegePracticeSpotlight>();
+                bool highlighted=stage is "SpecialSlot1" or "UpgradePrompt" or "Merchant" or "SaleCancelled";
+                Assert.That(shade.Length,Is.EqualTo(highlighted ? 1 : 0),stage);
+                if (highlighted)
+                {
+                    var spot=shade.Single();
+                    Assert.That(spot.raycastTarget,Is.False);
+                    Assert.That(spot.color.a,Is.InRange(.35f,.6f));
+                    spot.SendMessage("Align");
+                    Canvas.ForceUpdateCanvases();
+                }
                 camera.Render();
                 RenderTexture.active = target;
                 frame = new Texture2D(w, h, TextureFormat.RGB24, false);

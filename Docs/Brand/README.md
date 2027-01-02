@@ -1,8 +1,12 @@
 # PokerDun · 찢어진 카드
 
+## v31 마술사와 숫돌
+
+[떠돌이 마술사](TutorialEvent.png), [다섯 장을 연 뒤 숫돌 고르기](TutorialStone.png), [로열 플러시 완성](TutorialRoyal.png)은 v31 APK를 설치한 Android 가상 기기에서 같은 연습 전투를 진행하며 촬영했다. 두 다운로드 버튼은 v31 설치 파일로 연결된다.
+
 ## v30 첫 기술과 배치
 
-[가운데 줄의 지옥 사냥개](Leap.png), [아래 줄로 이동](LowerLane.png), [실제 착지](FirstBite.png)는 Android 가상 기기에 v30을 설치해 같은 2라운드에서 촬영했다. [산맥 거인의 수호](Ward.png)와 [화염룡의 불길](Flame.png)은 서로 다른 아군을 같은 자리로 끄는 Unity 터치 모의 장면이다. 두 다운로드 버튼은 v30으로 연결된다.
+[가운데 줄의 지옥 사냥개](Leap.png), [아래 줄로 이동](LowerLane.png), [실제 착지](FirstBite.png)는 Android 가상 기기에 v30을 설치해 같은 2라운드에서 촬영했다. [산맥 거인의 수호](Ward.png)와 [화염룡의 불길](Flame.png)은 서로 다른 아군을 같은 자리로 끄는 Unity 터치 모의 장면이다. 당시 다운로드 버튼은 v30으로 연결됐다.
 
 ## v29 소환부터 성문 앞까지
 

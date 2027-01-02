@@ -84,7 +84,9 @@ namespace PokerDungeon.Presentation.Siege
             // Only action areas from this step participate. A disabled or sold item
             // must never inherit another item's glove after the dialog is rebuilt.
             if (choices!=null) PointToPracticeChoices(choices);
+            _lessonWords=null;
             RefreshCoach();
+            IntroduceLesson(choices);
         }
 
         private void PointToPracticeChoices(IReadOnlyList<RectTransform> choices)
@@ -125,11 +127,11 @@ namespace PokerDungeon.Presentation.Siege
         {
             _practiceLeave=leave;
             if (!_run.BoughtRelic)
-                PracticePrompt(display,PracticeStage.ShopRelic,"다섯 라운드마다 찾아올게.\n유물 하나 골라서 사 봐!",relics);
+                PracticePrompt(display,PracticeStage.ShopRelic,"다섯 라운드마다 찾아올게.\n마력으로 유물을 하나 사 봐!",relics);
             else if (!_run.BoughtPotion)
-                PracticePrompt(display,PracticeStage.Buy,"이번엔 물약 한 병 사 볼까?",_practiceBuys);
+                PracticePrompt(display,PracticeStage.Buy,"유물은 하나만 살 수 있어.\n이번엔 물약 한 병 사 볼까?",_practiceBuys);
             else if (!_practiceSold)
-                PracticePrompt(display,PracticeStage.Sell,"다시 팔아 볼까?\n가방에서 물약을 눌러 봐!",_practiceSales);
+                PracticePrompt(display,PracticeStage.Sell,"방금 산 물약을 팔아 보자.\n가방에서 물약을 눌러 봐!",_practiceSales);
             else PracticePrompt(display,PracticeStage.Sell,"이제 실전으로 가 보자!");
         }
 
@@ -188,7 +190,8 @@ namespace PokerDungeon.Presentation.Siege
             bool safe=!InPracticeBand(_practiceAlly.Y);
             bool reserved=_run.IsPotionReserved(0);
             int action=!safe && !_skipMove ? 1 : !reserved && !_skipReserve ? 2 : 3;
-            if (action!=_practiceAction)
+            bool changed=action!=_practiceAction;
+            if (changed)
             {
                 _practiceAction=action;
                 _practiceSkip.gameObject.SetActive(action!=3);
@@ -218,6 +221,7 @@ namespace PokerDungeon.Presentation.Siege
                     "물약은 싸우는 중에도 쓸 수 있어.\n‘전투 시작’을 눌러 봐!";
                 GuideFinger(_practiceFight,.1f,.56f,-90);
             }
+            if (changed && _lessonWords) CueLesson();
         }
     }
 }

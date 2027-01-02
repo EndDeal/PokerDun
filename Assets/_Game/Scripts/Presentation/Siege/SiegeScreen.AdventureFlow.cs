@@ -96,6 +96,7 @@ namespace PokerDungeon.Presentation.Siege
                 RecordDiscoveries();
                 SaveProgress();
             }
+            else if (ShowLessonPickup()) return;
             Redraw();
         }
 

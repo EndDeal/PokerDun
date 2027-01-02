@@ -28,7 +28,13 @@ namespace PokerDungeon.Presentation.Siege
         private void TurnCard(int slot)
         {
             if (_turnSlot>=0 || _run.Phase!="draw" || _run.Cards[slot]!=null) return;
-            if (_run.Cards.Count(c=>c!=null)!=4) { Reveal(slot); return; }
+            if (_run.Cards.Count(c=>c!=null)!=4)
+            {
+                _lessonCard=Practice ? slot : -1;
+                try { Reveal(slot); }
+                finally { _lessonCard=-1; }
+                return;
+            }
 
             // Leave the hand face down until the turn ends. Never peek at the next rank.
             HideTip();
@@ -190,12 +196,14 @@ namespace PokerDungeon.Presentation.Siege
                     x=w/2;
                     y=h/2;
                 }
-                if (used) Pic(parent,null,x,y,w+10,h+10,"#FFD069").name="RankBorder";
+                var border=used ? Pic(parent,null,x,y,w+10,h+10,"#FFD069") : null;
+                if (border) border.name="RankBorder";
                 var face=Pic(parent,"Face",x,y,w,h,used ? "#FFFFFF" : "#BFB1CA");
                 if (source>=0) SummonMark(face,15);
                 string ink=clan is 0 or 2 ? "#A72746" : "#21172E";
                 Label(face,card[0]=='T' ? "10" : card[0].ToString(),w/2,60,119,80,57,ink);
                 Label(face,Symbols[clan].ToString(),w/2,147,119,84,67,ink);
+                if (_lessonCard==i) BeginLessonFlip(face,border,false);
                 // A stationary mouse or touch should never cover the newly revealed face.
             }
 

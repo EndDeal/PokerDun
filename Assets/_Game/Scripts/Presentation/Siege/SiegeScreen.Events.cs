@@ -41,27 +41,30 @@ namespace PokerDungeon.Presentation.Siege
                     }
                 }
             }
-            if (Practice)
-            {
-                EventLesson(page);
-                return;
-            }
-
             // A full three-card offer keeps the same amount of space per description.
             // Only the visitor's stage shortens to make room for the way out.
-            bool gifts=!resolved && _run.EventChoices==4 && id is 1 or 2;
+            bool gifts=!resolved && (_run.EventChoices==4 || Practice) && id is 1 or 2;
             int header=gifts ? 94 : 108;
-            Pic(page,"Panel",800,450,1390,824);
+            Pic(page,"Panel",800,Practice ? 396 : 450,1390,Practice ? 718 : 824);
             var ribbon=Node(page,"EventType",292,header,236,64);
             SiegeInlay.Ribbon(ribbon,Ink(id<7 ? "#174535" : id<13 ? "#58283D" : "#452953"),Ink(accent));
             Token.Put(ribbon,Token.Shape.Coin,50,32,34);
-            Label(ribbon,"운 시험",139,32,146,52,29,accent,true);
+            Label(ribbon,Practice ? "이벤트" : "운 시험",139,32,146,52,29,accent,true);
             Label(page,_encounterCaption ?? "특별 이벤트",800,header,740,74,46,Gold,true).name="EventTitle";
             _mana=ManaLabel(page,1307,header,_run.Mana);
             EventVisitor(page,id,accent,resolved,gifts);
             if (resolved)
             {
                 EventOutcome(page,id);
+                return;
+            }
+
+            if (Practice)
+            {
+                // Same visitor and reward as the normal event, with the one guaranteed choice from the run.
+                var button=EventOffer(page,id,0,800,512,false,true,accent);
+                PracticePrompt(page,PracticeStage.Event,
+                    "특수 카드는 다섯 장을 다 열고 나서 써.\n먼저 ‘숫돌 받기’를 눌러 봐!",new[]{button});
                 return;
             }
 
@@ -74,21 +77,6 @@ namespace PokerDungeon.Presentation.Siege
             if (separateExit)
                 EventButton(page,"EventChoice3",_run.EventChoiceTitle(3),800,gifts ? 791 : 765,416,100,
                     ()=>PickEncounter(3),_run.CanResolveEvent(3),true);
-        }
-
-        private void EventLesson(RectTransform page)
-        {
-            Label(page,"첫 번째 이벤트",800,91,1050,88,46,Gold,true).name="EventTitle";
-            var card=Pic(page,"RelicFrame",800,427,474,566);
-            Label(card,"특수 카드",237,85,380,60,34,Lilac,true);
-            Halo(card,237,238,414,302,"#DAADFF9A");
-            SiegeInlay.Place(card,SiegeInlay.Motif.Relic,237,236,300,96,Ink(Gold));
-            Bottle(card,SiegePotion.Stone,237,236,175);
-            Label(card,"숫돌",237,379,358,68,42,Gold,true);
-            var button=EventButton(card,"EventChoice0",_run.EventChoiceTitle(0),237,475,376,110,
-                ()=>PickEncounter(0),_run.CanResolveEvent(0));
-            PracticePrompt(page,PracticeStage.Event,
-                _run.EventPrompt,new[]{button});
         }
 
         private void PickEncounter(int choice)
@@ -164,20 +152,21 @@ namespace PokerDungeon.Presentation.Siege
                 portrait=Pic(page,"Practice/MerchantTalk",296,cy,side,side);
             }
             portrait.name="EventVisitor";
-            Label(quote,name,501,gifts ? 27 : 39,620,gifts ? 38 : 48,gifts ? 25 : 27,accent).name="VisitorName";
-            var words=Label(quote,resolved ? _eventResult : _run.EventPrompt,501,gifts ? 83 : 103,948,gifts ? 84 : 102,
+            if (!Practice)
+                Label(quote,name,501,gifts ? 27 : 39,620,gifts ? 38 : 48,gifts ? 25 : 27,accent).name="VisitorName";
+            var words=Label(quote,resolved ? _eventResult : _run.EventPrompt,501,Practice ? 67 : gifts ? 83 : 103,948,Practice ? 110 : gifts ? 84 : 102,
                 resolved ? 34 : gifts ? 30 : 32,resolved && _eventPositive ? Gold : White);
             words.textWrappingMode=TextWrappingModes.Normal;
             words.lineSpacing=4;
             words.name=resolved ? "EventResult" : "EventPrompt";
         }
 
-        private void EventOffer(RectTransform page,int id,int index,float x,float width,bool compact,bool gifts,string accent)
+        private RectTransform EventOffer(RectTransform page,int id,int index,float x,float width,bool compact,bool gifts,string accent)
         {
             int relic=_run.EventRelic(index);
             SiegePotion item=_run.EventCard(index);
             bool can=_run.CanResolveEvent(index);
-            bool decline=index==_run.EventChoices-1;
+            bool decline=!Practice && index==_run.EventChoices-1;
             float h=compact ? 318 : 438;
             float mid=width*.5f;
             var frame=Pic(page,"RelicFrame",x,(gifts ? 293 : 378)+h*.5f,width,h,can ? "#FFFFFF" : "#BFB6C6");
@@ -216,6 +205,7 @@ namespace PokerDungeon.Presentation.Siege
                 {
                     if (art) art.localScale=Vector3.one*(over ? 1.1f : 1);
                 };
+            return button;
         }
 
         private void EventEmblem(RectTransform at,int id,int choice,bool declined,bool result)

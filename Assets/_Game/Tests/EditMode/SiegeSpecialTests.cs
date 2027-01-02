@@ -515,6 +515,10 @@ namespace PokerDungeon.Tests.EditMode
             var run = SiegeRun.CreatePractice(_json).EnableAdventures();
             run.Choose(run.Offer[opening]);
             Assert.That(run.HasPendingEvent, Is.True);
+            Assert.That(run.EventTitle, Is.EqualTo("떠돌이 마술사"));
+            Assert.That(run.EventChoices, Is.EqualTo(1));
+            Assert.That(run.EventCard(0), Is.EqualTo(SiegePotion.Stone));
+            Assert.That(run.ResolveEvent(1), Is.False);
             run.Reveal(-1);
             Assert.That(run.Cards.All(c => c == null), Is.True);
             Assert.That(run.ResolveEvent(0), Is.True);

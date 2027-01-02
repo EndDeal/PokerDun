@@ -104,8 +104,10 @@ namespace PokerDungeon.Presentation.Siege
             ResetSpecialSelection();
             SaveProgress();
             PlayCardMagic(false);
-            _protectUntil = Time.unscaledTime + .18f;
-            Redraw();
+            _protectUntil = Time.unscaledTime + (Practice ? .46f : .18f);
+            _lessonCard=Practice ? 0 : -1;
+            try { Redraw(); }
+            finally { _lessonCard=-1; }
         }
 
         private static string SpecialFace(string card) =>
@@ -159,7 +161,8 @@ namespace PokerDungeon.Presentation.Siege
             string instruction;
             if (ready || _run.SpecialsBlocked)
             {
-                instruction = ready ? SpecialName(used) + " 사용 완료" : "이번 라운드 특수 카드 봉인";
+                instruction = ready ? Practice ? "숫돌    ♠9  →  ♠10" : SpecialName(used) + " 사용 완료" :
+                    "이번 라운드 특수 카드 봉인";
                 Label(_table, _run.Summons.Count > 1 ? "소환 예정    " + UnitName(_run.Summons[0]) + " · " + UnitName(_run.Summons[1]) :
                     _run.Summons.Count > 0 ? "소환 예정    " + UnitName(_run.Summons[0]) : "",
                     800, 628, 1100, 68, 30);
@@ -224,8 +227,12 @@ namespace PokerDungeon.Presentation.Siege
             int clan = Suits.IndexOf(card[1]);
             bool mark = Highlight(card);
             int y = selected ? 350 : 361;
+            RectTransform border=null;
             if (selected || valid || (_specialSlot < 0 && mark))
-                Pic(_table, null, x, y, 159, 215, selected ? "#86F1CD" : Gold).name = "RankBorder";
+            {
+                border=Pic(_table, null, x, y, 159, 215, selected ? "#86F1CD" : Gold);
+                border.name="RankBorder";
+            }
             var face = Pic(_table, "Face", x, y, 148, 204, (targeting || choosingOther) && !valid && !selected ? "#A89CB5" : White);
             if (valid)
             {
@@ -248,6 +255,7 @@ namespace PokerDungeon.Presentation.Siege
             else if (_specialSlot < 0)
                 foreach (var source in _run.SummonCards)
                     if (card == source) { SummonMark(face, 15); break; }
+            if (_lessonCard==index) BeginLessonFlip(face,border,true);
         }
 
         private void DrawSpecialSlots(ref RectTransform aim)
@@ -400,9 +408,9 @@ namespace PokerDungeon.Presentation.Siege
 
         private void SpecialLesson(RectTransform tray, RectTransform aim, bool ready)
         {
-            string line = ready ? "로열 플러시 완성! 소환 확정을 눌러 봐." :
-                _specialSlot < 0 ? "숫돌을 눌러 봐!" :
-                _specialTarget < 0 ? "맨 왼쪽 스페이드 9를 골라 봐." : "+1을 눌러 9를 10으로 바꿔 봐!";
+            string line = ready ? "로열 플러시 완성!\n‘소환 확정’으로 심연의 군주를 불러 봐!" :
+                _specialSlot < 0 ? "♠10만 있으면 로열 플러시야!\n아까 받은 숫돌을 눌러 봐." :
+                _specialTarget < 0 ? "맨 왼쪽 ♠9를 골라 봐." : "‘+1’을 눌러 9를 10으로 바꿔 봐!";
             if (!aim) return;
             MarkLesson(aim);
             PracticePrompt(tray, PracticeStage.Special, line, new[] { aim });

@@ -125,6 +125,10 @@ namespace PokerDungeon.Presentation.Siege
         private void DrawAndLayout()
         {
             CloseVictoryParade();
+            _lessonExit=_lessonHands=_lessonWords=null;
+            _lessonSpot=null;
+            _lessonChoices=null;
+            _lessonFront=_lessonBack=null;
             _contributionPanel=null;
             _contributions.Clear();
             CloseFormation();
@@ -330,6 +334,11 @@ namespace PokerDungeon.Presentation.Siege
 
         private void ChooseOffer(int id)
         {
+            if (_lessonExit) return;
+            int picked=-1;
+            if (Practice && !_run.IsMarket)
+                for (int i=0;i<_run.Offer.Count;i++)
+                    if (_run.Offer[i]==id) picked=i;
             if (_run.IsMarket)
             {
                 if (!_run.BuyRelic(id)) return;
@@ -341,6 +350,7 @@ namespace PokerDungeon.Presentation.Siege
             if (!CelebrateRelic(id)) Fx("Relic", .22f);
             RecordDiscoveries();
             SaveProgress();
+            if (picked>=0 && ShowLessonPickup(id,picked)) return;
             Redraw();
         }
 

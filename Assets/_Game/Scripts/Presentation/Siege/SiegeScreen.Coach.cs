@@ -57,17 +57,17 @@ namespace PokerDungeon.Presentation.Siege
                 int n=_run.Cards.Count(c=>c!=null);
                 string line=n switch
                 {
-                    0=>"다섯 장의 조합을 ‘족보’라고 해.\n금테 두른 첫 카드를 눌러 봐!",
-                    1=>"♠는 악마를 불러.\n두 번째 카드도 열어 볼까?",
-                    2=>"벌써 ♠가 두 장이야.\n세 번째 카드를 열어 봐!",
-                    3=>"족보가 높을수록 강한 친구가 와.\n네 번째 카드를 열어 봐!",
-                    _=>"♠가 하나 더 나오면 플러시야.\n마지막 카드를 열어 봐!"
+                    0=>"이제 우리 편을 불러 보자.\n금테를 두른 첫 장을 열어 봐!",
+                    1=>"♠가 나왔네! ♠는 악마를 불러.\n두 번째 장도 열어 봐.",
+                    2=>"다섯 장의 조합을 ‘족보’라고 해.\n세 번째 장을 열어 봐.",
+                    3=>"♠가 벌써 세 장이네.\n네 번째도 ♠일까?",
+                    _=>"♠가 하나 더 나오면 플러시야.\n마지막 장을 열어 봐!"
                 };
                 PracticePrompt(_controls,PracticeStage.Draw,line);
             }
             else if (_run.Phase=="prepare")
                 PracticePrompt(_controls,_practiced ? PracticeStage.Formation : PracticeStage.Upgrade,
-                    "마력을 쓰면 악마가 더 강해져.\n아래에서 ‘강화’를 눌러 봐!");
+                    "마력으로 악마를 더 강하게 만들자.\n아래에서 ‘강화’를 눌러 봐!");
             else if (_run.Phase=="battle")
                 PracticePrompt(_controls,PracticeStage.Battle,_practiceDrank ?
                     "이제 아군이 피해를 덜 받아!" :

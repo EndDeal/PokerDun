@@ -272,7 +272,7 @@ namespace PokerDungeon.Presentation.Siege
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             button.onClick.AddListener(() => {
                 if (!button || !button.isActiveAndEnabled || !button.IsInteractable() || DraggingArmy) return;
-                if (_turnSlot>=0 || _saleConfirm && !rect.IsChildOf(_saleConfirm)) return;
+                if (_lessonExit || _turnSlot>=0 || _saleConfirm && !rect.IsChildOf(_saleConfirm)) return;
                 if (_contributionPanel && !rect.IsChildOf(_contributionPanel)) return;
                 if ((_guide || _settings) && !rect.IsChildOf(_modal)) return;
                 if (_run?.Phase is "offer" or "revive" && !rect.IsChildOf(_modal)) return;
@@ -511,7 +511,8 @@ namespace PokerDungeon.Presentation.Siege
                 HandleBack();
                 return;
             }
-            else HandleDesktopKeys(Keyboard.current);
+            if (Practice && AdvanceLesson()) return;
+            HandleDesktopKeys(Keyboard.current);
             if (_run.Phase == "battle" && !_guide && !_settings && !_paused)
             {
                 float step = Time.unscaledDeltaTime * _speed;
